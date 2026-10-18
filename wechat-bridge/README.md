@@ -1027,7 +1027,7 @@ Optimize-VHD -Path "$env:LOCALAPPDATA\wsl\{发行版-GUID}\ext4.vhdx" -Mode Full
 - **实测数字优先于旧结论**：本文档已修正旧版关于「纯并集 4/9」的说法（实测 5/9，见 3.1）。改阈值后跑 `node test-preprocess.mjs --scores` 重新标定，并把新数字写回这里。
 - **新功能要有落点**：加一条能力时，同时更新第 1 节能力清单、第 2.2 节文件地图（新文件）、第 5 节指令表（新指令）、第 7 节配置表（新变量）。
 - **备份**：`.state/` 可整目录备份；只备份 `wechat-bridge.json` 也够恢复登录态与配对关系。
-- **同步快照**：发布新版本前把当前三个 `.mjs` 复制进 `.state/backup/`，否则回滚会退回更老的版本。
+- **同步快照**：发布新版本前把当前五个 `.mjs`（`bridge`、`routing`、`preprocess`、`ilink-media`、`send-media`）复制进 `.state/backup/`，否则回滚会退回更老的版本。
 - **瘦身档的边界**：`lean.patch.yml` 只禁 computer-use 那两行；动它等于动固定提示词的体积。改完用 `node bridge.mjs --check` 看真实用量，并把新数字写回 12.4 / 12.5 两节。
 
 ---
