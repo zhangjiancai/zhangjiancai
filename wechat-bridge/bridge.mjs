@@ -16,19 +16,22 @@
  */
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs'
-import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { createInterface } from 'node:readline/promises'
 import { stdin as input, stdout as output } from 'node:process'
-import { sendMediaFile } from './ilink-media.mjs'
+import { receiveMedia, sendMediaFile } from './ilink-media.mjs'
 import { analyzeContext, embeddingCacheFile, preprocessInfo, warmupPreprocess } from './preprocess.mjs'
+import { parseAddressedWorkspace } from './routing.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = resolve(process.env.DSH_REPO ?? join(HERE, '..'))
 const STATE_DIR = resolve(process.env.WECHAT_STATE_DIR ?? join(HERE, '.state'))
 const STATE_FILE = join(STATE_DIR, 'wechat-bridge.json')
+/** 正在跑的回合（重启脚本据此判断是否真的空闲；并发回合时只看历史文件会误判）。 */
+const ACTIVE_FILE = join(STATE_DIR, 'active-turns.json')
 const SDK_CLIENT = join(REPO_ROOT, 'packages', 'sdk', 'client', 'lib', 'index.js')
 
 const ILINK_BASE = process.env.WECHAT_ILINK_BASE ?? 'https://ilinkai.weixin.qq.com'
@@ -45,6 +48,8 @@ const ALLOW = (process.env.WECHAT_ALLOW ?? '').split(',').map(s => s.trim()).fil
 const PERMISSION_MODE = process.env.DSH_PERMISSION_MODE || 'danger-full-access'
 const MAX_RUNTIMES = Number(process.env.DSH_MAX_RUNTIMES ?? 3)
 const HISTORY_DIR = join(STATE_DIR, 'history')
+/** 收方向媒体落盘目录（用户发来的图片/文件）；与 history 一样属于 .state，永不外传。 */
+const INBOX_DIR = join(STATE_DIR, 'inbox')
 /** DSH 的命名工作区注册表：`$DSH_HOME/storages/workspace.json`，即 Web/GUI 里那份「项目」列表。 */
 const WORKSPACE_REGISTRY = join(resolve(process.env.DSH_HOME ?? join(homedir(), '.dsh')), 'storages', 'workspace.json')
 /** `/ws` 一次最多列出几个已登记工作区（微信单条 1200 字）。 */
@@ -73,6 +78,8 @@ const LEAN_PROFILE_DEFAULT = (process.env.WECHAT_LEAN_PROFILE ?? '1') !== '0'
 
 const HELP_TEXT = [
   '我在，直接把需求发给我就行。可用指令：',
+  '指定工作区：在 <名称> 工作区 <任务>（如：在 wechat-todo 工作区 修登录页）',
+  '             或 @<名称> <任务>；不同工作区可同时跑，回复带【名称】',
   '/new         开一段新会话（清空上下文）',
   '/status      查看工作区、会话、权限与运行时状态',
   '/ws          列出全部工作区（当前工作区标 *）',
@@ -469,13 +476,58 @@ function messageText(msg) {
   return ''
 }
 
-/** 单用户串行队列：同一微信用户的消息按顺序交给同一个 DSH 会话。 */
+/** 单用户串行队列：命令解析、鉴权、媒体落盘按消息顺序做，但长长的 Agent 回合不在这里等。 */
 const queues = new Map()
 function enqueue(userId, task) {
   const previous = queues.get(userId) ?? Promise.resolve()
   const next = previous.then(task, task)
   queues.set(userId, next.then(() => {}, () => {}))
   return next
+}
+
+/** 每个「用户 × 工作区」一条回合队列：不同工作区并行，同一工作区仍按顺序。 */
+const turnQueues = new Map()
+function enqueueTurn(userId, workspace, task) {
+  const key = userId + '|' + workspace
+  const previous = turnQueues.get(key) ?? Promise.resolve()
+  const next = previous.then(task, task)
+  const settled = next.then(() => {}, () => {})
+  turnQueues.set(key, settled)
+  settled.then(() => { if (turnQueues.get(key) === settled) turnQueues.delete(key) })
+  return next
+}
+
+/** 正在跑的回合：userId -> Set<workspace>。给 /status、输入状态和重启脚本看。 */
+const activeTurns = new Map()
+function writeActivity() {
+  const turns = []
+  for (const [userId, set] of activeTurns) {
+    for (const workspace of set) turns.push({ userId, workspace })
+  }
+  try {
+    mkdirSync(STATE_DIR, { recursive: true })
+    writeFileSync(ACTIVE_FILE, JSON.stringify({ updatedAt: Date.now(), turns }, null, 2))
+  } catch (err) {
+    log('写活动回合状态失败：' + String(err && err.message ? err.message : err))
+  }
+}
+function beginTurn(userId, workspace) {
+  let set = activeTurns.get(userId)
+  if (!set) {
+    set = new Set()
+    activeTurns.set(userId, set)
+  }
+  set.add(workspace)
+  writeActivity()
+}
+/** 返回该用户还剩几个回合在跑（0 = 可以取消「正在输入」）。 */
+function endTurn(userId, workspace) {
+  const set = activeTurns.get(userId)
+  if (!set) return 0
+  set.delete(workspace)
+  if (set.size === 0) activeTurns.delete(userId)
+  writeActivity()
+  return set.size
 }
 
 let startedAt = Date.now()
@@ -532,15 +584,19 @@ class DshRuntime {
   }
 
   async run(sessionId, text) {
-    const harness = await this.ensure()
+    // 先占位再 await：冷启动要 ~10 秒，这期间若被当成空闲运行时回收，
+    // 并发跑两个工作区时会把正在启动的实例关掉。
     this.busy = true
     try {
+      const harness = await this.ensure()
       const result = await harness.run(text, { sessionId })
       return { finalResponse: result.finalResponse, usage: sumUsage(result.events) }
     } catch (err) {
       // 运行时子进程可能已退出：丢弃实例，下一条消息重新拉起。
-      await this.harness.close().catch(() => {})
-      this.harness = null
+      if (this.harness) {
+        await this.harness.close().catch(() => {})
+        this.harness = null
+      }
       throw err
     } finally {
       this.busy = false
@@ -650,6 +706,12 @@ function currentWorkspace(state, userId) {
   return workspace && existsSync(workspace) ? workspace : AGENT_CWD
 }
 
+/** 回复里显示的工作区短名：优先用注册表标题，其次目录名。 */
+function workspaceLabel(workspace) {
+  const hit = knownWorkspaces().find(row => row.path === workspace)
+  return hit ? hit.title : (basename(workspace) || workspace)
+}
+
 /** 会话 key：工作区不同就是不同会话，切回去能接着聊。 */
 function sessionKey(userId, workspace) {
   return userId + '|' + workspace
@@ -750,13 +812,32 @@ async function handleMessage(state, account, msg) {
     return
   }
 
-  const text = messageText(msg).trim()
+  let text = messageText(msg).trim()
   if (!text) {
     const mediaCount = (msg.item_list ?? []).filter(item => [2, 4, 5].includes(item.type)).length
-    await sendText(account, userId, mediaCount > 0
-      ? '我还没接住图片/文件（当前只处理文字与语音转写）。要我把本机文件发给你，发：/send <路径>'
-      : '暂不支持该类型的消息，请发送文字。', contextToken)
-    return
+    if (mediaCount > 0) {
+      // 收方向媒体：下载 + AES 解密到 .state/inbox，再把落盘路径当成提示词交给 Agent
+      // （Agent 用 read_image 看图）。任何一步失败都回退到下面那句老提示，
+      // 所以这条改动不会让「本来能收到文字」的场景变差。
+      try {
+        const got = await receiveMedia({ msg, inboxDir: INBOX_DIR, log: (m) => log(m) })
+        if (got.length) {
+          text = [
+            '（用户从微信发来 ' + got.length + ' 个媒体文件，已保存到本机：',
+            ...got.map((f, i) => (i + 1) + '. ' + f.path + (f.decrypted ? '' : '（未解密，可能是密文）')),
+            '请用 read_image 查看图片内容，然后回答用户。）',
+          ].join('\n')
+        }
+      } catch (err) {
+        log('接收媒体失败：' + String(err && err.message ? err.message : err))
+      }
+    }
+    if (!text) {
+      await sendText(account, userId, mediaCount > 0
+        ? '我还没接住图片/文件（当前只处理文字与语音转写）。要我把本机文件发给你，发：/send <路径>'
+        : '暂不支持该类型的消息，请发送文字。', contextToken)
+      return
+    }
   }
 
   if (contextToken && state.contextTokens?.[userId] !== contextToken) {
@@ -975,78 +1056,130 @@ async function handleMessage(state, account, msg) {
       '权限：' + PERMISSION_MODE,
       '提示词档位：' + (leanProfile ? 'lean' : 'full'),
       '活跃运行时：' + runtimes.size + ' / ' + MAX_RUNTIMES,
+      '正在跑的工作区：' + (activeTurns.get(userId)?.size
+        ? [...activeTurns.get(userId)].map(workspaceLabel).join('、')
+        : '无'),
       '历史记录：' + historyPath(userId, workspace),
       '运行时长：' + Math.round((Date.now() - startedAt) / 60000) + ' 分钟',
     ].join('\n'), contextToken)
     return
   }
 
-  // 预处理开启时每回合都用新会话：上下文完全由本地小模型挑选，不再累积。
-  // 关闭时沿用原来的持久会话（重启/回收后靠历史回放续上）。
+  // 显式寻址：消息开头写「在 X 工作区 …」/「@X …」就发到 X，且只对这条消息生效
+  // （不改变 /pwd 显示的当前工作区）。没有寻址的消息仍走当前工作区。
+  const addressed = parseAddressedWorkspace(text, knownWorkspaces(), workspace)
+  if (addressed?.unknown) {
+    await sendText(account, userId, '没找到工作区：' + addressed.name +
+      '\n发 /ws 看已登记的工作区，或用 /ws+ 新建。', contextToken)
+    return
+  }
+  const turnWorkspace = addressed?.workspace || workspace
+  const turnText = addressed ? addressed.text : text
+  if (!turnText) {
+    await sendText(account, userId, '要在该工作区做什么？例如：在 wechat-todo 工作区 修一下登录页。', contextToken)
+    return
+  }
+  if (!existsSync(turnWorkspace)) {
+    await sendText(account, userId, '工作区目录不存在：' + turnWorkspace + '\n发 /ws 看已登记的工作区。', contextToken)
+    return
+  }
+
+  // 回合丢进「用户 × 工作区」队列后立即返回：不同工作区同时跑，同一工作区按顺序；
+  // /ws、/status 等指令走上面的快速通道，不会被长回合挡住。
+  void enqueueTurn(userId, turnWorkspace, () => runTurn(state, account, {
+    userId,
+    text: turnText,
+    contextToken,
+    workspace: turnWorkspace,
+    label: '【' + workspaceLabel(turnWorkspace) + '】',
+  })).catch(err => log('回合任务异常 user=' + userId + ' workspace=' + turnWorkspace + '：' +
+    String(err && err.stack ? err.stack : err)))
+}
+
+/** 本地判定模型不是并发安全的：两个工作区同时预处理时串行使用。 */
+let analyzeChain = Promise.resolve()
+function analyzeSerialized(options) {
+  const run = analyzeChain.then(() => analyzeContext(options), () => analyzeContext(options))
+  analyzeChain = run.then(() => {}, () => {})
+  return run
+}
+
+/** 跑完一个 Agent 回合。同一工作区串行，不同工作区可并发。 */
+async function runTurn(state, account, { userId, text, contextToken, workspace, label }) {
   const preprocessOn = state.preprocess !== false
   let sessionId
   let prefix = ''
   let preNote = ''
-  if (preprocessOn) {
-    let analysis = null
-    try {
-      const slugs = historySlugs(userId, workspace)
-      // /new 之后只拿新划的那条线之后的记录参与判定。
-      const since = state.preprocessSince?.[sessionKey(userId, workspace)] ?? 0
-      analysis = await analyzeContext({
-        records: readHistory(userId, workspace, PRE_SELECT_RECORDS).filter(record => (record.ts ?? 0) > since),
-        message: text,
-        cacheFile: embeddingCacheFile(HISTORY_DIR, slugs.user, slugs.workspace),
-      })
-    } catch (err) {
-      log('预处理失败，按不带历史处理：' + String(err && err.message ? err.message : err))
-    }
-    sessionId = 'wx-' + randomUUID().replaceAll('-', '')
-    state.sessions[sessionKey(userId, workspace)] = sessionId
-    prefix = analysis?.context ?? ''
-    preNote = analysis
-      ? '（预处理：' + analysis.digest + '；判定器 ' + analysis.source + '；最高相似度 ' + analysis.best + '）'
-      : '（预处理：判定失败，未带历史）'
-  } else {
-    sessionId = ensureSession(state, userId, workspace)
-  }
-  saveState(state)
-
-  await sendText(account, userId, '收到，正在处理…', contextToken)
-  await setTyping(account, userId, contextToken, 1)
-  const keepalive = setInterval(() => { void setTyping(account, userId, contextToken, 1) }, TYPING_KEEPALIVE_MS)
+  beginTurn(userId, workspace)
   try {
-    const runtime = await runtimeFor(workspace)
-    // 会话是启动前就存在的、而这个运行时实例还没用过它：先回放最近几轮历史，续上上下文。
-    const needsReplay = !preprocessOn && resumedSessions.has(sessionId) && !runtime.started.has(sessionId)
-    runtime.started.add(sessionId)
-    appendHistory(userId, workspace, 'user', text)
-    const outcome = await runtime.run(sessionId, prefix + (needsReplay ? replayPrefix(userId, workspace) : '') + text)
-    // 回复里可以是纯文本，也可以夹带 `MEDIA:<路径>` 行让桥接把本机文件当附件发出去。
-    const { text: replyText, files } = extractMediaLines(outcome.finalResponse, workspace)
-    // 历史里不带 token 脚注与预处理说明：它们是给微信看的，回放时白占上下文。
-    appendHistory(userId, workspace, 'assistant', replyText + files.map(file => '\nMEDIA:' + file).join(''))
-    const note = replyText && PREPROCESS_NOTIFY && preprocessOn ? '\n\n' + preNote : ''
-    const body = (replyText + note + tokenFooter(outcome.usage)).trim()
-    if (body || files.length === 0) {
-      await sendText(account, userId, body || '(模型没有返回文本结果)', contextToken)
-    }
-    for (const file of files) {
+    // 预处理开启时每回合都用新会话：上下文完全由本地小模型挑选，不再累积。
+    // 关闭时沿用原来的持久会话（重启/回收后靠历史回放续上）。
+    if (preprocessOn) {
+      let analysis = null
       try {
-        await sendMedia(account, userId, file, contextToken)
+        const slugs = historySlugs(userId, workspace)
+        // /new 之后只拿新划的那条线之后的记录参与判定。
+        const since = state.preprocessSince?.[sessionKey(userId, workspace)] ?? 0
+        analysis = await analyzeSerialized({
+          records: readHistory(userId, workspace, PRE_SELECT_RECORDS).filter(record => (record.ts ?? 0) > since),
+          message: text,
+          cacheFile: embeddingCacheFile(HISTORY_DIR, slugs.user, slugs.workspace),
+        })
       } catch (err) {
-        log('发送附件失败 ' + file + '：' + String(err && err.message ? err.message : err))
-        await sendText(account, userId, '附件发送失败：' + file + '\n' + String(err && err.message ? err.message : err).slice(0, 200), contextToken)
+        log('预处理失败，按不带历史处理：' + String(err && err.message ? err.message : err))
       }
+      sessionId = 'wx-' + randomUUID().replaceAll('-', '')
+      state.sessions[sessionKey(userId, workspace)] = sessionId
+      prefix = analysis?.context ?? ''
+      preNote = analysis
+        ? '（预处理：' + analysis.digest + '；判定器 ' + analysis.source + '；最高相似度 ' + analysis.best + '）'
+        : '（预处理：判定失败，未带历史）'
+    } else {
+      sessionId = ensureSession(state, userId, workspace)
     }
-  } catch (err) {
-    log('处理失败 user=' + userId + '：' + String(err && err.stack ? err.stack : err))
-    const message = String(err && err.message ? err.message : err).slice(0, 300)
-    await sendText(account, userId, '处理失败：' + message, contextToken).catch(() => {})
+    saveState(state)
+
+    await sendText(account, userId, label + '收到，正在处理…', contextToken)
+    await setTyping(account, userId, contextToken, 1)
+    const keepalive = setInterval(() => { void setTyping(account, userId, contextToken, 1) }, TYPING_KEEPALIVE_MS)
+    try {
+      const runtime = await runtimeFor(workspace)
+      // 会话是启动前就存在的、而这个运行时实例还没用过它：先回放最近几轮历史，续上上下文。
+      const needsReplay = !preprocessOn && resumedSessions.has(sessionId) && !runtime.started.has(sessionId)
+      runtime.started.add(sessionId)
+      appendHistory(userId, workspace, 'user', text)
+      const outcome = await runtime.run(sessionId, prefix + (needsReplay ? replayPrefix(userId, workspace) : '') + text)
+      // 回复里可以是纯文本，也可以夹带 `MEDIA:<路径>` 行让桥接把本机文件当附件发出去。
+      const { text: replyText, files } = extractMediaLines(outcome.finalResponse, workspace)
+      // 历史里不带 token 脚注与预处理说明：它们是给微信看的，回放时白占上下文。
+      appendHistory(userId, workspace, 'assistant', replyText + files.map(file => '\nMEDIA:' + file).join(''))
+      const note = replyText && PREPROCESS_NOTIFY && preprocessOn ? '\n\n' + preNote : ''
+      const body = (replyText + note + tokenFooter(outcome.usage)).trim()
+      if (body || files.length === 0) {
+        await sendText(account, userId, label + (body || '(模型没有返回文本结果)'), contextToken)
+      }
+      for (const file of files) {
+        try {
+          await sendMedia(account, userId, file, contextToken)
+        } catch (err) {
+          log('发送附件失败 ' + file + '：' + String(err && err.message ? err.message : err))
+          await sendText(account, userId, label + '附件发送失败：' + file + '\n' + String(err && err.message ? err.message : err).slice(0, 200), contextToken)
+        }
+      }
+    } catch (err) {
+      log('处理失败 user=' + userId + ' workspace=' + workspace + '：' + String(err && err.stack ? err.stack : err))
+      const message = String(err && err.message ? err.message : err).slice(0, 300)
+      await sendText(account, userId, label + '处理失败：' + message, contextToken).catch(() => {})
+    } finally {
+      clearInterval(keepalive)
+      const remaining = endTurn(userId, workspace)
+      // 还有别的工作区在跑：不要关掉「正在输入」。
+      if (remaining === 0) await setTyping(account, userId, contextToken, 2)
+      await recycleRuntimeIfNeeded(workspace)
+    }
   } finally {
-    clearInterval(keepalive)
-    await setTyping(account, userId, contextToken, 2)
-    await recycleRuntimeIfNeeded(workspace)
+    // saveState / sendText 在进入内层 try 之前就抛错时，也要把活动标记清掉。
+    if (activeTurns.get(userId)?.has(workspace)) endTurn(userId, workspace)
   }
 }
 
@@ -1164,6 +1297,11 @@ async function main() {
   if (MODE === 'check-workspaces') return checkWorkspaces()
 
   mkdirSync(STATE_DIR, { recursive: true })
+  // 启动时清掉上一次运行留下的活动回合标记（被杀掉的进程不会自己清）。
+  writeActivity()
+  // 有回合在跑时每分钟刷一次心跳：重启脚本据此区分「长回合」和「崩溃残留」。
+  const activityHeartbeat = setInterval(() => { if (activeTurns.size > 0) writeActivity() }, 60 * 1000)
+  activityHeartbeat.unref()
   const state = loadState()
   // 启动前就存在的会话：它们在新进程里需要历史回放，/new 之后新建的不需要。
   for (const id of Object.values(state.sessions)) resumedSessions.add(id)
@@ -1185,6 +1323,8 @@ async function main() {
     if (stopping) return
     stopping = true
     log('正在退出…')
+    activeTurns.clear()
+    writeActivity()
     await closeAllRuntimes()
     process.exit(0)
   }

@@ -21,6 +21,7 @@
 | 模型 | `deepseek-official` / `deepseek-flash` | `DSH_PROVIDER` / `DSH_MODEL` |
 | 权限 | `danger-full-access` —— 不询问审批，能读写任意路径 | `DSH_PERMISSION_MODE=workspace-write` 收紧 |
 | 默认工作区 | DSH 仓库根目录 | `DSH_CWD`；微信里 `/ws` 看全部工作区、`/ws <名称>` 切 |
+| 多工作区并行 | 消息开头「在 X 工作区 …」/「@X …」直接路由；不同工作区同时跑、同一工作区排队；回复带【名称】 | 无开关 |
 | 运行时上限 | 同时保留 3 个工作区的 dsh 子进程；单运行时 50 个会话后回收 | `DSH_MAX_RUNTIMES` / `DSH_MAX_SESSIONS` |
 | 回复分片 | 1200 字/条 | `WECHAT_MAX_CHARS` |
 | 回复脚注 | token 消耗 **开**、预处理判定 **开** | `WECHAT_TOKEN_FOOTER=0` / `WECHAT_PRE_NOTIFY=0` |
@@ -62,8 +63,10 @@
 
 | 指令 | 作用 | 备注 |
 | --- | --- | --- |
+| `在 <名称> 工作区 <任务>` | 把**这一条消息**发到指定工作区 | 名称读 DSH 注册表，大小写不敏感；也可写路径（`~`、`..`）。不改 `/pwd` 的当前工作区 |
+| `@<名称> <任务>` | 同上，简写 | 例：`@deepseek-harness 跑一下构建` |
 | `/help` | 显示帮助 | README 第 5 节那张表的精简版 |
-| `/status` | 工作区、会话、模型、权限、**提示词档位**、活跃运行时、历史路径、运行时长 | 排查问题先发这个 |
+| `/status` | 工作区、会话、模型、权限、**提示词档位**、活跃运行时、**正在跑的工作区**、历史路径、运行时长 | 排查问题先发这个 |
 | `/pwd` | 查看当前工作区 + 该工作区的会话 id | |
 | `/ws` | 列出 DSH 已登记的全部工作区（当前标 `*`、目录不存在的标出来）+ 上一个工作区 | 读 `$DSH_HOME/storages/workspace.json`；桥接自己处理，不进模型、不花 token |
 | `/ws <名称\|路径>` | 切换工作区 | `/cd` 同义；已存在的路径优先，否则按名称查 DSH 工作区注册表（如 `/ws wechat-todo`）；相对路径按当前工作区解析，支持 `~` 与 `..` |
@@ -80,6 +83,8 @@
 | `/profile full` | 完整档：含截图 / 桌面操作，固定提示词 **38.4k** tokens | 要截图时临时开，用完切回来 |
 
 `/pre`、`/profile` 的参数会先去掉包裹的方括号/圆括号再判定（`bridge.mjs` 的 `bareArg`）；参数认不出来时桥接当场回用法，**不会**把整条漏给模型。
+
+**多工作区并行**：回合按「微信用户 × 工作区」排队——两个不同工作区各有自己的 dsh 子进程，可以同时跑；同一工作区里的消息仍按顺序执行。每条 Agent 回复开头带 `【工作区名】`，连发两条到不同工作区时能分清。显式寻址只影响那一条消息，想长期切过去仍用 `/ws`。
 
 **不以 `/` 开头的任何文本**都会当作提示词交给 DSH Agent，用完整工具能力（读写文件、执行命令、搜索）干活。
 
@@ -105,6 +110,7 @@
 | `wechat-bridge/` | `node send-media.mjs <文件> [--caption 文字]` | 旁路推文件，不重启桥接 |
 | `wechat-bridge/` | `node send-media.mjs --text "一句话"` | 旁路推纯文字 |
 | `wechat-bridge/` | `node test-preprocess.mjs [--scores]` | 预处理自检与阈值标定（9 条中文用例） |
+| `wechat-bridge/` | `node test-routing.mjs` | 工作区寻址自检（中文 / `@` / 路径 / 误判，不联网） |
 | `wechat-bridge/` | `pwsh -File install-task.ps1` | 注册 / 更新并重启计划任务（**改代码或改配置后跑这个**） |
 | `wechat-bridge/` | `pwsh -File install-task.ps1 -Status` | 看任务状态、动作、日志路径与桥接进程 |
 | `wechat-bridge/` | `pwsh -File install-task.ps1 -Log` | 打印日志尾部 40 行 |
@@ -165,7 +171,7 @@ Node 只在启动时读 `.mjs`，在磁盘上改文件对常驻进程没有任�
 | 手动 | `pwsh -File wechat-bridge/install-task.ps1`（停旧进程再拉起） |
 | 等空闲再重启（推荐，避免打断长回合） | 让 Agent 安排一次性任务跑 `.state/restart-bridge-once.ps1` |
 
-**发布新版本前**把当前三个 `.mjs` 复制进 `.state/backup/`（回滚快照），`restart-bridge-once.ps1` 会在启动失败时自动回滚。
+**发布新版本前**把当前五个 `.mjs`（`bridge`、`routing`、`preprocess`、`ilink-media`、`send-media`）复制进 `.state/backup/`（回滚快照），`restart-bridge-once.ps1` 会在启动失败时自动回滚；它的 Wait-Idle 还会看 `.state/active-turns.json`，并发回合没跑完不会重启。
 
 ## 六、这份清单怎么维护
 
@@ -173,6 +179,6 @@ Node 只在启动时读 `.mjs`，在磁盘上改文件对常驻进程没有任�
 
 1. `COMMANDS.md`（本文件）—— 第一、二节
 2. `README.md` —— 第 4.1 节指令分发表 + 第 5 节微信里的指令表
-3. `bridge.mjs` 的 `HELP_TEXT` 与 `/help` 输出（`bridge.mjs:74-91`）
+3. `bridge.mjs` 的 `HELP_TEXT` 与 `/help` 输出（`bridge.mjs:79-96`）
 
 改完跑 `pwsh -File sync-backup.ps1` 推到备份仓库。

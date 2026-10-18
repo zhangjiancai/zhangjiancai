@@ -34,9 +34,9 @@
 一条消息的完整旅程：
 
 1. `bridge.mjs` 用 `ilink/bot/getupdates` 长轮询（35 秒一轮）向 iLink 要新消息。
-2. 收到消息后先过**授权**（未配对用户直接拒绝），再交给**指令解析**（`/ws`、`/send` 这类本地指令在桥接里就处理掉了，不进模型）。
+2. 收到消息后先过**授权**（未配对用户直接拒绝），再交给**指令解析**（`/ws`、`/send` 这类本地指令在桥接里就处理掉了，不进模型）。普通消息如果开头写了「在 X 工作区 …」/「@X …」，就先定下这条消息的目标工作区。
 3. 普通文本进**预处理层**：本机小模型判断这条消息和已有对话有没有关系，无关就当新会话、有关就只带相关的那几轮。目的是省 token。
-4. 文本交给该工作区的 **dsh 子进程**（一个工作区一个运行时，带 LRU 回收），Agent 干活。
+4. 文本交给该工作区的 **dsh 子进程**（一个工作区一个运行时，带 LRU 回收；不同工作区可并发，同一工作区排队），Agent 干活。
 5. 回复回到桥接：摘掉 `MEDIA:<路径>` 行当附件发、附上 token 脚注、按 1200 字分片发回微信。
 6. 用户消息与 Agent 回复都追加进历史文件，供下一回合预处理挑选。
 
@@ -46,8 +46,9 @@
 | --- | --- | --- |
 | 收发文字 | ✅ | 任意文本 |
 | 发图片 / 视频 / 文件到微信 | ✅ | `/send`、回复里的 `MEDIA:`、`send-media.mjs` |
-| 收图片进来交给模型 | ❌（只处理文字与语音转写） | — |
+| 收图片进来交给模型 | ✅ 2026-10-16 真机验证通过：下载解密到 `.state/inbox/`，路径当提示词交给 Agent（它用 `read_image` 看）；任何一步失败都回退到「我还没接住图片/文件」 | `receiveMedia`（`ilink-media.mjs`）；自测 `test-receive-media.mjs` |
 | 工作区切换（多个项目） | ✅ | `/ws`、`/ws+`、`/ws -` |
+| 同一条微信里多工作区并行 | ✅ 2026-10-18：消息开头写「在 X 工作区 …」或「@X …」直接路由；不同工作区同时跑，回复带【工作区名】 | `routing.mjs`、`enqueueTurn` |
 | 本地预处理省 token | ✅ | `/pre on\|off` |
 | 每条回复附 token 消耗 | ✅ | `WECHAT_TOKEN_FOOTER` |
 | 对话历史回看 | ✅ | `/history` |
@@ -121,11 +122,14 @@
 
 | 路径 | 角色 | 规模 |
 | --- | --- | --- |
-| `bridge.mjs` | 主进程：iLink 客户端 + 指令解析 + 运行时管理 + 历史 | 1058 行 |
+| `bridge.mjs` | 主进程：iLink 客户端 + 指令解析 + 运行时管理 + 历史 | 1351 行 |
+| `routing.mjs` | 从消息开头识别「在 X 工作区 …」/「@X …」，把消息路由到指定工作区 | 104 行 |
 | `preprocess.mjs` | 本地预处理：两个判定器 + 嵌入缓存 | 577 行 |
-| `ilink-media.mjs` | 媒体协议：加密、上传 CDN、组装 item | 253 行 |
+| `ilink-media.mjs` | 媒体协议：发送（加密、上传 CDN、组装 item）+ 接收（下载、AES 解密、落盘 `.state/inbox/`） | 358 行 |
 | `send-media.mjs` | 命令行旁路推送（复用登录态，不重启桥接） | 106 行 |
 | `test-preprocess.mjs` | 预处理自检 / 阈值标定（9 条中文用例） | 94 行 |
+| `test-routing.mjs` | 工作区寻址自检（中文 / `@` / 路径 / 误判） | 72 行 |
+| `test-receive-media.mjs` | 收方向媒体自检：假 fetch + 真 AES-128-ECB 密文，验「取引用→下载→解密→落盘」 | 65 行 |
 | `run-bridge.ps1` | 拉起桥接 + 日志按 5 MB 轮转；任何失败写 `===== ERROR` | — |
 | `run-bridge-hidden.vbs` | 用 wscript 无窗口启动 `run-bridge.ps1`；写 `launcher:` 日志，可接一个 bridge 根参数 | — |
 | `install-task.ps1` | 注册/更新/停止/卸载计划任务；把启动器副本放到仓库外的 `%LOCALAPPDATA%\DSH\wechat-bridge\` | — |
@@ -144,6 +148,7 @@
 | 路径 | 内容 |
 | --- | --- |
 | `wechat-bridge.json` | 登录凭据、同步游标、配对用户、会话映射、工作区、最新 context_token、预处理开关 |
+| `active-turns.json` | 当前正在跑的「用户 × 工作区」回合；重启脚本用它判断是否真的空闲（并发回合时只看历史文件会误判） |
 | `history/<用户>/<工作区>.jsonl` | 一行一条 `{ts, role, workspace, text}`，用户消息与 Agent 回复都写 |
 | `history/<用户>/<工作区>.vec.json` | 嵌入缓存，按文本指纹（SHA-1）复用，不重复编码 |
 | `logs/bridge.log` | 桥接 stdout/stderr，超过 5 MB 轮转到 `.log.1` |
@@ -171,6 +176,7 @@
 ```
 bridge.mjs
  ├─ import { sendMediaFile }              from './ilink-media.mjs'
+ ├─ import { parseAddressedWorkspace }    from './routing.mjs'
  ├─ import { analyzeContext,              from './preprocess.mjs'
  │           embeddingCacheFile,
  │           preprocessInfo,
@@ -179,6 +185,7 @@ bridge.mjs
                                                             缺产物时报「请先 pnpm run build:lib」
 
 ilink-media.mjs     导出：mediaTypeFor / isImagePath / sendTextMessage / sendMediaFile
+routing.mjs         导出：parseAddressedWorkspace
 preprocess.mjs      导出：analyzeContext / embeddingCacheFile / preprocessInfo / warmupPreprocess
 
 send-media.mjs      ── import { sendMediaFile, sendTextMessage } from './ilink-media.mjs'
@@ -186,7 +193,7 @@ send-media.mjs      ── import { sendMediaFile, sendTextMessage } from './ili
 test-preprocess.mjs ── import { analyzeContext, preprocessInfo, warmupPreprocess } from './preprocess.mjs'
 ```
 
-依赖方向是单向的：`bridge.mjs` 依赖两个模块，两个模块互不依赖，`send-media.mjs` 只依赖 `ilink-media.mjs`。**改 `ilink-media.mjs` 会同时影响桥接和命令行推送**，改 `preprocess.mjs` 只影响桥接。
+依赖方向是单向的：`bridge.mjs` 依赖 `routing.mjs`、`ilink-media.mjs`、`preprocess.mjs`；后三个互不依赖；`send-media.mjs` 只依赖 `ilink-media.mjs`。**改 `ilink-media.mjs` 会同时影响桥接和命令行推送**，改 `routing.mjs` 只影响桥接的消息寻址。
 
 ### 2.4 一次文字回合时序
 
@@ -342,58 +349,61 @@ wechat-bridge/.state/
 
 ## 4. 代码导览（按文件）
 
-### 4.1 `bridge.mjs`（1200 行）
+### 4.1 `bridge.mjs`（1351 行）
 
 | 区块 | 行 | 说明 |
 | --- | --- | --- |
-| 常量 | 28-72 | 路径、iLink 参数、模型路由、权限模式、各类上限、DSH 工作区注册表、瘦身档开关 |
-| `HELP_TEXT` | 74-91 | `/help` 的正文 |
-| CLI 模式 | 93-99 | `--login` / `--check` / `--check-wechat` / `--check-media` / `--check-workspaces` |
-| `log`/`sleep` | 102-109 | 带时间戳输出；等待 |
-| `bareArg` | 115-117 | 取 `/命令` 后面的参数：去掉包裹的方括号/圆括号再转小写（帮助里写的是 `/pre [on\|off]`，照抄连括号发来也能用） |
-| `parseDotEnv` | 120-129 | 解析 `KEY=VALUE`，忽略注释 |
-| `childEnv` | 133-141 | 子进程环境 = 仓库根 `.env` + 本目录 `.env` + 进程环境；强制注入权限模式 |
-| `loadState`/`saveState` | 144-161 | 原子写：写 `.tmp` 再 rename |
-| `randomUin`/`buildHeaders`/`baseInfo` | 164-184 | 每次请求随机 `X-WECHAT-UIN`（uint32 → 十进制字符串 → base64） |
-| `api` | 190-207 | 统一 iLink 调用；超时用 AbortController，长轮询里超时是正常的 |
-| `fetchQr`/`qrLogin` | 210-296 | 二维码 8 分钟有效，过期自动换新；处理 `wait/scaned/need_verifycode/expired/binded_redirect` 等全部状态 |
-| `chunkText` | 299-310 | 按 1200 字分片，尽量在换行处断开 |
-| `isStaleSession` | 316-318 | `-2`（会话不新鲜）/ `-14`（登录态过期）判定 |
-| `sendText` | 321-350 | 分片 + 加「(1/2)」序号 + 带 token 被拒则去 token 重发 |
-| `mediaApi`/`TOKEN_FOOTER` | 353-358 | 媒体接口超时 60 秒；token 脚注开关 |
-| `sumUsage`/`tokenFooter` | 367-395 | 一个回合内所有 step 的 usage 累加（不是取最后一次） |
-| `sendMedia` | 398-409 | 转调 `ilink-media.mjs` |
-| `extractMediaLines` | 415-429 | 摘 `MEDIA:<路径>` 行；文件不存在只记日志 |
-| `typingTicket`/`setTyping` | 432-461 | 「正在输入」票据缓存 10 分钟；失败静默忽略 |
-| `messageText`/`enqueue` | 464-479 | 取文本或语音转写；同一用户串行，不会并发跑多个回合 |
-| `startedAt`/`leanProfile` | 481-484 | 进程起始时间；当前提示词档位（`/profile` 改它；`state.leanProfile` 持久化） |
-| `DshRuntime` | 487-556 | 一个工作区一个 dsh 子进程；动态 import SDK 客户端；瘦身档在这里挂 `patches`；失败丢弃实例下次重拉 |
-| `runtimeFor` | 561-586 | 超 `DSH_MAX_RUNTIMES` 时按 LRU 关掉空闲运行时；档位变了就重建 |
-| `closeIdleRuntimes`/`closeAllRuntimes` | 589-601 | 回收空闲运行时（`/profile` 切档后用）；关掉全部 |
-| `recycleRuntimeIfNeeded` | 607-613 | 单运行时累计会话数超 `DSH_MAX_SESSIONS` 就回收（预处理每回合新建会话，不回收会持续涨内存） |
-| `resolveWorkspacePath` | 616-622 | 支持 `~`、绝对路径、相对当前工作区 |
-| `knownWorkspaces`/`resolveWorkspaceName` | 625-645 | 读 DSH 工作区注册表 `$DSH_HOME/storages/workspace.json`（Web/GUI 里那份「项目」列表）；按标题查路径，重名或找不到返回空串。注册表读不到时返回空表，`/ws` 退回只按路径解析 |
-| 会话/历史 | 654-725 | `sessionKey`、`ensureSession`（旧版单 key 会话自动迁移）、`appendHistory`、`readHistory`、`replayPrefix` |
-| `handleMessage` | 733-1051 | 全部指令在这里分发，见下表 |
-| `monitor` | 1054-1097 | 长轮询主循环；`-14` 时提示重新扫码并退避 10 分钟 |
-| `checkDsh`/`checkWechat`/`checkMedia`/`checkWorkspaces` | 1100-1153 | 四个自检 |
-| `main` | 1155-1200 | 档位落定、已有会话登记为「需要回放」、后台预热判定器 |
+| 常量 | 28-76 | 路径、iLink 参数、模型路由、权限模式、各类上限、DSH 工作区注册表、活动回合文件、瘦身档开关 |
+| `HELP_TEXT` | 79-96 | `/help` 的正文 |
+| CLI 模式 | 98-106 | `--login` / `--check` / `--check-wechat` / `--check-media` / `--check-workspaces` |
+| `log`/`sleep` | 111-118 | 带时间戳输出；等待 |
+| `bareArg` | 122-125 | 取 `/命令` 后面的参数：去掉包裹的方括号/圆括号再转小写（帮助里写的是 `/pre [on\|off]`，照抄连括号发来也能用） |
+| `parseDotEnv` | 127-138 | 解析 `KEY=VALUE`，忽略注释 |
+| `childEnv` | 140-149 | 子进程环境 = 仓库根 `.env` + 本目录 `.env` + 进程环境；强制注入权限模式 |
+| `loadState`/`saveState` | 151-169 | 原子写：写 `.tmp` 再 rename |
+| `randomUin`/`buildHeaders`/`baseInfo` | 171-195 | 每次请求随机 `X-WECHAT-UIN`（uint32 → 十进制字符串 → base64） |
+| `api` | 197-215 | 统一 iLink 调用；超时用 AbortController，长轮询里超时是正常的 |
+| `fetchQr`/`qrLogin` | 217-304 | 二维码 8 分钟有效，过期自动换新；处理 `wait/scaned/need_verifycode/expired/binded_redirect` 等全部状态 |
+| `chunkText` | 306-317 | 按 1200 字分片，尽量在换行处断开 |
+| `isStaleSession` | 323-326 | `-2`（会话不新鲜）/ `-14`（登录态过期）判定 |
+| `sendText` | 328-358 | 分片 + 加「(1/2)」序号 + 带 token 被拒则去 token 重发 |
+| `mediaApi`/`TOKEN_FOOTER` | 360-372 | 媒体接口超时 60 秒；token 脚注开关 |
+| `sumUsage`/`tokenFooter` | 374-403 | 一个回合内所有 step 的 usage 累加（不是取最后一次） |
+| `sendMedia` | 405-420 | 转调 `ilink-media.mjs` |
+| `extractMediaLines` | 422-438 | 摘 `MEDIA:<路径>` 行；文件不存在只记日志 |
+| `typingTicket`/`setTyping` | 440-469 | 「正在输入」票据缓存 10 分钟；失败静默忽略 |
+| `messageText`/`enqueue`/`enqueueTurn` | 471-532 | 取文本或语音转写；**命令/鉴权按用户串行，Agent 回合按「用户 × 工作区」串行**；`activeTurns` 记录正在跑的工作区（写 `.state/active-turns.json`） |
+| `startedAt`/`leanProfile` | 533-537 | 进程起始时间；当前提示词档位（`/profile` 改它；`state.leanProfile` 持久化） |
+| `DshRuntime` | 539-612 | 一个工作区一个 dsh 子进程；动态 import SDK 客户端；瘦身档在这里挂 `patches`；`run()` 一进来就置 `busy`，防止冷启动期间被当成空闲实例回收 |
+| `runtimeFor` | 617-643 | 超 `DSH_MAX_RUNTIMES` 时按 LRU 关掉空闲运行时；档位变了就重建 |
+| `closeIdleRuntimes`/`closeAllRuntimes` | 645-661 | 回收空闲运行时（`/profile` 切档后用）；关掉全部 |
+| `recycleRuntimeIfNeeded` | 663-670 | 单运行时累计会话数超 `DSH_MAX_SESSIONS` 就回收（预处理每回合新建会话，不回收会持续涨内存） |
+| `resolveWorkspacePath` | 672-679 | 支持 `~`、绝对路径、相对当前工作区 |
+| `knownWorkspaces`/`resolveWorkspaceName` | 681-702 | 读 DSH 工作区注册表 `$DSH_HOME/storages/workspace.json`（Web/GUI 里那份「项目」列表）；按标题查路径，重名或找不到返回空串。注册表读不到时返回空表，`/ws` 退回只按路径解析 |
+| `currentWorkspace`/`workspaceLabel` | 704-714 | 当前工作区（目录消失回落默认）；回复里显示的短名（注册表标题优先） |
+| 会话/历史 | 716-793 | `sessionKey`、`ensureSession`（旧版单 key 会话自动迁移）、`appendHistory`、`readHistory`、`replayPrefix` |
+| `handleMessage` | 795-1106 | 全部指令在这里分发；普通消息解析工作区寻址后丢进回合队列并立即返回，见下表 |
+| `analyzeSerialized`/`runTurn` | 1095-1180 | 预处理串行使用（ONNX 判定器非并发安全）；一个回合的完整执行，回复统一加 `【工作区名】` 前缀 |
+| `monitor` | 1187-1231 | 长轮询主循环；`-14` 时提示重新扫码并退避 10 分钟 |
+| `checkDsh`/`checkWechat`/`checkMedia`/`checkWorkspaces` | 1233-1286 | 四个自检 |
+| `main` | 1288-1349 | 档位落定、已有会话登记为「需要回放」、清活动标记、后台预热判定器 |
 
 指令分发表（`handleMessage` 内）：
 
 | 指令 | 行 | 行为 |
 | --- | --- | --- |
-| `/help` | 770 | 回 `HELP_TEXT` |
-| `/pwd` | 774-780 | 当前工作区 + 该工作区会话 id |
-| `/ws` `/ws list` | 781-797 | 列出 DSH 已登记的全部工作区（当前工作区标 `*`、目录不存在的标出来）、上一个工作区与切换用法 |
-| `/ws <名称\|路径>` `/ws+ <名称\|路径>` `/cd <名称\|路径>` `/ws -` | 798-846 | 切工作区：已存在的路径优先，否则按名称查 DSH 工作区注册表，都落空再当相对路径；`+` 会先建目录；`-` 回上一个 |
-| `/ls [路径]` | 847-868 | 最多列 60 项 |
-| `/send <路径>` | 869-886 | 发文件（图片直接显示） |
-| `/history [n]` | 887-897 | 最近 n 轮（默认 10，上限 50）+ 记录文件路径 |
-| `/new` | 898-906 | 换新会话 id，**并在历史里划时间线**（否则旧话题会被预处理重新塞回来） |
-| `/pre [on\|off\|status]` | 907-939 | 开关与状态；状态里显示当前生效的判定器、阈值、缓存目录。方括号带不带都认；认不出的参数当场回用法，不漏给模型 |
-| `/profile [lean\|full]` | 941-968 | 切换提示词档位；切档时回收空闲运行时，下一条消息用新档位重建；参数同样认方括号 |
-| `/status` | 970-982 | 工作区、会话、模型、权限、提示词档位、活跃运行时数、历史路径、运行时长 |
+| `/help` | 851 | 回 `HELP_TEXT` |
+| `/pwd` | 855-860 | 当前工作区 + 该工作区会话 id |
+| `/ws` `/ws list` | 862-877 | 列出 DSH 已登记的全部工作区（当前工作区标 `*`、目录不存在的标出来）、上一个工作区与切换用法 |
+| `/ws <名称\|路径>` `/ws+ <名称\|路径>` `/cd <名称\|路径>` `/ws -` | 879-926 | 切工作区：已存在的路径优先，否则按名称查 DSH 工作区注册表，都落空再当相对路径；`+` 会先建目录；`-` 回上一个 |
+| `/ls [路径]` | 928-948 | 最多列 60 项 |
+| `/send <路径>` | 950-966 | 发文件（图片直接显示） |
+| `/history [n]` | 968-977 | 最近 n 轮（默认 10，上限 50）+ 记录文件路径 |
+| `/new` | 979-986 | 换新会话 id，**并在历史里划时间线**（否则旧话题会被预处理重新塞回来） |
+| `/pre [on\|off\|status]` | 988-1020 | 开关与状态；状态里显示当前生效的判定器、阈值、缓存目录。方括号带不带都认；认不出的参数当场回用法，不漏给模型 |
+| `/profile [lean\|full]` | 1022-1049 | 切换提示词档位；切档时回收空闲运行时，下一条消息用新档位重建；参数同样认方括号 |
+| `/status` | 1051-1062 | 工作区、会话、模型、权限、提示词档位、活跃运行时、**正在跑的工作区**、历史路径、运行时长 |
+| 在 `<名称>` 工作区 … / `@<名称>` … | 1066-1093 | 按标题/目录名/路径把**这一条消息**路由到指定工作区；不改 `/pwd` 的当前工作区；不同工作区并发，同工作区排队 |
 
 ### 4.2 `ilink-media.mjs`（253 行）
 
@@ -426,7 +436,7 @@ wechat-bridge/.state/
 | `analyzeContext` | 497-572 | 并集 + 闸门 + 承接兜底 + 超限裁剪；返回 `context`/`digest`/`scores` 等 |
 | `embeddingCacheFile` | 575-577 | 缓存路径 |
 
-### 4.4 `send-media.mjs` / `test-preprocess.mjs`
+### 4.4 `send-media.mjs` / `test-preprocess.mjs` / `test-routing.mjs`
 
 `send-media.mjs`：不重启桥接也能推消息。默认收件人是状态文件里已配对的第一个用户，context token 也来自状态文件，所以**需要近期有用户消息刷新会话**。
 
@@ -442,6 +452,12 @@ npm run test:preprocess            # 或 node test-preprocess.mjs
 node test-preprocess.mjs --scores
 ```
 
+`test-routing.mjs`：工作区寻址的纯函数自检（中文「在 X 工作区」、`@X`、大小写、路径、重名/未知、普通中文句子不误判）。不需要网络、微信或 dsh：
+
+```powershell
+node test-routing.mjs
+```
+
 ---
 
 ## 5. 微信里的指令
@@ -449,8 +465,10 @@ node test-preprocess.mjs --scores
 | 指令 | 作用 |
 | --- | --- |
 | `/help` | 显示帮助 |
-| `/status` | 工作区、会话、模型、权限、活跃运行时、运行时长 |
+| `/status` | 工作区、会话、模型、权限、活跃运行时、正在跑的工作区、运行时长 |
 | `/pwd` | 查看当前工作区与该工作区的会话 |
+| 在 `<名称>` 工作区 `<任务>` | 这条消息发到指定工作区，**不改变**当前工作区。名称读 DSH 注册表，大小写不敏感；也可写目录路径（支持 `~`、`..`）。例：`在 wechat-todo 工作区 修一下登录页` |
+| `@<名称>` `<任务>` | 同上，简写。例：`@deepseek-harness 跑一下构建` |
 | `/ws` | 列出 DSH 已登记的全部工作区（当前工作区标 `*`、目录不存在的标出来） |
 | `/ws <名称\|路径>` | 切换工作区（`/cd` 同义）：已存在的路径优先，否则按名称查 DSH 工作区注册表（如 `/ws wechat-todo`）；相对路径按当前工作区解析，支持 `~` 与 `..` |
 | `/ws+ <名称\|路径>` | 新建目录并切过去 |
@@ -463,6 +481,8 @@ node test-preprocess.mjs --scores
 | `/new` | 在**当前工作区**开新会话，清空上下文 |
 
 其他任何文本都会作为提示词发给 DSH。会话按「微信用户 × 工作区」绑定（会话 ID 形如 `wx-xxxx`）。
+
+**多工作区并行**：回合按「用户 × 工作区」排队——两个不同工作区各有自己的队列和 dsh 子进程，可以同时跑；同一个工作区里的消息仍按顺序执行。每条 Agent 回复开头都带 `【工作区名】`（如 `【wechat-todo】`），连发两条到不同工作区时能分清谁在回。显式寻址只影响那一条消息，不改变 `/pwd` 的当前工作区；想长期切过去仍用 `/ws`。
 
 **Agent 主动带图回复**：回复里出现独占一行的 `MEDIA:<本机路径>`，桥接就把该文件当附件发出去，并从文字里删掉这一行。相对路径按当前工作区解析，支持 `~`；文件不存在时只记日志、不发。
 
@@ -565,14 +585,14 @@ pwsh -File wechat-bridge/install-task.ps1        # 内部会停旧进程再拉�
 
 自动（推荐，尤其是从微信里下的指令）：把新代码放进目录、`.state/backup/` 留一份上一版，然后安排一次性计划任务执行 `.state/restart-bridge-once.ps1`。它做六件事：
 
-1. `Wait-Idle`：等对话空闲（最后一条记录是 assistant 且静默 120 秒；只有卡死 120 分钟才不等）
+1. `Wait-Idle`：等对话空闲（`.state/active-turns.json` 里没有正在跑的回合；再看最后一条历史是 assistant 且静默 120 秒；只有卡死 120 分钟才不等）
 2. 停计划任务 + 杀掉命令行匹配 `bridge.mjs` 的 node 进程
 3. 删掉 npm 装依赖时被运行中进程占住、没删掉的 `node_modules/.onnxruntime-node-*` 和 `@xenova` 残留
 4. 重新拉起计划任务
 5. 等日志出现「开始监听微信消息」（75 秒）；没出现就回滚 `.state/backup` 里的上一版并再拉一次
 6. 跑完自删任务定义
 
-`.state/backup/` 里的三个 `.mjs` 是**上一版快照**，回滚用。发布新版本时记得同步更新它。
+`.state/backup/` 里的 `.mjs` 是**上一版快照**，回滚用。发布新版本时记得同步更新它。
 
 ### 6.7 备份到 GitHub
 
@@ -583,9 +603,9 @@ pwsh -File sync-backup.ps1 -WhatIf     # 演练：密钥扫描 + 列出要同步
 pwsh -File sync-backup.ps1             # 同步并推送
 ```
 
-- **白名单 17 个文件**：五个 `.mjs`、四个启动/安装脚本、`package.json`/`package-lock.json`、`lean.patch.yml`、三份文档、`sync-backup.ps1`。
+- **白名单 20 个文件**：七个 `.mjs`（含 `routing.mjs` 与两个测试）、四个启动/安装脚本、`package.json`/`package-lock.json`、`lean.patch.yml`、三份文档、`sync-backup.ps1`。
 - **永不外传**：`.env`（API key）、`.state/`（登录态、会话票据、配对用户、真实对话记录）、`node_modules/`。脚本按密钥形状扫描，命中任何一条就中止，什么都不写。
-- 三层防护：**白名单**（只有列出的 17 个文件能进）→ **密钥形状扫描** → **本机禁用词** 
+- 三层防护：**白名单**（只有列出的 20 个文件能进）→ **密钥形状扫描** → **本机禁用词** 
 - 本机专属的配置放在两个**不发布**的小文件里：`.backup-repo`（克隆位置，一行路径）、`.backup-deny`（本机禁用词，一行一条正则，例如用户名、机器名、局域网网段）。两个都在 `.gitignore` 里，也不在白名单里。
 - 备份仓库里的 `.gitignore` 由脚本生成（`.env` / `.state/` / `node_modules/`），是最后一道防线。
 - **改了指令或文档就再跑一次**；README 与 COMMANDS.md 必须同一次改完（见 `AGENTS.md`）。
@@ -865,11 +885,13 @@ Optimize-VHD -Path "$env:LOCALAPPDATA\wsl\{发行版-GUID}\ext4.vhdx" -Mode Full
 ## 10. 已知限制
 
 - 一个桥接进程对应一个微信账号；多账号就多开几个进程（用不同的 `WECHAT_STATE_DIR`）。
-- 同一微信用户的消息串行处理，不会并发跑多个回合。
+- 同一微信用户的消息不再全局串行：鉴权/指令按用户串行，Agent 回合按「用户 × 工作区」串行——**不同工作区可以同时跑，同一工作区仍排队**。并发两路会同时占 CPU 与模型配额，两个长任务会互相拖慢。
+- 工作区寻址只认消息**开头**的「在 X 工作区 …」或「@X …」；不写寻址的消息仍走当前工作区。显式寻址不改变 `/pwd` 的当前工作区。
 - 没有 `/stop`：SDK 协议目前只提供提交提示词，不提供取消进行中的回合。
 - 回复按 `WECHAT_MAX_CHARS` 分片发送，微信侧会显示为多条消息。
-- 每个活跃工作区一个 dsh 子进程（内存开销随工作区数量增长），超过 `DSH_MAX_RUNTIMES` 会按最近使用回收；回收后再切回要 ~10 秒冷启动。
-- **接收方向只处理文字与语音转写**，你发图片进来机器人会回一句提示。
+- 每个活跃工作区一个 dsh 子进程（内存开销随工作区数量增长，冷启动约 10 秒），超过 `DSH_MAX_RUNTIMES` 会按最近使用回收；回收后再切回要重新冷启动。
+- **接收方向的图片/文件**：文字与语音转写一直可用；图片/文件接收 2026-10-15 实现、**2026-10-16 真机验证通过**（用户发 jpg → 落盘 + `read_image` 看图）。下载+解密到 `.state/inbox/`，把本地路径当提示词交给 Agent（Agent 用 `read_image` 看）；任何一步失败都回退成原来的「我还没接住图片/文件（当前只处理文字与语音转写）」提示。
+  - 实测（`.state/logs/bridge.log`）：`item.type=2`，图片字段在 `image_item`，取 `aeskey`（32 位 hex 字符串）当密钥，下载用 `image_item.media.full_url`（`https://novac2c.cdn.weixin.qq.com/c2c/download?encrypted_query_param=…`），也可用 `media.encrypt_query_param` 自己拼；`media.aes_key` 是该 hex 的 base64，可忽略。密文 106368 → 明文 106367 字节（PKCS7 去掉 1 字节填充），与按发送侧推断的字段名完全一致，无需校准。
 - 群聊未支持，只在单聊里工作。
 - 图像外包子代理 `subagent_vision` 默认关闭（`DSH_VISION_CHANNEL=1` 开回来）：默认模型 `deepseek-flash` 自己收得到图片，只有换回纯文本默认模型时才需要它（见第 3 节需求 4）。
 - 微信侧会话不在 DSH 的会话存储里，Web/桌面端会话列表看不到它们。
@@ -1033,4 +1055,5 @@ Optimize-VHD -Path "$env:LOCALAPPDATA\wsl\{发行版-GUID}\ext4.vhdx" -Mode Full
 10-03 00:31  系统整理          → 本文件
 10-03 01:04  成本优化          → lean.patch.yml + /profile（固定提示词 38.4k→11.6k）
 10-03 10:30  切最新模型/断使能 → DSH_MODEL=deepseek-flash；vision 通道默认关
+10-18 15:40  两个工作区并行    → routing.mjs + 按工作区分队列；回复带【工作区名】
 ```

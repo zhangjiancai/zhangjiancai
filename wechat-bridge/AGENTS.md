@@ -6,7 +6,7 @@
 
 新增或修改任何微信指令（`/xxx`）时，**同一次改动里**必须更新：
 
-1. `bridge.mjs` 的 `HELP_TEXT`（`/help` 的输出，约 70-84 行）
+1. `bridge.mjs` 的 `HELP_TEXT`（`/help` 的输出，约 79-96 行）
 2. `COMMANDS.md` 第一、二节
 3. `README.md` 第 4.1 节指令分发表 + 第 5 节「微信里的指令」表
 
@@ -26,7 +26,7 @@ Node 只在启动时读 `.mjs`，磁盘上改文件对常驻进程没有任何�
 - 手动：`pwsh -File install-task.ps1`
 - 等空闲（推荐，避免打断长回合）：让 Agent 安排一次性任务跑 `.state/restart-bridge-once.ps1`
 
-发布前把当前三个 `.mjs` 复制进 `.state/backup/`（回滚快照）。
+发布前把当前五个 `.mjs`（`bridge`、`routing`、`preprocess`、`ilink-media`、`send-media`）复制进 `.state/backup/`（回滚快照）。
 
 ## 只读、永不外传
 

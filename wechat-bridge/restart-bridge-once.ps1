@@ -52,13 +52,33 @@ function Wait-BridgeListening([int]$timeoutSeconds) {
 }
 
 # 等对话真正空闲再重启。桥接是在一个回合跑完之后才把 assistant 记录写进历史
-# （bridge.mjs 的 handleMessage 里 appendHistory），所以「最后一条记录是 assistant
+# （bridge.mjs 的 runTurn 里 appendHistory），所以「最后一条记录是 assistant
 # 且文件已静默 quietSeconds 秒」就等价于「当前没有回合在跑」。
 # 2026-10-02 17:58 那次重启是在一个 34 分钟的长回合中间落下的：回复没发出去，那一轮的工作全丢。
+# 2026-10-18 起允许两个工作区并发，只看历史文件会把「A 已回完、B 还在跑」误判成空闲，
+# 所以先看 bridge 写的 .state/active-turns.json；超过 10 分钟没心跳就当作崩溃残留。
 # 只有回合卡死（最后一条记录是 user 且已经过了 stuckMinutes）才不再等。
+function Get-ActiveTurnCount {
+  $file = Join-Path $root '.state\active-turns.json'
+  if (-not (Test-Path -LiteralPath $file)) { return 0 }
+  try {
+    $age = [int]((Get-Date).ToUniversalTime() - (Get-Item -LiteralPath $file).LastWriteTimeUtc).TotalSeconds
+    if ($age -gt 600) { return 0 }
+    $doc = ConvertFrom-Json (Get-Content -LiteralPath $file -Raw -Encoding utf8 -ErrorAction Stop)
+    return @($doc.turns | Where-Object { $_ }).Count
+  } catch {
+    return 0
+  }
+}
+
 function Wait-Idle([int]$quietSeconds, [int]$stuckMinutes) {
   $histRoot = Join-Path $root '.state\history'
   while ($true) {
+    $active = Get-ActiveTurnCount
+    if ($active -gt 0) {
+      Start-Sleep -Seconds 5
+      continue
+    }
     $newest = $null
     foreach ($file in Get-ChildItem -LiteralPath $histRoot -Recurse -Filter '*.jsonl' -ErrorAction SilentlyContinue) {
       if ($null -eq $newest -or $file.LastWriteTimeUtc -gt $newest.LastWriteTimeUtc) { $newest = $file }

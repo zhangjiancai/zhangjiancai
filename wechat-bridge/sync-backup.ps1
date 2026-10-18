@@ -53,10 +53,12 @@ $dest = Join-Path $Repo $Target
 # （默认同名；restart-bridge-once.ps1 本地在 .state\ 下，因为它是一次性运行产物）。
 $files = [ordered]@{
   'bridge.mjs'              = 'bridge.mjs'
+  'routing.mjs'             = 'routing.mjs'
   'preprocess.mjs'          = 'preprocess.mjs'
   'ilink-media.mjs'         = 'ilink-media.mjs'
   'send-media.mjs'          = 'send-media.mjs'
   'test-preprocess.mjs'     = 'test-preprocess.mjs'
+  'test-routing.mjs'        = 'test-routing.mjs'
   'run-bridge.ps1'          = 'run-bridge.ps1'
   'run-bridge-hidden.vbs'   = 'run-bridge-hidden.vbs'
   'install-task.ps1'        = 'install-task.ps1'

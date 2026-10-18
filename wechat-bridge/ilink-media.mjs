@@ -12,9 +12,9 @@
  *     传错时图片会显示成灰块。
  */
 
-import { createCipheriv, createHash, randomBytes, randomUUID } from 'node:crypto'
-import { basename, extname } from 'node:path'
-import { readFileSync } from 'node:fs'
+import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto'
+import { basename, extname, join } from 'node:path'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 
 const CDN_BASE = (process.env.WECHAT_CDN_BASE ?? 'https://novac2c.cdn.weixin.qq.com/c2c').replace(/\/+$/, '')
 
@@ -250,4 +250,109 @@ export async function sendMediaFile(api, { baseUrl, token, baseInfo, to, filePat
   debug('sendmessage msg:', JSON.stringify(itemList, (k, v) => (typeof v === 'string' && v.length > 60 ? v.slice(0, 12) + '…(' + v.length + ')' : v)).slice(0, 800))
   await sendMediaItem(api, { baseUrl, token, baseInfo, to, itemList, contextToken })
   return { mediaType, rawsize: upload.rawsize, ciphertextSize: upload.ciphertextSize }
+}
+
+/* ------------------------------------------------------------------ *
+ * 收方向：把用户发来的图片/文件/视频下载并解密到本地
+ *
+ * 字段名按发送侧对称猜的（`item.image_item.media.encrypt_query_param` +
+ * `media.aes_key`）——**没有真实样本可对照**，所以每一步都单独 try/catch，
+ * 失败只记日志、不抛给调用方，行为回退到「收不到媒体」那条老路。
+ * 第一次真实收到媒体时，日志里会打印完整 item，用来校准字段名。
+ * ------------------------------------------------------------------ */
+
+/** 从一条媒体 item 里取出 CDN 引用与文件名（容忍几种可能的字段名）。 */
+function mediaRefOf(item) {
+  const body = item.image_item ?? item.file_item ?? item.video_item ?? item.media_item ?? null
+  if (!body) return null
+  const media = body.media ?? body
+  const param = media.encrypt_query_param ?? media.encrypted_query_param ?? media.encrypt_param ?? ''
+  const aesKey = media.aes_key ?? media.aeskey ?? media.aesKey ?? ''
+  const name = body.file_name ?? media.file_name ?? ''
+  return { param, aesKey, name, body, media }
+}
+
+/** 按媒体类型/文件名推断落地扩展名。 */
+function receiveExt(mediaType, name) {
+  if (name && extname(name)) return extname(name).toLowerCase()
+  if (mediaType === MEDIA_IMAGE) return '.jpg'
+  if (mediaType === MEDIA_VIDEO) return '.mp4'
+  return '.bin'
+}
+
+/** 逐个候选地址尝试下载密文（下载地址没有文档，按上传侧对称 + 常见变体猜）。 */
+async function downloadCiphertext(ref) {
+  const candidates = []
+  const direct = ref.media.download_full_url ?? ref.media.download_url ?? ref.body.download_full_url
+  if (direct) candidates.push(String(direct))
+  if (ref.media.url && /^https?:/i.test(String(ref.media.url))) candidates.push(String(ref.media.url))
+  if (ref.param) {
+    const q = encodeURIComponent(ref.param)
+    candidates.push(CDN_BASE + '/download?encrypted_query_param=' + q)
+    candidates.push(CDN_BASE + '/c2c/download?encrypted_query_param=' + q)
+  }
+  let lastErr = null
+  for (const url of candidates) {
+    try {
+      const res = await fetch(url)
+      if (!res.ok) { lastErr = new Error('HTTP ' + res.status); continue }
+      const buf = Buffer.from(await res.arrayBuffer())
+      if (buf.length) return { buf, url }
+      lastErr = new Error('空响应')
+    } catch (err) {
+      lastErr = err
+    }
+  }
+  throw lastErr ?? new Error('没有可用的下载地址')
+}
+
+/** AES-128-ECB 解密；aes_key 是 base64(十六进制字符串)（与发送侧同一个坑）。 */
+function decryptEcb(ciphertext, aesKeyB64) {
+  if (!aesKeyB64) return { data: ciphertext, decrypted: false }
+  const raw = Buffer.from(String(aesKeyB64), 'base64')
+  const key = raw.length === 16 ? raw : Buffer.from(raw.toString('utf8'), 'hex')
+  if (key.length !== 16) throw new Error('aes_key 解出来不是 16 字节（' + key.length + '）')
+  const decipher = createDecipheriv('aes-128-ecb', key, null)
+  return { data: Buffer.concat([decipher.update(ciphertext), decipher.final()]), decrypted: true }
+}
+
+/**
+ * 收方向：把消息里的媒体落盘，返回 `[{ path, bytes, decrypted }]`。
+ *
+ * @param msg  getupdates 拿到的那条原始消息（含 item_list）。
+ * @param inboxDir 落盘目录（桥接传 `.state/inbox`）。
+ * @param log  诊断日志函数；收到媒体时会把 item 原文打出来，便于校准字段名。
+ */
+export async function receiveMedia({ msg, inboxDir, log = () => {} }) {
+  const wanted = [ITEM_IMAGE, ITEM_FILE, ITEM_VIDEO]
+  const items = (msg.item_list ?? []).filter(item => wanted.includes(item.type))
+  const out = []
+  for (const item of items) {
+    const raw = JSON.stringify(item)
+    log('收到媒体 item（type=' + item.type + '）：' + (raw.length > 1200 ? raw.slice(0, 1200) + '…' : raw))
+    const ref = mediaRefOf(item)
+    if (!ref || !ref.param) { log('媒体 item 里没找到 encrypt_query_param，跳过'); continue }
+    try {
+      const { buf, url } = await downloadCiphertext(ref)
+      let data = buf
+      let decrypted = false
+      try {
+        const r = decryptEcb(buf, ref.aesKey)
+        data = r.data
+        decrypted = r.decrypted
+      } catch (err) {
+        log('解密失败，先按密文存：' + String(err && err.message ? err.message : err))
+      }
+      const mediaType = item.type === ITEM_IMAGE ? MEDIA_IMAGE : item.type === ITEM_VIDEO ? MEDIA_VIDEO : MEDIA_FILE
+      mkdirSync(inboxDir, { recursive: true })
+      const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14)
+      const target = join(inboxDir, stamp + '-' + randomUUID().slice(0, 8) + receiveExt(mediaType, ref.name))
+      writeFileSync(target, data)
+      log('已接收媒体：' + target + '（密文 ' + buf.length + ' 字节 → 明文 ' + data.length + ' 字节，解密=' + decrypted + '，来源 ' + url + '）')
+      out.push({ path: target, bytes: data.length, decrypted })
+    } catch (err) {
+      log('下载媒体失败：' + String(err && err.message ? err.message : err))
+    }
+  }
+  return out
 }
