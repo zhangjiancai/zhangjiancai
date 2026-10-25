@@ -18,17 +18,17 @@
 | 生成式闸门 | `embed` —— B 不能凭空引入 A 判为无关的轮次 | `WECHAT_PRE_GEN_GATE=none` 关掉（纯并集，实测 9/9 → 5/9） |
 | 回放前缀上限 | 总量 8000 字、单轮 600 字；参与判定的记录数 `0` = 整条时间线 | README 第 7.4 节 |
 | 关预处理时的回放 | 最近 4 轮、最多 4000 字 | `WECHAT_REPLAY_EXCHANGES` / `_MAX_CHARS` |
-| 模型 | `deepseek-official` / `deepseek-flash` | `DSH_PROVIDER` / `DSH_MODEL` |
+| 模型 | `deepseek-account`（账号扫码登录）/ `deepseek-flash` | `DSH_PROVIDER` / `DSH_MODEL` |
 | 权限 | `danger-full-access` —— 不询问审批，能读写任意路径 | `DSH_PERMISSION_MODE=workspace-write` 收紧 |
 | 默认工作区 | DSH 仓库根目录 | `DSH_CWD`；微信里 `/ws` 看全部工作区、`/ws <名称>` 切 |
 | 多工作区并行 | 消息开头「在 X 工作区 …」/「@X …」直接路由；不同工作区同时跑、同一工作区排队；回复带【名称】 | 无开关 |
-| 运行时上限 | 同时保留 3 个工作区的 dsh 子进程；单运行时 50 个会话后回收 | `DSH_MAX_RUNTIMES` / `DSH_MAX_SESSIONS` |
+| 运行时上限 | 同时保留 3 个工作区的 dsh 子进程；单运行时 50 个会话后回收；空闲 30 分钟的运行时也会被回收 | `DSH_MAX_RUNTIMES` / `DSH_MAX_SESSIONS` / `DSH_RUNTIME_IDLE_MS` |
 | 回复分片 | 1200 字/条 | `WECHAT_MAX_CHARS` |
 | 回复脚注 | token 消耗 **开**、预处理判定 **开** | `WECHAT_TOKEN_FOOTER=0` / `WECHAT_PRE_NOTIFY=0` |
 | 授权 | 已配对 **1** 个微信用户（不设 `WECHAT_ALLOW` 时第一个发消息的人自动配对） | `.env` 的 `WECHAT_ALLOW` |
 | 计划任务 | `DSH-WeChat-Bridge`：登录即启 + 每 30 分钟看护；`IgnoreNew`；无运行时长上限；失败重试 999 次 / 每 1 分钟；RunLevel=Limited；动作是仓库外副本 `%LOCALAPPDATA%\DSH\wechat-bridge\run-bridge-hidden.vbs`（`wscript //B`） | `install-task.ps1` |
 | 日志 | `.state/logs/bridge.log`（`launcher:` 前缀来自启动器，`===== ERROR` 来自 `run-bridge.ps1`），超过 5 MB 轮转到 `.log.1` | `run-bridge.ps1 -MaxLogBytes` |
-| `.env` 里设了什么 | 只有 `DEEPSEEK_API_KEY`，其余全部走代码默认值 | — |
+| `.env` 里设了什么 | 只有 `DSH_PROVIDER=deepseek-account`（模型走账号扫码登录，不再需要 API key）；其余全部走代码默认值 | — |
 
 没列到的项见 README 第 7 节（完整变量表，含每一项的默认值）。想核当前值：`/status` 看档位与权限，`/pre` 看判定器与阈值。
 
@@ -49,9 +49,9 @@
    npm ci
    ```
 
-3. **写凭据**：把 `.env.example` 复制成 `.env`，填上自己的 `DEEPSEEK_API_KEY`。`.env` 已被 `.gitignore` 忽略，不会被提交。
+3. **登录 DeepSeek 账号**：先在 Web 端（`dsh web`）用微信扫码登录一次，登录态写入 `$DSH_HOME/.credentials.yaml`；桥接默认路由 `deepseek-account`，不再需要 API key。`.env` 只放本机可选项（可从 `.env.example` 复制；已被 `.gitignore` 忽略）。
 
-4. **自检**：`node bridge.mjs --check`（有 key 时会跑一次真实对话并打印用量）。
+4. **自检**：`node bridge.mjs --check`（会跑一次真实对话并打印用量，同时验证账号登录态）。
 
 5. **登录**：`node bridge.mjs` —— 打印一个 `https://liteapp.weixin.qq.com/q/...` 链接，用手机微信打开确认授权，可能要输入手机上显示的数字。
 
@@ -157,7 +157,8 @@
 | `DSH_PERMISSION_MODE` | `danger-full-access` | 子进程权限；改 `workspace-write` 可限制在工作区内 |
 | `DSH_CWD` | DSH 仓库根 | 默认工作区 |
 | `DSH_MAX_RUNTIMES` | `3` | 同时保留几个工作区的 dsh 子进程 |
-| `DSH_MODEL` / `DSH_PROVIDER` | `deepseek-flash` / `deepseek-official` | 模型路由 |
+| `DSH_RUNTIME_IDLE_MS` | `1800000` | 空闲运行时的回收阈值（毫秒）：超过这么久没消息就关掉该工作区的 dsh 子进程，消息来了再重建（历史回放） |
+| `DSH_MODEL` / `DSH_PROVIDER` | `deepseek-flash` / `deepseek-account` | 模型路由；账号扫码登录，不再需要 API key |
 | `DSH_VISION_CHANNEL` | 空（关） | 图像外包子代理 `subagent_vision`：`1` 启用图像外包通道；默认模型已支持图片，不需要它 |
 
 其余（预处理阈值、模型名、超时等）见 README 第 7 节。

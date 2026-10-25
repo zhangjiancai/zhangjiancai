@@ -30,5 +30,5 @@ Node 只在启动时读 `.mjs`，磁盘上改文件对常驻进程没有任何�
 
 ## 只读、永不外传
 
-`.state/wechat-bridge.json`（登录态、会话票据、配对用户）、`.state/history/*`（对话记录）、`.env`（凭据）。
+`.state/wechat-bridge.json`（登录态、会话票据、配对用户）、`.state/history/*`（对话记录）、`.env`（本机开关；模型鉴权走 DeepSeek 账号登录，不再放 API key）。
 这些是**数据**不是代码，不要改、不要提交、不要贴到任何地方。

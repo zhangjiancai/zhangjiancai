@@ -138,7 +138,7 @@
 | `AGENTS.md` | 本目录约定：改指令要同步哪三处、密钥不外传 | — |
 | `lean.patch.yml` | 瘦身档补丁：禁掉 computer-use 工具组（固定提示词 38.2k→11.4k tokens） | — |
 | `package.json` | 唯一的 npm 依赖：`@huggingface/transformers` | — |
-| `.env` | `DEEPSEEK_API_KEY` 等凭据（已 gitignore） | — |
+| `.env` | 本机可选项（工作区、权限、提示词档位、白名单；模型鉴权走账号登录，不再放 key）（已 gitignore） | — |
 | `.env.example` | 凭据与开关模板：复制成 `.env` 再填（`Copy-Item .env.example .env`） | — |
 | `.gitignore` | 忽略 `.env`、`.state/`、`node_modules/`、`package-lock.json` | — |
 | `README.md` | 本文件 | — |
@@ -374,7 +374,7 @@ wechat-bridge/.state/
 | `typingTicket`/`setTyping` | 440-469 | 「正在输入」票据缓存 10 分钟；失败静默忽略 |
 | `messageText`/`enqueue`/`enqueueTurn` | 471-532 | 取文本或语音转写；**命令/鉴权按用户串行，Agent 回合按「用户 × 工作区」串行**；`activeTurns` 记录正在跑的工作区（写 `.state/active-turns.json`） |
 | `startedAt`/`leanProfile` | 533-537 | 进程起始时间；当前提示词档位（`/profile` 改它；`state.leanProfile` 持久化） |
-| `DshRuntime` | 539-612 | 一个工作区一个 dsh 子进程；动态 import SDK 客户端；瘦身档在这里挂 `patches`；`run()` 一进来就置 `busy`，防止冷启动期间被当成空闲实例回收 |
+| `DshRuntime` | 539-612 | 一个工作区一个 dsh 子进程；动态 import SDK 客户端；瘦身档在这里挂 `patches`；`processCwd` 显式设为工作区（继承桥接目录会让 dsh 读 `wechat-bridge/.env` 并拒绝其中的 `DSH_*`，见 7 节开头）；`run()` 一进来就置 `busy`，防止冷启动期间被当成空闲实例回收 |
 | `runtimeFor` | 617-643 | 超 `DSH_MAX_RUNTIMES` 时按 LRU 关掉空闲运行时；档位变了就重建 |
 | `closeIdleRuntimes`/`closeAllRuntimes` | 645-661 | 回收空闲运行时（`/profile` 切档后用）；关掉全部 |
 | `recycleRuntimeIfNeeded` | 663-670 | 单运行时累计会话数超 `DSH_MAX_SESSIONS` 就回收（预处理每回合新建会话，不回收会持续涨内存） |
@@ -501,7 +501,7 @@ node test-routing.mjs
 | --- | --- |
 | Node.js | >= 22（本仓库 engines 要求） |
 | DSH 仓库 | 已 `pnpm install`，且构建过 SDK 客户端：`pnpm run build:lib` |
-| 模型凭据 | `DEEPSEEK_API_KEY`（或兼容的 `DEEPSEEK_BASE_URL`） |
+| 模型鉴权 | DeepSeek 账号扫码登录（Web GUI 里用微信扫码登录一次；登录态在 `$DSH_HOME/.credentials.yaml`，桥接子进程共用）。不再需要 `DEEPSEEK_API_KEY` |
 | 微信 | 手机微信（扫码授权用），建议用一个不常用的微信号 |
 | 桥接依赖 | `npm install --registry=https://registry.npmmirror.com`（只有 `@huggingface/transformers`） |
 
@@ -509,18 +509,15 @@ node test-routing.mjs
 
 ### 6.2 凭据与首次登录
 
-1. 把模板复制成 `.env` 再填自己的 key（`.env` 已被 `.gitignore` 忽略，不会被提交）：
+1. **模型鉴权用 DeepSeek 账号登录，不用 API key**：先在 Web 端跑一次 `dsh web`（或桌面端），用微信扫码登录 DeepSeek 账号。登录态写在 `$DSH_HOME/.credentials.yaml`，桥接拉起的 dsh 子进程直接复用，默认路由 `deepseek-account`。
+
+   `.env` 只剩本机可选项（默认工作区、权限、提示词档位、白名单），把模板复制成 `.env` 即可，`.env` 已被 `.gitignore` 忽略：
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-```ini
-DEEPSEEK_API_KEY=sk-你的key
-# DEEPSEEK_BASE_URL=https://api.deepseek.com/v1
-```
-
-`.env.example` 里还列了常用开关（工作区、权限、提示词档位、白名单），不写就用默认值，完整表见第 7 节。
+`.env.example` 里列了常用开关，不写就用默认值，完整表见第 7 节。
 
 2. 首次运行会打印一个 `https://liteapp.weixin.qq.com/q/...` 链接，用手机微信打开并确认授权（可能要输入手机微信上显示的数字）：
 
@@ -535,7 +532,7 @@ node bridge.mjs
 ### 6.3 自检
 
 ```powershell
-node bridge.mjs --check                        # DSH 运行时能否启动；有 key 时会跑一次真实对话
+node bridge.mjs --check                        # DSH 运行时能否启动；跑一次真实对话验证账号登录态
 node bridge.mjs --check-wechat                 # iLink 服务是否可达（不登录）
 node bridge.mjs --check-media C:\path\shot.png  # 用已保存的登录态给已配对用户发一张图
 node bridge.mjs --check-workspaces             # DSH 工作区注册表能否读到（列出全部工作区）
@@ -567,7 +564,7 @@ Get-Content .\wechat-bridge\.state\logs\bridge.log -Wait -Tail 20
 
 如果还是看到黑窗口，把任务「常规」里改成「不管用户是否登录都要运行」（进程跑在会话 0，物理上没有桌面可显示窗口）——那一步需要管理员权限，且要保存账户密码。
 
-注意：改动 `.env`（例如换 API key）后要重新执行一次 `install-task.ps1` 重启进程才会生效；任务只在你的用户登录时运行（注册不需要管理员、不需要密码），注销即停止。
+注意：改动 `.env`（例如换工作区或模型路由）后要重新执行一次 `install-task.ps1` 重启进程才会生效；任务只在你的用户登录时运行（注册不需要管理员、不需要密码），注销即停止。
 
 `//B` 是 wscript 的批处理模式：脚本缺失时立刻以非零码退出，而不是弹出模态对话框并把任务实例卡在 Running（`IgnoreNew` 会把之后的每次看护全部吞掉——2026-10-09 重启后没自启就是这个原因）。
 
@@ -604,7 +601,7 @@ pwsh -File sync-backup.ps1             # 同步并推送
 ```
 
 - **白名单 20 个文件**：七个 `.mjs`（含 `routing.mjs` 与两个测试）、四个启动/安装脚本、`package.json`/`package-lock.json`、`lean.patch.yml`、三份文档、`sync-backup.ps1`。
-- **永不外传**：`.env`（API key）、`.state/`（登录态、会话票据、配对用户、真实对话记录）、`node_modules/`。脚本按密钥形状扫描，命中任何一条就中止，什么都不写。
+- **永不外传**：`.env`（本机开关）、`.state/`（登录态、会话票据、配对用户、真实对话记录）、`node_modules/`。脚本按密钥形状扫描，命中任何一条就中止，什么都不写。
 - 三层防护：**白名单**（只有列出的 20 个文件能进）→ **密钥形状扫描** → **本机禁用词** 
 - 本机专属的配置放在两个**不发布**的小文件里：`.backup-repo`（克隆位置，一行路径）、`.backup-deny`（本机禁用词，一行一条正则，例如用户名、机器名、局域网网段）。两个都在 `.gitignore` 里，也不在白名单里。
 - 备份仓库里的 `.gitignore` 由脚本生成（`.env` / `.state/` / `node_modules/`），是最后一道防线。
@@ -626,17 +623,18 @@ Get-ScheduledTask | Where-Object TaskName -like 'DSH-*' |
 
 写在 `wechat-bridge/.env` 或系统环境变量里；`.env` 改动后需要重启桥接进程。
 
+`DSH_*` 是 dsh 的**启动环境变量**：dsh 会拒绝从它自己发现的任何 `.env`（项目层或 `$DSH_HOME/.env`）里取这类值。本目录 `.env` 能放它们，是因为桥接用 `parseDotEnv` 自己解析、再以**进程环境**传给 dsh 子进程；同时 `DshRuntime.ensure` 把子进程的 `processCwd` 设成工作区而不是本目录，dsh 因此不会把 `wechat-bridge/.env` 当项目层读取。**不要把这些 `DSH_*` 写进 `$DSH_HOME/.env`**——那是 dsh 每次启动都会读的 home 层，会直接启动失败（2026-10-25 踩过：子进程继承的 `processCwd` 留在桥接目录，dsh 读到本目录 `.env` 里的 `DSH_PROVIDER` 就退出）。
+
 ### 7.1 桥接与模型
 
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `DEEPSEEK_API_KEY` | 无 | 必填，模型凭据；也可写在仓库根 `.env` |
-| `DEEPSEEK_BASE_URL` | 官方地址 | 兼容网关地址 |
 | `DSH_CWD` | DSH 仓库根目录 | 默认工作区（微信里可用 `/ws` 随时切换） |
 | `DSH_PERMISSION_MODE` | `danger-full-access` | 子进程权限：`danger-full-access`（不提权、不询问）或 `workspace-write`（限制在工作区内） |
 | `DSH_MAX_RUNTIMES` | `3` | 同时保留多少个工作区的 dsh 子进程（LRU 回收） |
 | `DSH_MAX_SESSIONS` | `50` | 单个运行时累计多少个会话后回收它（预处理每回合新建会话） |
-| `DSH_PROVIDER` / `DSH_MODEL` | `deepseek-official` / `deepseek-flash` | 模型路由；`deepseek-flash`（DeepSeek-V41-Flash）自带 image 输入，computer-use 截图直接收得到 |
+| `DSH_RUNTIME_IDLE_MS` | `1800000`（30 分钟） | 空闲运行时的回收阈值：超过这么久没有消息就关掉该工作区的 dsh 子进程，下一条消息再重建（历史会回放）。`0` 会立刻回收所有空闲运行时 |
+| `DSH_PROVIDER` / `DSH_MODEL` | `deepseek-account` / `deepseek-flash` | 模型路由；`deepseek-account` 用账号扫码登录态（`$DSH_HOME/.credentials.yaml`），`deepseek-flash`（DeepSeek-V41-Flash）自带 image 输入，computer-use 截图直接收得到 |
 | `DSH_VISION_CHANNEL` | 空（关） | 图像外包子代理 `subagent_vision`：设 `1` 启用「文本模型把看图外包给图片模型」那条通道（见第 3 节需求 4）；默认模型已支持图片，默认关 |
 | `DSH_INIT_TIMEOUT_MS` | `60000` | 拉起 dsh 子进程的握手超时（默认 10 秒在本机偏紧） |
 | `DSH_HOME` | 用户默认 | Harness home；设成独立目录可隔离会话数据 |
@@ -1056,4 +1054,5 @@ Optimize-VHD -Path "$env:LOCALAPPDATA\wsl\{发行版-GUID}\ext4.vhdx" -Mode Full
 10-03 01:04  成本优化          → lean.patch.yml + /profile（固定提示词 38.4k→11.6k）
 10-03 10:30  切最新模型/断使能 → DSH_MODEL=deepseek-flash；vision 通道默认关
 10-18 15:40  两个工作区并行    → routing.mjs + 按工作区分队列；回复带【工作区名】
+10-25 21:10  dsh 子进程启动失败 → DSH_* 不能进 dsh 读到的 .env；processCwd 改为工作区
 ```

@@ -34,6 +34,15 @@ const STATE_FILE = join(STATE_DIR, 'wechat-bridge.json')
 const ACTIVE_FILE = join(STATE_DIR, 'active-turns.json')
 const SDK_CLIENT = join(REPO_ROOT, 'packages', 'sdk', 'client', 'lib', 'index.js')
 
+// `.env` 在模块常量取值之前并入进程环境：文档里写的「改 .env 后重启生效」对
+// DSH_PROVIDER / DSH_RUNTIME_IDLE_MS 这类模块级常量同样成立（子进程环境也会继承）。
+for (const [key, value] of Object.entries({
+  ...parseDotEnv(join(REPO_ROOT, '.env')),
+  ...parseDotEnv(join(HERE, '.env')),
+})) {
+  if (process.env[key] === undefined) process.env[key] = value
+}
+
 const ILINK_BASE = process.env.WECHAT_ILINK_BASE ?? 'https://ilinkai.weixin.qq.com'
 const BOT_TYPE = process.env.WECHAT_BOT_TYPE ?? '3'
 const APP_ID = process.env.WECHAT_APP_ID ?? 'bot'
@@ -42,7 +51,11 @@ const BOT_AGENT = process.env.WECHAT_BOT_AGENT ?? 'DSH-WeChat-Bridge/1.0.0'
 const CLIENT_VERSION = String(((1 & 0xff) << 16) | ((0 & 0xff) << 8) | 0)
 
 const AGENT_CWD = resolve(process.env.DSH_CWD ?? REPO_ROOT)
-const PROVIDER = process.env.DSH_PROVIDER ?? 'deepseek-official'
+/**
+ * 模型路由：默认 `deepseek-account`（DeepSeek 账号扫码登录，登录态在
+ * `$DSH_HOME/.credentials.yaml`），不再需要 DEEPSEEK_API_KEY。
+ */
+const PROVIDER = process.env.DSH_PROVIDER ?? 'deepseek-account'
 const MODEL = process.env.DSH_MODEL ?? 'deepseek-flash'
 const ALLOW = (process.env.WECHAT_ALLOW ?? '').split(',').map(s => s.trim()).filter(Boolean)
 const PERMISSION_MODE = process.env.DSH_PERMISSION_MODE || 'danger-full-access'
@@ -65,6 +78,11 @@ const PREPROCESS_NOTIFY = (process.env.WECHAT_PRE_NOTIFY ?? '1') !== '0'
 const PRE_SELECT_RECORDS = Number(process.env.WECHAT_PRE_SELECT_RECORDS ?? 0)
 /** 预处理每回合新建会话，会话状态留在运行时内存里；单个运行时超过这个数量就回收它。 */
 const MAX_SESSIONS_PER_RUNTIME = Number(process.env.DSH_MAX_SESSIONS ?? 50)
+/**
+ * 空闲运行时的回收阈值：微信可能整天没有消息，而每个工作区的 dsh 子进程会一直
+ * 占着几百 MB 常驻内存。空闲超过这个时长就先关掉，下一条消息再按需重建（历史由桥接回放）。
+ */
+const RUNTIME_IDLE_MS = Number(process.env.DSH_RUNTIME_IDLE_MS ?? 30 * 60 * 1000)
 const LONG_POLL_MS = 35000
 const TYPING_KEEPALIVE_MS = 5000
 const STALE_TOKEN_ERRCODE = -14
@@ -564,6 +582,11 @@ class DshRuntime {
     }
     const options = {
       cwd: this.workspace,
+      // dsh 子进程的启动目录必须用工作区，不能继承桥接目录：dsh 会把 cwd/.env 当项目层解析，
+      // 而 wechat-bridge/.env 里放的是桥接自己的 DSH_* 配置，这类变量只允许由启动环境提供，
+      // 子进程会直接拒绝启动（2026-10-25 实际踩坑：DSH_PROVIDER）。工作区 cwd 同时让
+      // 未显式传入的 working-directory / sandbox workspaceRoot 默认值落在工作区而不是桥接目录。
+      processCwd: this.workspace,
       provider: PROVIDER,
       model: MODEL,
       // 这台机器上 dsh 冷启动约 10 秒，SDK 客户端默认 10 秒握手会超时。
@@ -654,6 +677,23 @@ async function closeAllRuntimes() {
   const all = [...runtimes.values()]
   runtimes.clear()
   await Promise.all(all.map(runtime => runtime.close()))
+}
+
+/**
+ * 空闲运行时长期驻留的后果：一个工作区闲置几天后，子进程仍占着数百 MB 私有内存
+ * （2026-10-22 实测两个闲置 4 天的运行时各 184MB / 231MB）。这里只回收空闲实例，
+ * 正在跑的回合不动；下一条消息按需重建运行时，历史由桥接回放。
+ * @returns 本次回收的运行时数量。
+ */
+async function reapIdleRuntimes() {
+  const now = Date.now()
+  const idle = [...runtimes.values()]
+    .filter(runtime => !runtime.busy && now - runtime.lastUsed >= RUNTIME_IDLE_MS)
+  if (idle.length === 0) return 0
+  for (const runtime of idle) runtimes.delete(runtime.workspace)
+  await Promise.all(idle.map(runtime => runtime.close()))
+  log('回收空闲运行时 ' + idle.length + ' 个（空闲超过 ' + Math.round(RUNTIME_IDLE_MS / 60000) + ' 分钟）')
+  return idle.length
 }
 
 /**
@@ -1238,15 +1278,14 @@ async function checkDsh() {
     return
   }
   const env = childEnv()
-  log('DEEPSEEK_API_KEY：' + (env.DEEPSEEK_API_KEY ? '已设置' : '未设置（真正对话前必须设置）'))
+  log('模型路由：provider=' + PROVIDER + ' model=' + MODEL +
+    '（账号登录态来自 $DSH_HOME/.credentials.yaml）')
   log('权限模式：' + env.DSH_PERMISSION_MODE + '（工作区：' + AGENT_CWD + '）')
   const runtime = await runtimeFor(AGENT_CWD)
   await runtime.ensure()
-  if (env.DEEPSEEK_API_KEY) {
-    log('发起一次测试对话…')
-    const reply = await runtime.run('wx-check-' + Date.now(), '用一句话回答：桥接自检成功。')
-    log('模型回复：' + JSON.stringify(reply.finalResponse) + ' 用量：' + JSON.stringify(reply.usage))
-  }
+  log('发起一次测试对话（同时验证账号登录态与模型路由）…')
+  const reply = await runtime.run('wx-check-' + Date.now(), '用一句话回答：桥接自检成功。')
+  log('模型回复：' + JSON.stringify(reply.finalResponse) + ' 用量：' + JSON.stringify(reply.usage))
   await closeAllRuntimes()
   log('DSH 自检完成。')
 }
@@ -1302,6 +1341,9 @@ async function main() {
   // 有回合在跑时每分钟刷一次心跳：重启脚本据此区分「长回合」和「崩溃残留」。
   const activityHeartbeat = setInterval(() => { if (activeTurns.size > 0) writeActivity() }, 60 * 1000)
   activityHeartbeat.unref()
+  // 每分钟检查一次空闲运行时，避免长期闲置的 dsh 子进程一直占内存。
+  const idleReaper = setInterval(() => { void reapIdleRuntimes().catch(() => {}) }, 60 * 1000)
+  idleReaper.unref()
   const state = loadState()
   // 启动前就存在的会话：它们在新进程里需要历史回放，/new 之后新建的不需要。
   for (const id of Object.values(state.sessions)) resumedSessions.add(id)
