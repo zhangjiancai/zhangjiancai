@@ -63,8 +63,13 @@ const MAX_RUNTIMES = Number(process.env.DSH_MAX_RUNTIMES ?? 3)
 const HISTORY_DIR = join(STATE_DIR, 'history')
 /** 收方向媒体落盘目录（用户发来的图片/文件）；与 history 一样属于 .state，永不外传。 */
 const INBOX_DIR = join(STATE_DIR, 'inbox')
+const DSH_HOME = resolve(process.env.DSH_HOME ?? join(homedir(), '.dsh'))
+/** 自动更新脚本写下的「待确认重启」文件；桥接的 /approve /deny 读它做校验。 */
+const RESTART_PENDING_FILE = join(DSH_HOME, 'logs', 'web-restart-pending.json')
+/** 桥接把 /approve /deny 的结果追加到这里，自动更新脚本轮询等待（TSV：时间、动作、确认码、用户）。 */
+const RESTART_APPROVAL_LOG = join(DSH_HOME, 'logs', 'web-restart-approval.log')
 /** DSH 的命名工作区注册表：`$DSH_HOME/storages/workspace.json`，即 Web/GUI 里那份「项目」列表。 */
-const WORKSPACE_REGISTRY = join(resolve(process.env.DSH_HOME ?? join(homedir(), '.dsh')), 'storages', 'workspace.json')
+const WORKSPACE_REGISTRY = join(DSH_HOME, 'storages', 'workspace.json')
 /** `/ws` 一次最多列出几个已登记工作区（微信单条 1200 字）。 */
 const MAX_WORKSPACE_LIST = 20
 const REPLAY_EXCHANGES = Number(process.env.WECHAT_REPLAY_EXCHANGES ?? 4)
@@ -100,7 +105,7 @@ const HELP_TEXT = [
   '             或 @<名称> <任务>；不同工作区可同时跑，回复带【名称】',
   '/new         开一段新会话（清空上下文）',
   '/status      查看工作区、会话、权限与运行时状态',
-  '/ws          列出全部工作区（当前工作区标 *）',
+  '/ws          列出全部工作区（每个一行，当前那个标（当前））',
   '/pwd         查看当前工作区与该工作区的会话',
   '/ws <名称>   切换工作区：DSH 已登记的工作区名（如 wechat-todo）',
   '/ws <路径>   切换工作区：路径相对当前工作区解析，支持 ~ 与 ..',
@@ -112,6 +117,8 @@ const HELP_TEXT = [
   '/pre         看预处理状态（判定器、阈值、模型缓存目录）',
   '/profile [lean|full] 提示词档位（lean 默认，禁用截图工具组，固定提示词 38.2k→11.4k）',
   '/history [n] 回看该工作区最近 n 轮对话（默认 10）',
+  '/approve <码> 确认自动更新的 Web GUI 重启（重启前会发确认码）',
+  '/deny <码>   拒绝本次重启，保持旧版本运行',
   '/help        显示这条帮助',
 ].join('\n')
 
@@ -752,6 +759,30 @@ function workspaceLabel(workspace) {
   return hit ? hit.title : (basename(workspace) || workspace)
 }
 
+/**
+ * `/ws` 的正文。不依赖行首空格对齐，也不再用 `*` 标记当前项：
+ * 微信侧会按 markdown 渲染（`* ` 变列表符号、单个换行被吞成空格），
+ * 所以统一用「- 」列表、每项一行、当前项显式写（当前）。
+ */
+function workspaceListText(known, workspace, sessionId, previous) {
+  const lines = [
+    '- 当前工作区：' + workspaceLabel(workspace) + '（' + workspace + '）',
+    '- 该工作区会话：' + (sessionId ?? '(尚未创建)'),
+    '- 上一个工作区：' + (previous && existsSync(previous) ? previous : '无'),
+  ]
+  if (known.length > 0) {
+    lines.push('', 'DSH 已登记的工作区（' + known.length + ' 个）：', '')
+    lines.push(...known.slice(0, MAX_WORKSPACE_LIST).map(row =>
+      '- ' + row.title + (row.path === workspace ? '（当前）' : '') + ' — ' + row.path +
+      (existsSync(row.path) ? '' : '（目录不存在）')))
+    if (known.length > MAX_WORKSPACE_LIST) lines.push('- …另有 ' + (known.length - MAX_WORKSPACE_LIST) + ' 个未显示')
+  } else {
+    lines.push('', '读不到 DSH 工作区注册表（' + WORKSPACE_REGISTRY + '），只能按路径切换。')
+  }
+  lines.push('', '切换：/ws 名称或路径；/ws+ 新建并切换；/ws - 返回上一个；/ls 看目录')
+  return lines.join('\n')
+}
+
 /** 会话 key：工作区不同就是不同会话，切回去能接着聊。 */
 function sessionKey(userId, workspace) {
   return userId + '|' + workspace
@@ -831,6 +862,25 @@ const resumedSessions = new Set()
 
 let stopping = false
 
+/** 读取自动更新脚本写下的待确认重启请求；解析失败按「没有」处理。 */
+function readRestartPending() {
+  try {
+    if (!existsSync(RESTART_PENDING_FILE)) return null
+    const doc = JSON.parse(readFileSync(RESTART_PENDING_FILE, 'utf8'))
+    if (!doc || typeof doc.code !== 'string') return null
+    return doc
+  } catch (err) {
+    log('读取重启确认请求失败：' + String(err && err.message ? err.message : err))
+    return null
+  }
+}
+
+/** 把 /approve /deny 的结果追加到 approval log，更新脚本轮询这个文件。 */
+function recordRestartDecision(action, code, userId) {
+  mkdirSync(dirname(RESTART_APPROVAL_LOG), { recursive: true })
+  appendFileSync(RESTART_APPROVAL_LOG, [new Date().toISOString(), action, code, userId].join('\t') + '\n')
+}
+
 /** 处理一条用户消息。 */
 async function handleMessage(state, account, msg) {
   const userId = msg.from_user_id ?? ''
@@ -902,18 +952,12 @@ async function handleMessage(state, account, msg) {
   if (text === '/ws' || text === '/ws list' || text === '/ws ls') {
     const known = knownWorkspaces()
     const previous = state.previousWorkspaces[userId]
-    await sendText(account, userId, [
-      '当前工作区：' + workspace,
-      '该工作区会话：' + (state.sessions[sessionKey(userId, workspace)] ?? '(尚未创建)'),
-      '上一个工作区：' + (previous && existsSync(previous) ? previous : '无'),
-      known.length > 0
-        ? 'DSH 已登记的工作区（' + known.length + '）：'
-        : '读不到 DSH 工作区注册表（' + WORKSPACE_REGISTRY + '），只能按路径切换：',
-      ...known.slice(0, MAX_WORKSPACE_LIST).map(row =>
-        (row.path === workspace ? '* ' : '  ') + row.title + '  ' + row.path + (existsSync(row.path) ? '' : '（目录不存在）')),
-      known.length > MAX_WORKSPACE_LIST ? '… 另有 ' + (known.length - MAX_WORKSPACE_LIST) + ' 个未显示' : '',
-      '切换：/ws <名称|路径>（/ws+ 新建并切换，/ws - 返回上一个，/ls 看目录）',
-    ].filter(Boolean).join('\n'), contextToken)
+    await sendText(account, userId, workspaceListText(
+      known,
+      workspace,
+      state.sessions[sessionKey(userId, workspace)],
+      previous,
+    ), contextToken)
     return
   }
   if (text.startsWith('/ws+ ') || text.startsWith('/ws ') || text.startsWith('/cd ')) {
@@ -1085,6 +1129,40 @@ async function handleMessage(state, account, msg) {
       note,
       '用法：/profile lean 省 token；/profile full 把截图与桌面操作能力开回来。',
     ].join('\n'), contextToken)
+    return
+  }
+
+  if (text === '/approve' || text.startsWith('/approve ') || text === '/deny' || text.startsWith('/deny ')) {
+    const action = text.startsWith('/deny') ? 'deny' : 'approve'
+    const code = text.replace(/^\/(approve|deny)\s*/, '').trim()
+    if (!/^[A-Za-z0-9]{4,16}$/.test(code)) {
+      await sendText(account, userId, '用法：/approve <确认码> 或 /deny <确认码>；确认码在自动更新发来的确认消息里。', contextToken)
+      return
+    }
+    const pending = readRestartPending()
+    if (!pending) {
+      await sendText(account, userId, '当前没有待确认的 Web GUI 重启请求（可能已完成、已超时，或自动更新没在等待）。', contextToken)
+      return
+    }
+    if (Number(pending.expiresAt ?? 0) > 0 && Date.now() > Number(pending.expiresAt)) {
+      await sendText(account, userId, '这个重启确认已超时（待确认请求过期）。需要重启时请重新运行自动更新。', contextToken)
+      return
+    }
+    if (String(pending.code) !== code) {
+      await sendText(account, userId, '确认码不匹配。请在待确认消息里复制完整的 /approve ' + String(pending.code) + ' 发过来。', contextToken)
+      return
+    }
+    try {
+      recordRestartDecision(action, code, userId)
+    } catch (err) {
+      log('记录重启确认失败：' + String(err && err.message ? err.message : err))
+      await sendText(account, userId, '记录确认结果失败：' + String(err && err.message ? err.message : err), contextToken)
+      return
+    }
+    log('重启确认 action=' + action + ' code=' + code + ' user=' + userId)
+    await sendText(account, userId, action === 'approve'
+      ? '✅ 已确认重启（' + code + '）。更新脚本会继续，Web GUI 重启时页面会短暂断开，稍后刷新即可。'
+      : '❌ 已拒绝本次重启（' + code + '）。Web GUI 保持当前版本运行。', contextToken)
     return
   }
 
@@ -1322,6 +1400,7 @@ function checkWorkspaces() {
     log('按名称解析 ' + name + ' -> ' + (resolveWorkspaceName(name) || '(未登记，会当作路径)'))
   }
   log('默认工作区（DSH_CWD）：' + AGENT_CWD)
+  log('示例 /ws 文本：\n' + workspaceListText(known, AGENT_CWD, '(尚未创建)', ''))
 }
 
 async function main() {
@@ -1391,3 +1470,4 @@ main().catch(err => {
   log('启动失败：' + String(err && err.stack ? err.stack : err))
   process.exit(1)
 })
+

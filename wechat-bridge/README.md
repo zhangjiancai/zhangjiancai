@@ -349,61 +349,62 @@ wechat-bridge/.state/
 
 ## 4. 代码导览（按文件）
 
-### 4.1 `bridge.mjs`（1351 行）
+### 4.1 `bridge.mjs`（1473 行）
 
 | 区块 | 行 | 说明 |
 | --- | --- | --- |
-| 常量 | 28-76 | 路径、iLink 参数、模型路由、权限模式、各类上限、DSH 工作区注册表、活动回合文件、瘦身档开关 |
-| `HELP_TEXT` | 79-96 | `/help` 的正文 |
-| CLI 模式 | 98-106 | `--login` / `--check` / `--check-wechat` / `--check-media` / `--check-workspaces` |
-| `log`/`sleep` | 111-118 | 带时间戳输出；等待 |
-| `bareArg` | 122-125 | 取 `/命令` 后面的参数：去掉包裹的方括号/圆括号再转小写（帮助里写的是 `/pre [on\|off]`，照抄连括号发来也能用） |
-| `parseDotEnv` | 127-138 | 解析 `KEY=VALUE`，忽略注释 |
-| `childEnv` | 140-149 | 子进程环境 = 仓库根 `.env` + 本目录 `.env` + 进程环境；强制注入权限模式 |
-| `loadState`/`saveState` | 151-169 | 原子写：写 `.tmp` 再 rename |
-| `randomUin`/`buildHeaders`/`baseInfo` | 171-195 | 每次请求随机 `X-WECHAT-UIN`（uint32 → 十进制字符串 → base64） |
-| `api` | 197-215 | 统一 iLink 调用；超时用 AbortController，长轮询里超时是正常的 |
-| `fetchQr`/`qrLogin` | 217-304 | 二维码 8 分钟有效，过期自动换新；处理 `wait/scaned/need_verifycode/expired/binded_redirect` 等全部状态 |
-| `chunkText` | 306-317 | 按 1200 字分片，尽量在换行处断开 |
-| `isStaleSession` | 323-326 | `-2`（会话不新鲜）/ `-14`（登录态过期）判定 |
-| `sendText` | 328-358 | 分片 + 加「(1/2)」序号 + 带 token 被拒则去 token 重发 |
-| `mediaApi`/`TOKEN_FOOTER` | 360-372 | 媒体接口超时 60 秒；token 脚注开关 |
-| `sumUsage`/`tokenFooter` | 374-403 | 一个回合内所有 step 的 usage 累加（不是取最后一次） |
-| `sendMedia` | 405-420 | 转调 `ilink-media.mjs` |
-| `extractMediaLines` | 422-438 | 摘 `MEDIA:<路径>` 行；文件不存在只记日志 |
-| `typingTicket`/`setTyping` | 440-469 | 「正在输入」票据缓存 10 分钟；失败静默忽略 |
-| `messageText`/`enqueue`/`enqueueTurn` | 471-532 | 取文本或语音转写；**命令/鉴权按用户串行，Agent 回合按「用户 × 工作区」串行**；`activeTurns` 记录正在跑的工作区（写 `.state/active-turns.json`） |
-| `startedAt`/`leanProfile` | 533-537 | 进程起始时间；当前提示词档位（`/profile` 改它；`state.leanProfile` 持久化） |
-| `DshRuntime` | 539-612 | 一个工作区一个 dsh 子进程；动态 import SDK 客户端；瘦身档在这里挂 `patches`；`processCwd` 显式设为工作区（继承桥接目录会让 dsh 读 `wechat-bridge/.env` 并拒绝其中的 `DSH_*`，见 7 节开头）；`run()` 一进来就置 `busy`，防止冷启动期间被当成空闲实例回收 |
-| `runtimeFor` | 617-643 | 超 `DSH_MAX_RUNTIMES` 时按 LRU 关掉空闲运行时；档位变了就重建 |
-| `closeIdleRuntimes`/`closeAllRuntimes` | 645-661 | 回收空闲运行时（`/profile` 切档后用）；关掉全部 |
-| `recycleRuntimeIfNeeded` | 663-670 | 单运行时累计会话数超 `DSH_MAX_SESSIONS` 就回收（预处理每回合新建会话，不回收会持续涨内存） |
-| `resolveWorkspacePath` | 672-679 | 支持 `~`、绝对路径、相对当前工作区 |
-| `knownWorkspaces`/`resolveWorkspaceName` | 681-702 | 读 DSH 工作区注册表 `$DSH_HOME/storages/workspace.json`（Web/GUI 里那份「项目」列表）；按标题查路径，重名或找不到返回空串。注册表读不到时返回空表，`/ws` 退回只按路径解析 |
-| `currentWorkspace`/`workspaceLabel` | 704-714 | 当前工作区（目录消失回落默认）；回复里显示的短名（注册表标题优先） |
-| 会话/历史 | 716-793 | `sessionKey`、`ensureSession`（旧版单 key 会话自动迁移）、`appendHistory`、`readHistory`、`replayPrefix` |
-| `handleMessage` | 795-1106 | 全部指令在这里分发；普通消息解析工作区寻址后丢进回合队列并立即返回，见下表 |
-| `analyzeSerialized`/`runTurn` | 1095-1180 | 预处理串行使用（ONNX 判定器非并发安全）；一个回合的完整执行，回复统一加 `【工作区名】` 前缀 |
-| `monitor` | 1187-1231 | 长轮询主循环；`-14` 时提示重新扫码并退避 10 分钟 |
-| `checkDsh`/`checkWechat`/`checkMedia`/`checkWorkspaces` | 1233-1286 | 四个自检 |
-| `main` | 1288-1349 | 档位落定、已有会话登记为「需要回放」、清活动标记、后台预热判定器 |
+| 常量 | 29-100 | 路径、iLink 参数、模型路由、权限模式、各类上限、DSH 工作区注册表/DSH_HOME、活动回合文件、重启确认文件、瘦身档开关 |
+| `HELP_TEXT` | 102-123 | `/help` 的正文 |
+| CLI 模式 | 125-132 | `--login` / `--check` / `--check-wechat` / `--check-media` / `--check-workspaces` |
+| `log`/`sleep` | 134-145 | 带时间戳输出；等待 |
+| `bareArg` | 147-150 | 取 `/命令` 后面的参数：去掉包裹的方括号/圆括号再转小写（帮助里写的是 `/pre [on\|off]`，照抄连括号发来也能用） |
+| `parseDotEnv` | 152-163 | 解析 `KEY=VALUE`，忽略注释 |
+| `childEnv` | 165-174 | 子进程环境 = 仓库根 `.env` + 本目录 `.env` + 进程环境；强制注入权限模式 |
+| `loadState`/`saveState` | 176-194 | 原子写：写 `.tmp` 再 rename |
+| `randomUin`/`buildHeaders`/`baseInfo` | 196-220 | 每次请求随机 `X-WECHAT-UIN`（uint32 → 十进制字符串 → base64） |
+| `api` | 222-240 | 统一 iLink 调用；超时用 AbortController，长轮询里超时是正常的 |
+| `fetchQr`/`qrLogin` | 242-329 | 二维码 8 分钟有效，过期自动换新；处理 `wait/scaned/need_verifycode/expired/binded_redirect` 等全部状态 |
+| `chunkText` | 331-346 | 按 1200 字分片，尽量在换行处断开 |
+| `isStaleSession` | 348-351 | `-2`（会话不新鲜）/ `-14`（登录态过期）判定 |
+| `sendText` | 353-383 | 分片 + 加「(1/2)」序号 + 带 token 被拒则去 token 重发 |
+| `mediaApi`/`TOKEN_FOOTER` | 385-397 | 媒体接口超时 60 秒；token 脚注开关 |
+| `sumUsage`/`tokenFooter` | 399-428 | 一个回合内所有 step 的 usage 累加（不是取最后一次） |
+| `sendMedia` | 430-445 | 转调 `ilink-media.mjs` |
+| `extractMediaLines` | 447-463 | 摘 `MEDIA:<路径>` 行；文件不存在只记日志 |
+| `typingTicket`/`setTyping` | 465-494 | 「正在输入」票据缓存 10 分钟；失败静默忽略 |
+| `messageText`/`enqueue`/`enqueueTurn` | 496-556 | 取文本或语音转写；**命令/鉴权按用户串行，Agent 回合按「用户 × 工作区」串行**；`activeTurns` 记录正在跑的工作区（写 `.state/active-turns.json`） |
+| `startedAt`/`leanProfile` | 558-562 | 进程起始时间；当前提示词档位（`/profile` 改它；`state.leanProfile` 持久化） |
+| `DshRuntime` | 564-645 | 一个工作区一个 dsh 子进程；动态 import SDK 客户端；瘦身档在这里挂 `patches`；`processCwd` 显式设为工作区（继承桥接目录会让 dsh 读 `wechat-bridge/.env` 并拒绝其中的 `DSH_*`，见 7 节开头）；`run()` 一进来就置 `busy`，防止冷启动期间被当成空闲实例回收 |
+| `runtimeFor` | 647-673 | 超 `DSH_MAX_RUNTIMES` 时按 LRU 关掉空闲运行时；档位变了就重建 |
+| `closeIdleRuntimes`/`closeAllRuntimes` | 675-708 | 回收空闲运行时（`/profile` 切档后用）；关掉全部 |
+| `recycleRuntimeIfNeeded` | 710-717 | 单运行时累计会话数超 `DSH_MAX_SESSIONS` 就回收（预处理每回合新建会话，不回收会持续涨内存） |
+| `resolveWorkspacePath` | 719-726 | 支持 `~`、绝对路径、相对当前工作区 |
+| `knownWorkspaces`/`resolveWorkspaceName` | 728-749 | 读 DSH 工作区注册表 `$DSH_HOME/storages/workspace.json`（Web/GUI 里那份「项目」列表）；按标题查路径，重名或找不到返回空串。注册表读不到时返回空表，`/ws` 退回只按路径解析 |
+| `currentWorkspace`/`workspaceLabel` | 751-785 | 当前工作区（目录消失回落默认）；回复里显示的短名（注册表标题优先） |
+| 会话/历史 | 787-883 | `sessionKey`、`ensureSession`（旧版单 key 会话自动迁移）、`appendHistory`、`readHistory`、`replayPrefix` |
+| `handleMessage` | 885-1217 | 全部指令在这里分发；普通消息解析工作区寻址后丢进回合队列并立即返回，见下表 |
+| `analyzeSerialized`/`runTurn` | 1219-1303 | 预处理串行使用（ONNX 判定器非并发安全）；一个回合的完整执行，回复统一加 `【工作区名】` 前缀 |
+| `monitor` | 1305-1349 | 长轮询主循环；`-14` 时提示重新扫码并退避 10 分钟 |
+| `checkDsh`/`checkWechat`/`checkMedia`/`checkWorkspaces` | 1351-1404 | 四个自检 |
+| `main` | 1406-1468 | 档位落定、已有会话登记为「需要回放」、清活动标记、后台预热判定器 |
 
 指令分发表（`handleMessage` 内）：
 
 | 指令 | 行 | 行为 |
 | --- | --- | --- |
-| `/help` | 851 | 回 `HELP_TEXT` |
-| `/pwd` | 855-860 | 当前工作区 + 该工作区会话 id |
-| `/ws` `/ws list` | 862-877 | 列出 DSH 已登记的全部工作区（当前工作区标 `*`、目录不存在的标出来）、上一个工作区与切换用法 |
-| `/ws <名称\|路径>` `/ws+ <名称\|路径>` `/cd <名称\|路径>` `/ws -` | 879-926 | 切工作区：已存在的路径优先，否则按名称查 DSH 工作区注册表，都落空再当相对路径；`+` 会先建目录；`-` 回上一个 |
-| `/ls [路径]` | 928-948 | 最多列 60 项 |
-| `/send <路径>` | 950-966 | 发文件（图片直接显示） |
-| `/history [n]` | 968-977 | 最近 n 轮（默认 10，上限 50）+ 记录文件路径 |
-| `/new` | 979-986 | 换新会话 id，**并在历史里划时间线**（否则旧话题会被预处理重新塞回来） |
-| `/pre [on\|off\|status]` | 988-1020 | 开关与状态；状态里显示当前生效的判定器、阈值、缓存目录。方括号带不带都认；认不出的参数当场回用法，不漏给模型 |
-| `/profile [lean\|full]` | 1022-1049 | 切换提示词档位；切档时回收空闲运行时，下一条消息用新档位重建；参数同样认方括号 |
-| `/status` | 1051-1062 | 工作区、会话、模型、权限、提示词档位、活跃运行时、**正在跑的工作区**、历史路径、运行时长 |
-| 在 `<名称>` 工作区 … / `@<名称>` … | 1066-1093 | 按标题/目录名/路径把**这一条消息**路由到指定工作区；不改 `/pwd` 的当前工作区；不同工作区并发，同工作区排队 |
+| `/help` | 941 | 回 `HELP_TEXT` |
+| `/pwd` | 945-951 | 当前工作区 + 该工作区会话 id |
+| `/ws` `/ws list` | 952-962 | 列出 DSH 已登记的全部工作区（每个一行、当前工作区标「（当前）」、目录不存在的标出来）、上一个工作区与切换用法 |
+| `/ws <名称\|路径>` `/ws+ <名称\|路径>` `/cd <名称\|路径>` `/ws -` | 963-1011 | 切工作区：已存在的路径优先，否则按名称查 DSH 工作区注册表，都落空再当相对路径；`+` 会先建目录；`-` 回上一个 |
+| `/ls [路径]` | 1012-1033 | 最多列 60 项 |
+| `/send <路径>` | 1034-1051 | 发文件（图片直接显示） |
+| `/history [n]` | 1052-1062 | 最近 n 轮（默认 10，上限 50）+ 记录文件路径 |
+| `/new` | 1063-1071 | 换新会话 id，**并在历史里划时间线**（否则旧话题会被预处理重新塞回来） |
+| `/pre [on\|off\|status]` | 1072-1105 | 开关与状态；状态里显示当前生效的判定器、阈值、缓存目录。方括号带不带都认；认不出的参数当场回用法，不漏给模型 |
+| `/profile [lean\|full]` | 1106-1134 | 切换提示词档位；切档时回收空闲运行时，下一条消息用新档位重建；参数同样认方括号 |
+| `/approve <确认码>` / `/deny <确认码>` | 1135-1168 | 自动更新脚本的 Web GUI 重启确认：读 `$DSH_HOME/logs/web-restart-pending.json` 校验确认码与有效期，把 approve/deny 追加到 `web-restart-approval.log` 并回复结果；不确认则脚本超时、保持现状 |
+| `/status` | 1169-1185 | 工作区、会话、模型、权限、提示词档位、活跃运行时、**正在跑的工作区**、历史路径、运行时长 |
+| 在 `<名称>` 工作区 … / `@<名称>` … | 1186-1216 | 按标题/目录名/路径把**这一条消息**路由到指定工作区；不改 `/pwd` 的当前工作区；不同工作区并发，同工作区排队 |
 
 ### 4.2 `ilink-media.mjs`（253 行）
 
@@ -469,7 +470,7 @@ node test-routing.mjs
 | `/pwd` | 查看当前工作区与该工作区的会话 |
 | 在 `<名称>` 工作区 `<任务>` | 这条消息发到指定工作区，**不改变**当前工作区。名称读 DSH 注册表，大小写不敏感；也可写目录路径（支持 `~`、`..`）。例：`在 wechat-todo 工作区 修一下登录页` |
 | `@<名称>` `<任务>` | 同上，简写。例：`@deepseek-harness 跑一下构建` |
-| `/ws` | 列出 DSH 已登记的全部工作区（当前工作区标 `*`、目录不存在的标出来） |
+| `/ws` | 列出 DSH 已登记的全部工作区（每个一行、当前工作区标「（当前）」、目录不存在的标出来） |
 | `/ws <名称\|路径>` | 切换工作区（`/cd` 同义）：已存在的路径优先，否则按名称查 DSH 工作区注册表（如 `/ws wechat-todo`）；相对路径按当前工作区解析，支持 `~` 与 `..` |
 | `/ws+ <名称\|路径>` | 新建目录并切过去 |
 | `/ws -` | 切回上一个工作区 |
@@ -478,7 +479,11 @@ node test-routing.mjs
 | `/pre` / `/pre on` / `/pre off` | 看状态（判定器、阈值、缓存目录）或开关本地预处理；照抄帮助里的 `/pre [off]` 一样生效 |
 | `/profile [lean\|full]` | 提示词档位：`lean`（默认）省 token，`full` 开回截图/桌面操作 |
 | `/history [n]` | 回看该工作区最近 n 轮对话（默认 10），并给出记录文件路径 |
+| `/approve <确认码>` | 确认自动更新脚本请求的 Web GUI 重启（重启前脚本会在微信里发确认码） |
+| `/deny <确认码>` | 拒绝本次重启，Web GUI 保持当前版本运行 |
 | `/new` | 在**当前工作区**开新会话，清空上下文 |
+
+自动更新（`.dsh\tools\auto-update-dsh.ps1`）在每次重启 Web GUI 前都会发一条带确认码的微信消息；回复 `/approve <确认码>` 才会重启，`/deny <确认码>` 取消，超时则保持现状。确认只对当前待确认请求有效。
 
 其他任何文本都会作为提示词发给 DSH。会话按「微信用户 × 工作区」绑定（会话 ID 形如 `wx-xxxx`）。
 
@@ -1056,3 +1061,4 @@ Optimize-VHD -Path "$env:LOCALAPPDATA\wsl\{发行版-GUID}\ext4.vhdx" -Mode Full
 10-18 15:40  两个工作区并行    → routing.mjs + 按工作区分队列；回复带【工作区名】
 10-25 21:10  dsh 子进程启动失败 → DSH_* 不能进 dsh 读到的 .env；processCwd 改为工作区
 ```
+
