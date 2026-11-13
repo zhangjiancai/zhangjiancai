@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Desk Clock</title>
+<style>html,body{margin:0;background:#000;height:100%;overflow:hidden}</style>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/clock.css">
+</head>
+<body>
+  <div id="stage">
+    <div id="drift"><canvas id="clock"></canvas></div>
+  </div>
+
+  <div id="hint" aria-hidden="true">按 <kbd>C</kbd> 打开设置</div>
+
+  <div id="drawer" aria-hidden="true">
+    <div class="drawer-bar">
+      <span>桌面时钟 · 设置</span>
+      <button id="drawer-close" title="关闭 (Esc)">×</button>
+    </div>
+    <iframe id="settings-frame" title="设置"></iframe>
+  </div>
+
+  <div id="toast" role="status"></div>
+
+  <script type="module" src="/clock.js"></script>
+</body>
+</html>

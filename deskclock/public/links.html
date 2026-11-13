@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
+<title>桌面时钟 · 导航</title>
+<style>
+  :root { --bg:#0b0b0d; --panel:#111114; --line:#232329; --fg:#e7e7ee; --dim:#8b8b96; --accent:#ff8a3d; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.65 "Segoe UI","Microsoft YaHei",system-ui,sans-serif; }
+  body { max-width: 760px; margin: 0 auto; padding: 26px 18px 56px; }
+  h1 { font-size: 19px; margin: 0 0 4px; font-weight: 600; }
+  .sub { color: var(--dim); font-size: 12.5px; margin-bottom: 20px; }
+
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; }
+  a.card {
+    display: block; text-decoration: none; color: inherit;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    padding: 15px 16px; transition: border-color .15s, background .15s, transform .06s;
+  }
+  a.card:hover { border-color: #3a3a44; background: #14141a; }
+  a.card:active { transform: scale(.995); }
+  .card .t { display:flex; align-items:center; gap:8px; font-size:15px; font-weight:600; margin-bottom:6px; }
+  .card .d { color: var(--dim); font-size: 12.5px; }
+  .card .u { margin-top:9px; font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; color: var(--accent); word-break: break-all; }
+  .badge { font-size: 10.5px; padding: 1px 7px; border-radius: 999px; border: 1px solid #2c2c34; color: var(--dim); font-weight: 400; }
+  .badge.on { border-color: #234631; color: #6ee7a8; background:#0f1a13; }
+  .badge.off { border-color:#4a2a2a; color:#ff8f8f; background:#1a0f0f; }
+
+  h2 { font-size: 12px; letter-spacing:.1em; text-transform: uppercase; color: var(--dim); margin: 26px 0 10px; font-weight:600; }
+  .status { background: var(--panel); border:1px solid var(--line); border-radius: 12px; padding: 12px 16px; font-size: 12.5px; color: var(--dim); }
+  .status b { color: var(--fg); font-weight: 600; }
+  .tip { color: var(--dim); font-size: 12px; margin-top: 18px; line-height: 1.9; }
+  code { background:#0e0e12; border:1px solid var(--line); border-radius:5px; padding:1px 6px; font-size:12px; }
+</style>
+</head>
+<body>
+<h1>桌面时钟 · 导航</h1>
+<div class="sub">这一台电脑上跑的所有东西，一个入口</div>
+
+<div class="cards" id="cards"></div>
+
+<h2>运行状态</h2>
+<div class="status" id="status">读取中…</div>
+
+<div class="tip">
+  提示：手机在同一 WiFi 下用「局域网」那一列地址；把 <code>/remote</code> 加到手机主屏最方便。<br>
+  端口不是固定 7781 —— 被系统占用时会自动往后找，实际端口见 <code>runtime-port.txt</code>。
+</div>
+
+<script>
+const PAGES = [
+  { path: '/',        title: '时钟本体',   desc: '纯黑全屏秒级时钟。想在浏览器里看时间时用；桌面壁纸层里本来就是它。' },
+  { path: '/config',  title: '设置',       desc: '颜色、光晕、像素漂移、时段调光、动画、活跃保持、睡眠联动、房间联动。' },
+  { path: '/remote',  title: '手机遥控',   desc: '亮度一键切换（全黑 / 睡眠 / 很暗 / 夜里看 / 傍晚 / 白天）、恢复自动。', mobile: true },
+  { path: '/mijia',   title: '连接米家',   desc: '扫码授权 → 列设备 → 绑定中枢网关。已绑定 31 台设备，重绑时才用。' },
+  { path: '/watch',   title: '手表数据',   desc: '为什么读不到手表睡眠数据，以及时钟靠什么判断你睡了。' },
+];
+
+let lanBase = '';
+
+function render() {
+  const box = document.getElementById('cards');
+  box.innerHTML = PAGES.map((p) => {
+    const local = location.origin + p.path;
+    const lan = lanBase ? lanBase + p.path.replace(/^\//, '') : '';
+    const lanLine = p.mobile
+      ? `<div class="u">手机：${lan || local}</div>`
+      : `<div class="u">${local}</div><div class="u" style="color:#7d7d8a">手机：${lan || local}</div>`;
+    return `<a class="card" href="${p.path}">
+      <div class="t">${p.title}</div>
+      <div class="d">${p.desc}</div>
+      ${lanLine}
+    </a>`;
+  }).join('');
+}
+
+async function loadStatus() {
+  try {
+    const h = await (await fetch('/api/health', { cache: 'no-store' })).json();
+    const lan = (h.lan || []).find((u) => u.includes('192.168.')) || (h.lan || [])[0] || '';
+    lanBase = lan;
+    render();
+
+    const st = await (await fetch('/api/state', { cache: 'no-store' })).json();
+    const x = await (await fetch('/api/xiaomi/status', { cache: 'no-store' })).json();
+    const room = st.room || {};
+    const roomTxt = room.occupied && room.occupied.length ? room.occupied.join(', ') : '无人';
+    const sleepTxt = st.sleep
+      ? (st.sleep.source === 'inferred' ? '本地推断' : st.sleep.source === 'test' ? '测试注入' : '手表')
+      : '无';
+
+    document.getElementById('status').innerHTML = `
+      服务端口 <b>${h.port}</b>　已运行 <b>${Math.round(h.uptimeSec / 3600 * 10) / 10}h</b><br>
+      当前亮度 <b>${Math.round((st.level || 0) * 100)}%</b>　颜色 <b>${st.color}</b><br>
+      房间 <b>${roomTxt}</b>${room.streak ? `（连续变化 ${room.streak} 次）` : ''}　睡眠数据 <b>${sleepTxt}</b><br>
+      米家 <b>${x.phase === 'bound' ? '已绑定' : x.phase}</b>　设备 <b>${(x.devices || []).length}</b> 台
+    `;
+  } catch (err) {
+    document.getElementById('status').textContent = '读取失败：' + err.message;
+  }
+}
+
+render();
+loadStatus();
+setInterval(loadStatus, 5000);
+</script>
+</body>
+</html>

@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
+<title>连接米家</title>
+<style>
+  :root { --bg:#0b0b0d; --panel:#111114; --line:#232329; --fg:#e7e7ee; --dim:#8b8b96; --accent:#ff8a3d; --ok:#6ee7a8; --err:#ff8f8f; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.6 "Segoe UI","Microsoft YaHei",system-ui,sans-serif; }
+  body { max-width: 640px; margin: 0 auto; padding: 22px 18px 48px; }
+  h1 { font-size: 18px; margin: 0 0 4px; font-weight: 600; }
+  .sub { color: var(--dim); font-size: 12.5px; margin-bottom: 20px; }
+
+  .steps { display:flex; gap:8px; margin-bottom: 20px; }
+  .step { flex:1; padding: 9px 10px; border-radius: 10px; background: var(--panel); border:1px solid var(--line); color: var(--dim); font-size: 12.5px; text-align:center; }
+  .step.on { color:#ffc89a; border-color:#5c4026; background:#1d1610; }
+  .step.done { color: var(--ok); border-color:#234631; background:#101a14; }
+
+  section { background: var(--panel); border:1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 14px; }
+
+  #qrWrap { display:flex; justify-content:center; align-items:center; min-height: 260px; }
+  #qr { width: 240px; height: 240px; image-rendering: pixelated; border-radius: 10px; background:#fff; }
+  .spin { width: 34px; height: 34px; border-radius: 50%; border: 3px solid #2a2a30; border-top-color: var(--accent); animation: sp 0.9s linear infinite; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+
+  .status { text-align:center; color: var(--dim); font-size: 12.5px; margin-top: 12px; min-height: 20px; }
+  .status.err { color: var(--err); }
+  .status.ok { color: var(--ok); }
+
+  .devices { display:flex; flex-direction:column; gap:8px; max-height: 340px; overflow:auto; }
+  .dev { display:flex; align-items:center; gap:10px; padding: 9px 11px; background:#0e0e12; border:1px solid var(--line); border-radius: 9px; }
+  .dev .meta { flex:1; min-width:0; }
+  .dev .name { font-size: 13.5px; }
+  .dev .model { color: var(--dim); font-size: 11.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .dev.hub { border-color:#5c4026; background:#1a1410; }
+  .dev.hub .name::after { content:"  · 可能是中枢"; color:#c99a6e; font-size: 11px; }
+
+  button { font: inherit; color: var(--fg); background:#1a1a20; border:1px solid #2c2c34; border-radius: 8px; padding: 6px 12px; cursor:pointer; }
+  button:hover { background:#24242c; }
+  button.primary { background:#2a2018; border-color:#5c4026; color:#ffc89a; }
+  button:disabled { opacity:.45; cursor:default; }
+  .row { display:flex; gap:10px; align-items:center; }
+  .hint { color: var(--dim); font-size: 12px; margin-top: 10px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<h1>连接米家</h1>
+<div class="sub">扫码授权后即可读取设备、并通过云端自动获取中枢网关的登录码</div>
+
+<div class="steps">
+  <div class="step on" id="step1">1 · 扫码</div>
+  <div class="step" id="step2">2 · 选网关</div>
+  <div class="step" id="step3">3 · 完成</div>
+</div>
+
+<section>
+  <div id="qrWrap"><div class="spin" id="spin"></div></div>
+  <div class="status" id="status">准备中…</div>
+  <div class="row" style="justify-content:center;margin-top:12px">
+    <button id="refresh" class="primary">刷新二维码</button>
+  </div>
+  <div class="hint">用手机 <b>米家 App → 右上角扫一扫</b> 扫描上面的二维码。<br>二维码约 3 分钟过期，过期会自动换新的。</div>
+</section>
+
+<section id="devSection" style="display:none">
+  <div class="row" style="justify-content:space-between;margin-bottom:10px">
+    <b>家里有哪些设备</b>
+    <button id="reload">重新读取</button>
+  </div>
+  <div class="devices" id="devices"></div>
+  <div class="hint">点「绑定」通过云端拿 6 位码并登录该网关。选错会白试一次，但不会改任何设备。</div>
+</section>
+
+<section id="doneSection" style="display:none">
+  <div class="status ok" id="doneText">网关已绑定，可以回到设置页了。</div>
+  <div class="row" style="justify-content:center;margin-top:12px">
+    <a href="/config"><button class="primary">回到设置</button></a>
+    <a href="/watch"><button>下一步：接入手表</button></a>
+  </div>
+</section>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let step = 0;
+let polling = false;
+
+function setStatus(text, cls = '') {
+  const el = $('status');
+  el.textContent = text;
+  el.className = 'status ' + cls;
+}
+
+function setStep(n) {
+  step = n;
+  ['step1', 'step2', 'step3'].forEach((id, i) => {
+    const el = $(id);
+    el.className = 'step' + (i + 1 < n ? ' done' : i + 1 === n ? ' on' : '');
+  });
+}
+
+function showQr(url) {
+  const wrap = $('qrWrap');
+  const img = new Image();
+  img.id = 'qr';
+  img.alt = '米家登录二维码';
+  img.onload = () => {
+    wrap.innerHTML = '';
+    wrap.appendChild(img);
+  };
+  img.onerror = () => setStatus('二维码图片加载失败，点「刷新二维码」重试', 'err');
+  img.src = url;
+}
+
+async function post(url, body) {
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body || {}),
+  });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+
+function renderState(s) {
+  if (!s.ready) {
+    setStatus('没装 xgg：先在 gateway 目录执行 npm install @eyaeya/xgg-cli', 'err');
+    $('spin')?.remove();
+    return;
+  }
+
+  if (s.phase === 'error') {
+    setStatus(s.message || '出错了', 'err');
+    $('spin')?.remove();
+    return;
+  }
+
+  if (s.phase === 'pending') {
+    setStep(1);
+    if (s.qrUrl && !document.getElementById('qr')) showQr(s.qrUrl);
+    setStatus(s.message || '请用米家 App 扫码');
+    return;
+  }
+
+  if (s.phase === 'authenticated' || s.phase === 'bound') {
+    setStep(2);
+    setStatus(s.message || '已授权', 'ok');
+    $('devSection').style.display = '';
+    if (s.devices) renderDevices(s.devices);
+    if (s.phase === 'bound') {
+      setStep(3);
+      $('doneSection').style.display = '';
+      $('doneText').textContent = '网关已绑定：' + (s.gateway?.baseUrl || s.gateway?.did || '');
+    }
+  }
+}
+
+function renderDevices(list) {
+  const box = $('devices');
+  box.innerHTML = '';
+  if (!list.length) {
+    box.innerHTML = '<div class="hint">没读到设备。可能授权还没生效，试试「重新读取」。</div>';
+    return;
+  }
+  for (const d of list) {
+    const el = document.createElement('div');
+    el.className = 'dev';
+    const model = (d.model || '').toLowerCase();
+    if (/gateway|hub|router|speaker|screen/.test(model)) el.classList.add('hub');
+
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    const name = document.createElement('div');
+    name.className = 'name';
+    name.textContent = d.name || d.did || '(未命名)';
+    const sub = document.createElement('div');
+    sub.className = 'model';
+    sub.textContent = [d.model, d.room].filter(Boolean).join(' · ') || d.did;
+    meta.append(name, sub);
+
+    const btn = document.createElement('button');
+    btn.textContent = '绑定';
+    btn.addEventListener('click', () => bind(d, btn));
+
+    el.append(meta, btn);
+    box.appendChild(el);
+  }
+}
+
+async function bind(device, btn) {
+  btn.disabled = true;
+  btn.textContent = '绑定中…';
+  setStatus('正在通过云端获取网关地址和登录码…');
+  try {
+    const s = await post('/api/xiaomi/bind', { did: device.did });
+    renderState(s);
+    if (s.phase !== 'bound') setStatus(s.message || '绑定失败', 'err');
+  } catch (err) {
+    setStatus('绑定失败：' + err.message, 'err');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '绑定';
+  }
+}
+
+async function loop() {
+  if (polling) return;
+  polling = true;
+  try {
+    while (true) {
+      const s = await post('/api/xiaomi/wait');
+      renderState(s);
+      if (s.phase !== 'pending') break;
+      if (s.expired) {
+        setStatus('二维码过期，正在换新的…');
+        const fresh = await post('/api/xiaomi/start', { restart: true });
+        renderState(fresh);
+      }
+    }
+  } catch (err) {
+    setStatus('网络错误：' + err.message, 'err');
+  } finally {
+    polling = false;
+  }
+}
+
+async function start(restart) {
+  $('spin')?.remove();
+  setStatus(restart ? '正在换新的二维码…' : '正在获取二维码…');
+  try {
+    const s = await post('/api/xiaomi/start', { restart });
+    renderState(s);
+    if (s.phase === 'authenticated' || s.phase === 'bound') {
+      const d = await post('/api/xiaomi/devices');
+      renderState(d);
+    } else if (s.phase === 'pending') {
+      loop();
+    }
+  } catch (err) {
+    setStatus('获取二维码失败：' + err.message, 'err');
+  }
+}
+
+$('refresh').addEventListener('click', () => start(true));
+$('reload').addEventListener('click', async () => {
+  setStatus('重新读取设备…');
+  try {
+    renderState(await post('/api/xiaomi/devices'));
+  } catch (err) {
+    setStatus('读取失败：' + err.message, 'err');
+  }
+});
+
+(async () => {
+  try {
+    const s = await (await fetch('/api/xiaomi/status')).json();
+    if (s.phase === 'pending' && s.qrUrl) {
+      renderState(s);
+      loop();
+    } else if (s.phase === 'authenticated' || s.phase === 'bound') {
+      renderState(s);
+      renderState(await post('/api/xiaomi/devices'));
+    } else {
+      start(false);
+    }
+  } catch {
+    start(false);
+  }
+})();
+</script>
+</body>
+</html>

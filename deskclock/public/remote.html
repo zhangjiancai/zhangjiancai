@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="data:,">
+<title>桌面时钟 · 遥控</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0;
+    min-height: 100%;
+    background: #050506;
+    color: #e9e9f0;
+    font: 15px/1.5 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    padding: 18px 16px calc(24px + env(safe-area-inset-bottom));
+  }
+  h1 { font-size: 17px; margin: 0 0 4px; font-weight: 600; }
+  .sub { color: #7d7d8a; font-size: 12.5px; margin-bottom: 18px; }
+
+  .status {
+    background: #0e0e12;
+    border: 1px solid #1e1e26;
+    border-radius: 14px;
+    padding: 14px 16px;
+    margin-bottom: 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+  }
+  .status .t { font-variant-numeric: tabular-nums; font-size: 26px; font-weight: 600; letter-spacing: 0.02em; }
+  .status .l { color: #8d8d9a; font-size: 12.5px; }
+
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
+  button {
+    font: inherit;
+    color: #e9e9f0;
+    background: #14141a;
+    border: 1px solid #26262f;
+    border-radius: 13px;
+    padding: 16px 8px;
+    cursor: pointer;
+    transition: transform 0.08s ease, background 0.15s ease;
+  }
+  button:active { transform: scale(0.97); background: #1d1d26; }
+  button .pct { display: block; font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  button .cap { display: block; font-size: 11.5px; color: #85858f; margin-top: 3px; }
+  button.primary { background: #241a12; border-color: #5a3d24; }
+  button.primary .cap { color: #c99a6e; }
+  button.wide { width: 100%; padding: 14px; }
+  button.auto { background: #101a14; border-color: #234631; }
+  button.auto .cap { color: #7bbf95; }
+
+  .slider {
+    background: #0e0e12;
+    border: 1px solid #1e1e26;
+    border-radius: 14px;
+    padding: 14px 16px 16px;
+    margin-bottom: 16px;
+  }
+  .slider .head { display: flex; justify-content: space-between; margin-bottom: 12px; }
+  .slider .val { font-variant-numeric: tabular-nums; color: #b9b9c4; }
+  input[type=range] {
+    width: 100%;
+    height: 30px;
+    accent-color: #ff8a3d;
+  }
+  .msg { color: #7d7d8a; font-size: 12px; text-align: center; min-height: 18px; }
+</style>
+</head>
+<body>
+<h1>桌面时钟 · 遥控</h1>
+<div class="sub">点一下立即生效，到期自动回到时间表</div>
+
+<div class="status">
+  <div class="t" id="clock">--:--:--</div>
+  <div class="l" id="level">亮度 --</div>
+</div>
+
+<div class="grid" id="presets">
+  <button data-level="0" class="primary"><span class="pct">0</span><span class="cap">全黑</span></button>
+  <button data-level="0.04"><span class="pct">4</span><span class="cap">睡眠</span></button>
+  <button data-level="0.12"><span class="pct">12</span><span class="cap">很暗</span></button>
+  <button data-level="0.3"><span class="pct">30</span><span class="cap">夜里看</span></button>
+  <button data-level="0.6"><span class="pct">60</span><span class="cap">傍晚</span></button>
+  <button data-level="1"><span class="pct">100</span><span class="cap">白天</span></button>
+</div>
+
+<div class="slider">
+  <div class="head"><span>自定义亮度</span><span class="val" id="customVal">50%</span></div>
+  <input type="range" id="custom" min="0" max="100" step="1" value="50">
+</div>
+
+<button class="wide auto" id="autoBtn"><span class="pct">恢复自动</span><span class="cap">按时间表走，清除临时亮度</span></button>
+
+<div class="msg" id="msg"></div>
+<div class="msg" id="lanHint" style="margin-top:12px;opacity:.55"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let holdMinutes = 60;
+
+function fmt(n) { return String(n).padStart(2, '0'); }
+
+async function tick() {
+  const d = new Date();
+  $('clock').textContent = `${fmt(d.getHours())}:${fmt(d.getMinutes())}:${fmt(d.getSeconds())}`;
+}
+
+async function refresh() {
+  try {
+    const r = await fetch('/api/state', { cache: 'no-store' });
+    if (!r.ok) return;
+    const s = await r.json();
+    const pct = Math.round((s.level || 0) * 100);
+    const ov = s.override && s.override.until > Date.now() ? '（临时）' : '';
+    $('level').textContent = `亮度 ${pct}%${ov}`;
+    document.documentElement.style.setProperty('--accent', s.color || '#ff8a3d');
+  } catch { /* ignore */ }
+}
+
+async function setLevel(level) {
+  try {
+    await fetch('/api/override', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ level, minutes: holdMinutes }),
+    });
+    $('msg').textContent = `已设为 ${Math.round(level * 100)}%，${holdMinutes} 分钟后恢复`;
+    await refresh();
+  } catch (err) {
+    $('msg').textContent = '失败：' + err.message;
+  }
+}
+
+$('presets').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  setLevel(Number(b.dataset.level));
+});
+
+$('custom').addEventListener('input', (e) => {
+  $('customVal').textContent = e.target.value + '%';
+});
+$('custom').addEventListener('change', (e) => {
+  setLevel(Number(e.target.value) / 100);
+});
+
+$('autoBtn').addEventListener('click', async () => {
+  try {
+    await fetch('/api/override', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ clear: true }),
+    });
+    $('msg').textContent = '已恢复自动';
+    await refresh();
+  } catch (err) {
+    $('msg').textContent = '失败：' + err.message;
+  }
+});
+
+setInterval(tick, 1000);
+tick();
+refresh();
+setInterval(refresh, 3000);
+
+// 把这个地址存到手机主屏，躺床上就能直接打开
+(async () => {
+  try {
+    const h = await (await fetch('/api/health', { cache: 'no-store' })).json();
+    const lan = (h.lan || []).find((u) => u.includes('192.168.')) || (h.lan || [])[0];
+    if (lan) $('lanHint').textContent = '手机访问地址：' + lan + 'remote';
+  } catch {
+    /* ignore */
+  }
+})();
+</script>
+</body>
+</html>

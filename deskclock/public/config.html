@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
+<title>桌面时钟 · 设置</title>
+<style>
+  :root {
+    --bg: #0b0b0d;
+    --panel: #111114;
+    --line: #232329;
+    --fg: #e7e7ee;
+    --dim: #8b8b96;
+    --accent: #ff8a3d;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font: 13px/1.5 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  }
+  body { padding: 14px 16px 40px; }
+  body.embed { padding: 12px 14px 32px; }
+
+  h1 { font-size: 15px; font-weight: 600; margin: 0 0 2px; }
+  .sub { color: var(--dim); font-size: 12px; margin-bottom: 14px; }
+  body.embed h1, body.embed .sub, body.embed .topbar { display: none; }
+
+  section {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+  }
+  h2 {
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--dim);
+    font-weight: 600;
+    margin: 0 0 10px;
+  }
+
+  .row { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
+  .row.wrap { flex-wrap: wrap; }
+  .label { flex: 0 0 92px; color: #b9b9c4; }
+  .grow { flex: 1 1 auto; min-width: 0; }
+  .val { flex: 0 0 auto; font-variant-numeric: tabular-nums; color: #b9b9c4; min-width: 46px; text-align: right; }
+
+  input[type="range"] { width: 100%; accent-color: var(--accent); height: 18px; }
+  input[type="color"] {
+    width: 46px; height: 30px; padding: 0; border: 1px solid var(--line);
+    border-radius: 7px; background: transparent; cursor: pointer;
+  }
+  input[type="time"] {
+    background: #17171b; border: 1px solid var(--line); color: var(--fg);
+    border-radius: 7px; padding: 4px 6px; font: inherit;
+  }
+  select {
+    background: #17171b; border: 1px solid var(--line); color: var(--fg);
+    border-radius: 7px; padding: 5px 8px; font: inherit;
+  }
+
+  button {
+    background: #1a1a20; border: 1px solid #2c2c34; color: var(--fg);
+    border-radius: 8px; padding: 5px 11px; font: inherit; cursor: pointer;
+  }
+  button:hover { background: #24242c; }
+  button.primary { background: #2a2018; border-color: #5c4026; color: #ffc89a; }
+  button.ghost { background: transparent; }
+  button.danger { color: #ff8f8f; }
+
+  .swatches { display: flex; gap: 7px; flex-wrap: wrap; }
+  .swatch {
+    width: 26px; height: 26px; border-radius: 50%;
+    border: 2px solid transparent; cursor: pointer; padding: 0;
+  }
+  .swatch[data-active="1"] { border-color: #fff; }
+
+  .sched-row {
+    display: grid;
+    grid-template-columns: 118px 1fr 46px 28px;
+    gap: 8px;
+    align-items: center;
+    margin: 6px 0;
+  }
+  .sched-row .del {
+    width: 26px; height: 26px; padding: 0; border-radius: 7px; line-height: 1;
+    color: #ff8f8f;
+  }
+
+  .toggle { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  .toggle input { width: 15px; height: 15px; accent-color: var(--accent); }
+
+  .foot {
+    position: sticky; bottom: 0; margin-top: 14px; padding: 10px 0;
+    display: flex; gap: 10px; align-items: center;
+    background: linear-gradient(to top, var(--bg) 70%, transparent);
+  }
+  #status { color: var(--dim); font-size: 12px; }
+  #status.ok { color: #6ee7a8; }
+  #status.err { color: #ff8f8f; }
+  .now { color: var(--dim); font-size: 12px; }
+  .now b { color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .hint { color: var(--dim); font-size: 11.5px; margin-top: 6px; }
+
+  .zonegrid { display: grid; grid-template-columns: repeat(16, 1fr); gap: 3px; margin: 4px 0; }
+  .zonegrid span {
+    aspect-ratio: 1 / 1; border-radius: 3px; background: #15151a; border: 1px solid #232329;
+  }
+  .zonegrid span.on {
+    background: #ff8a3d; border-color: #ff9d5c; box-shadow: 0 0 7px rgba(255, 138, 61, 0.55);
+  }
+  .zonerow { display: grid; grid-template-columns: 16px 1fr; gap: 6px; align-items: center; margin: 3px 0; }
+  .zonerow b { font-size: 10px; color: var(--dim); font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>桌面时钟 · 设置</h1>
+<div class="sub">改完即时生效，无需刷新时钟页面</div>
+
+<section>
+  <h2>颜色</h2>
+  <div class="row">
+    <span class="label">主色</span>
+    <input type="color" id="color" value="#ff8a3d">
+    <div class="swatches" id="swatches"></div>
+  </div>
+  <div class="row">
+    <span class="label">夜间色</span>
+    <input type="color" id="nightColor" value="#ff3f1d">
+    <div class="grow hint">亮度变低时自动向这个颜色过渡（关闭下面的「夜间变色」则不变）</div>
+  </div>
+  <div class="row">
+    <label class="toggle grow"><input type="checkbox" id="colorShift" checked> 夜间变色</label>
+  </div>
+</section>
+
+<section>
+  <h2>亮度</h2>
+  <div class="row">
+    <span class="label">模式</span>
+    <select id="dimMode">
+      <option value="schedule">按时间表自动调节</option>
+      <option value="fixed">固定亮度</option>
+    </select>
+    <span class="now" id="nowLevel"></span>
+  </div>
+  <div class="row" id="fixedRow">
+    <span class="label">固定亮度</span>
+    <input type="range" id="fixedLevel" min="0" max="100" step="1" class="grow">
+    <span class="val" id="fixedLevelVal"></span>
+  </div>
+  <div id="schedWrap">
+    <div class="row"><span class="label" style="flex-basis:auto">时间表</span><span class="grow hint">点上的亮度，两点之间平滑过渡</span></div>
+    <div id="schedRows"></div>
+    <div class="row">
+      <button id="addPoint">＋ 添加时间点</button>
+      <select id="easing">
+        <option value="cosine">平滑过渡</option>
+        <option value="linear">线性过渡</option>
+      </select>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>外观</h2>
+  <div class="row">
+    <span class="label">样式</span>
+    <select id="style">
+      <option value="segment">七段数码管</option>
+      <option value="font">字体排印</option>
+    </select>
+    <span class="label" style="flex:0 0 auto">小时制</span>
+    <select id="hourFormat">
+      <option value="24">24 小时</option>
+      <option value="12">12 小时</option>
+    </select>
+  </div>
+  <div class="row">
+    <span class="label">光晕</span>
+    <input type="range" id="glow" min="0" max="160" step="1" class="grow">
+    <span class="val" id="glowVal"></span>
+  </div>
+  <div class="row">
+    <span class="label">笔画粗细</span>
+    <input type="range" id="thickness" min="6" max="32" step="1" class="grow">
+    <span class="val" id="thicknessVal"></span>
+  </div>
+  <div class="row">
+    <span class="label">秒的亮度</span>
+    <input type="range" id="secondsDim" min="10" max="100" step="1" class="grow">
+    <span class="val" id="secondsDimVal"></span>
+  </div>
+  <div class="row wrap">
+    <label class="toggle"><input type="checkbox" id="showSeconds"> 显示秒</label>
+    <label class="toggle"><input type="checkbox" id="colonBlink"> 冒号闪烁</label>
+    <label class="toggle"><input type="checkbox" id="showDate"> 显示日期</label>
+  </div>
+</section>
+
+<section>
+  <h2>活跃保持</h2>
+  <div class="row">
+    <label class="toggle grow"><input type="checkbox" id="presenceEnabled" checked> 人在电脑前时保持亮度</label>
+  </div>
+  <div class="row">
+    <span class="label">判定窗口</span>
+    <input type="range" id="presenceMinutes" min="1" max="30" step="1" class="grow">
+    <span class="val" id="presenceMinutesVal"></span>
+  </div>
+  <div class="row">
+    <span class="label">亮度下限</span>
+    <input type="range" id="presenceFloor" min="0" max="100" step="1" class="grow">
+    <span class="val" id="presenceFloorVal"></span>
+  </div>
+  <div class="hint">用系统的键鼠空闲时间判断。深夜时间表已经压到很暗时，只要你在用电脑，就至少保持这个下限。数据每 15 秒更新。</div>
+</section>
+
+<section>
+  <h2>动画</h2>
+  <div class="row">
+    <span class="label">数字渐隐</span>
+    <input type="range" id="fadeMs" min="0" max="1000" step="20" class="grow">
+    <span class="val" id="fadeMsVal"></span>
+  </div>
+  <div class="row">
+    <span class="label">冒号</span>
+    <select id="colonStyle" class="grow">
+      <option value="blink">硬闪（每秒闪一次）</option>
+      <option value="breath">缓慢呼吸</option>
+    </select>
+  </div>
+  <div class="row">
+    <span class="label">冒号过渡</span>
+    <input type="range" id="colonFadeMs" min="0" max="600" step="20" class="grow">
+    <span class="val" id="colonFadeMsVal"></span>
+  </div>
+  <div class="hint">渐隐 = 数字变化时旧笔画余辉式淡出、新笔画淡入。设 0 就是干脆的跳变。</div>
+</section>
+
+<section>
+  <h2>睡眠联动（手表）</h2>
+  <div class="row">
+    <label class="toggle grow"><input type="checkbox" id="sleepEnabled" checked> 按手表的入睡 / 起床时间调亮度</label>
+  </div>
+  <div class="row">
+    <span class="label">睡着时亮度</span>
+    <input type="range" id="sleepLevel" min="0" max="20" step="1" class="grow">
+    <span class="val" id="sleepLevelVal"></span>
+  </div>
+  <div class="row">
+    <span class="label">入睡后宽限</span>
+    <input type="range" id="sleepGrace" min="0" max="120" step="5" class="grow">
+    <span class="val" id="sleepGraceVal"></span>
+  </div>
+  <div class="row">
+    <span class="label">起床渐亮</span>
+    <input type="range" id="sleepRamp" min="0" max="90" step="5" class="grow">
+    <span class="val" id="sleepRampVal"></span>
+  </div>
+  <div class="row">
+    <span class="now" id="sleepLive">（还没有睡眠数据）</span>
+  </div>
+  <div class="row">
+    <label class="toggle grow"><input type="checkbox" id="sleepInfer"> 没手表数据时自动推断（房间无人 + 键鼠空闲）</label>
+  </div>
+  <div class="row">
+    <span class="label">判定入睡</span>
+    <input type="range" id="sleepOnset" min="10" max="180" step="5" class="grow">
+    <span class="val" id="sleepOnsetVal"></span>
+  </div>
+  <div class="row">
+    <button id="sleepRefresh">读取睡眠</button>
+    <button id="sleepTest">测试：假装 00:30–07:00</button>
+  </div>
+  <div class="hint">数据来自小米运动健康（只读，见 /watch）。没有手表数据时按「夜间窗口 + 无活动时长」推断。睡着时压暗、起床后自动渐亮；期间起夜（房间有人 / 动键鼠）不会压暗。</div>
+</section>
+
+<section>
+  <h2>房间联动（米家）</h2>
+  <div class="row">
+    <label class="toggle grow"><input type="checkbox" id="linkageEnabled"> 有人在房间时保持亮度</label>
+  </div>
+  <div class="row">
+    <span class="label">设备</span>
+    <select id="linkageDevice" class="grow"><option value="">（需要先完成米家授权）</option></select>
+  </div>
+  <div class="row">
+    <span class="label">亮度下限</span>
+    <input type="range" id="linkageFloor" min="0" max="100" step="1" class="grow">
+    <span class="val" id="linkageFloorVal"></span>
+  </div>
+  <div class="row">
+    <span class="label">判定属性</span>
+    <span class="now" id="linkageProp">siid 2 / piid 1</span>
+    <span class="now" id="linkageLive" style="margin-left:auto"></span>
+  </div>
+  <div class="hint">只读取传感器状态驱动时钟亮度，不控制任何设备、也不往网关写规则。每 10 秒读一次；只有值变化时才有推送，所以人一直待在屋里不会被误判成「无人」。</div>
+  <div class="row" style="margin-top:8px">
+    <button id="linkageTest">测试联动（模拟有人/无人 30 秒）</button>
+  </div>
+  <div class="hint" id="linkageLog" style="white-space:pre-line;line-height:1.9"></div>
+  <div class="row" style="margin-top:10px"><span class="label" style="flex-basis:auto">房间分区</span><span class="now" id="zoneInfo"></span></div>
+  <div id="zoneMap"></div>
+  <div class="row" style="margin-top:8px;flex-wrap:wrap">
+    <button id="markBed">站到床边 → 标为「床」</button>
+    <button id="markHall">站在走道 → 标为「走道」</button>
+    <button id="clearZones">清除标定</button>
+  </div>
+  <div class="hint" id="zoneLabels"></div>
+</section>
+
+<section>
+  <h2>防烧屏</h2>
+  <div class="row">
+    <label class="toggle grow"><input type="checkbox" id="driftEnabled"> 轻微移动（像素漂移）</label>
+  </div>
+  <div class="row">
+    <span class="label">横向幅度</span>
+    <input type="range" id="ampX" min="0" max="60" step="1" class="grow">
+    <span class="val" id="ampXVal"></span>
+  </div>
+  <div class="row">
+    <span class="label">纵向幅度</span>
+    <input type="range" id="ampY" min="0" max="60" step="1" class="grow">
+    <span class="val" id="ampYVal"></span>
+  </div>
+  <div class="row">
+    <span class="label">移动周期</span>
+    <input type="range" id="period" min="1" max="60" step="1" class="grow">
+    <span class="val" id="periodVal"></span>
+  </div>
+  <div class="row" style="margin-top:14px">
+    <label class="toggle"><input type="checkbox" id="blankEnabled"> 定时全黑</label>
+    <input type="time" id="blankFrom">
+    <span class="now">至</span>
+    <input type="time" id="blankTo">
+  </div>
+  <div class="row">
+    <label class="toggle"><input type="checkbox" id="wakeOnInput" checked> 动一下鼠标/按键临时点亮</label>
+  </div>
+  <div class="row">
+    <label class="toggle"><input type="checkbox" id="pulseEnabled"> 呼吸微调（亮度缓慢起伏）</label>
+  </div>
+</section>
+
+<div class="foot">
+  <button id="closeBtn" class="primary">完成</button>
+  <button id="resetBtn" class="ghost">恢复默认</button>
+  <span id="status"></span>
+</div>
+
+<script type="module" src="/config.js"></script>
+</body>
+</html>

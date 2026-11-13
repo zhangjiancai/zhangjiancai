@@ -1,0 +1,30 @@
+# 运行期产物 / 本机状态，不入库
+node_modules/
+venv/
+bin/
+obj/
+logs/
+runtime/
+shots/
+__pycache__/
+*.pyc
+*.log
+
+# 本机运行时文件
+config.json
+config.json.*
+runtime-port.txt
+runtime-state.json
+lan.enabled
+rdp-console.enabled
+rdp-console-state.json*
+
+# 凭据（绝不上传）
+gateway/bound.json
+watch-token.json
+*.token
+*.secret
+
+# 备份
+*.bak-*
+*.orig

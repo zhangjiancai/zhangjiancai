@@ -1,0 +1,116 @@
+{
+  "version": 1,
+  "color": "#ffffff",
+  "nightColor": "#ff3f1d",
+  "glow": 0.85,
+  "style": "segment",
+  "fontFamily": "\"Segoe UI Variable Display\", Bahnschrift, \"Segoe UI\", sans-serif",
+  "thickness": 0.12,
+  "showSeconds": true,
+  "secondsDim": 0.62,
+  "hourFormat": 24,
+  "showDate": false,
+  "colonBlink": true,
+  "dimming": {
+    "mode": "schedule",
+    "fixedLevel": 0.05,
+    "colorShift": true,
+    "schedule": {
+      "easing": "cosine",
+      "points": [
+        {
+          "time": "06:30",
+          "level": 0.16
+        },
+        {
+          "time": "07:30",
+          "level": 0.55
+        },
+        {
+          "time": "09:00",
+          "level": 0.9
+        },
+        {
+          "time": "12:00",
+          "level": 1
+        },
+        {
+          "time": "19:00",
+          "level": 0.85
+        },
+        {
+          "time": "21:30",
+          "level": 0.42
+        },
+        {
+          "time": "23:00",
+          "level": 0.22
+        },
+        {
+          "time": "00:30",
+          "level": 0.14
+        },
+        {
+          "time": "02:00",
+          "level": 0.07
+        }
+      ]
+    }
+  },
+  "motion": {
+    "fadeMs": 240,
+    "colonStyle": "breath",
+    "colonFadeMs": 80
+  },
+  "presence": {
+    "enabled": true,
+    "activeMinutes": 10,
+    "activeFloor": 0.21
+  },
+  "linkage": {
+    "enabled": false,
+    "did": "",
+    "siid": 2,
+    "piid": 1,
+    "occupiedValue": 1,
+    "occupiedLevel": 0.22,
+    "pollSeconds": 20,
+    "staleMinutes": 720
+  },
+  "sleep": {
+    "enabled": false,
+    "sleepLevel": 0.03,
+    "graceMinutes": 20,
+    "wakeRampMinutes": 25,
+    "infer": {
+      "enabled": false,
+      "from": "22:00",
+      "to": "10:00",
+      "onsetMinutes": 45,
+      "wakeSeconds": 60
+    }
+  },
+  "zones": {
+    "bed": [],
+    "hall": []
+  },
+  "burnin": {
+    "drift": {
+      "enabled": true,
+      "amplitudeX": 20,
+      "amplitudeY": 12,
+      "periodMinutes": 6
+    },
+    "blank": {
+      "enabled": true,
+      "from": "01:30",
+      "to": "06:30",
+      "wakeOnInput": true
+    },
+    "pulse": {
+      "enabled": true,
+      "amount": 0.05,
+      "periodSeconds": 9
+    }
+  }
+}
