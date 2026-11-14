@@ -107,6 +107,9 @@ internal static class Native
     ///   A. 新版 Win11：Progman 的子窗口 WorkerW（图标 SHELLDLL_DefView 也在 Progman 下，排在它前面）
     ///   B. 经典结构：Progman 之外的独立 WorkerW，紧跟在含 SHELLDLL_DefView 的那个后面
     /// </summary>
+    /// <summary>0x052C 只发一次，避免每次找层都让 shell 再建一个 WorkerW。</summary>
+    private static bool _spawnWorkerSent;
+
     public static IntPtr FindDesktopLayer(out string why)
     {
         IntPtr progman = FindWindow("Progman", null);
@@ -116,6 +119,37 @@ internal static class Native
             return IntPtr.Zero;
         }
 
+        IntPtr layer = ScanWorkerW(progman, out why);
+        if (layer != IntPtr.Zero) return layer;
+
+        // 还没有 WorkerW：让 shell 建一个，然后【重新扫描】。
+        // 旧代码发完 0x052C 就直接返回 Progman —— 开机自启时 shell 还没把壁纸层建好，
+        // 时钟于是挂在 Progman 上，随后建出来的 WorkerW 把它整个盖住，
+        // 从外面看就是「壁纸没有变成时钟」。
+        bool justSent = false;
+        if (!_spawnWorkerSent)
+        {
+            _spawnWorkerSent = true;
+            justSent = true;
+            SendMessageTimeout(progman, WM_SPAWN_WORKER, IntPtr.Zero, IntPtr.Zero, SMTO_ABORTIFHUNG, 500, out _);
+        }
+
+        // 刚让 shell 建层：多等几轮再扫；否则只扫一次（调用方会周期性重试）
+        int rounds = justSent ? 6 : 1;
+        for (int attempt = 0; attempt < rounds; attempt++)
+        {
+            if (justSent) System.Threading.Thread.Sleep(250);
+            layer = ScanWorkerW(progman, out why);
+            if (layer != IntPtr.Zero) return layer;
+        }
+
+        why = "兜底 Progman";
+        return progman;
+    }
+
+    /// <summary>只扫描真正的壁纸层（A/B 两种结构），找不到就返回 Zero。</summary>
+    private static IntPtr ScanWorkerW(IntPtr progman, out string why)
+    {
         // --- A. Progman 下的 WorkerW（取 z 序最后的那个，即最底层）---
         IntPtr found = IntPtr.Zero;
         IntPtr child = IntPtr.Zero;
@@ -153,10 +187,14 @@ internal static class Native
             return workerW;
         }
 
-        // --- C. 兜底：直接挂 Progman，并压到最底 ---
-        SendMessageTimeout(progman, WM_SPAWN_WORKER, IntPtr.Zero, IntPtr.Zero, SMTO_ABORTIFHUNG, 500, out _);
-        why = "兜底 Progman";
-        return progman;
+        why = string.Empty;
+        return IntPtr.Zero;
+    }
+
+    /// <summary>这个层是不是 Progman 兜底（不是真正的壁纸层）。</summary>
+    public static bool IsFallbackLayer(string why)
+    {
+        return why.StartsWith("兜底", System.StringComparison.Ordinal);
     }
 
     // ---- 系统空闲时间：判断人还在不在电脑前 ----

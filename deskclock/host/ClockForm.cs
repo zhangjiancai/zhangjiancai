@@ -28,6 +28,8 @@ public sealed class ClockForm : Form
     private bool _webReady;
     private int _retries;
     private int _attachFailures;
+    private bool _isFallbackLayer;
+    private int _upgradeAttempts;
     private bool _exiting;
     private readonly DateTime _startedAt = DateTime.UtcNow;
 
@@ -409,6 +411,8 @@ public sealed class ClockForm : Form
 
         _desktopLayer = layer;
         _attachFailures = 0;
+        _isFallbackLayer = Native.IsFallbackLayer(why);
+        if (!_isFallbackLayer) _upgradeAttempts = 0;
 
         // 尺寸跟着壁纸层走（父窗口的客户区），而不是跟着 Screen，避免多屏/DPI 算错
         if (!Native.GetClientRect(layer, out var rect) || rect.Right <= 0 || rect.Bottom <= 0)
@@ -453,6 +457,28 @@ public sealed class ClockForm : Form
     private void EnsureAttached()
     {
         if (!_wallpaper) return;
+
+        // 当初只找到 Progman 兜底：真正的壁纸层随时可能被 shell 建出来，
+        // 一旦出现就升级过去，否则时钟会被 WorkerW 盖住（壁纸上什么都看不到）。
+        if (_isFallbackLayer)
+        {
+            if (_upgradeAttempts < 60)
+            {
+                _upgradeAttempts++;
+                var better = Native.FindDesktopLayer(out var betterWhy);
+                if (better != IntPtr.Zero && !Native.IsFallbackLayer(betterWhy))
+                {
+                    Log($"发现真正的壁纸层（{betterWhy} 0x{better.ToInt64():X}），重新挂载");
+                    Attach();
+                    return;
+                }
+            }
+            else if (_upgradeAttempts == 60)
+            {
+                _upgradeAttempts++;
+                Log("等待真正的壁纸层超时，保持 Progman 兜底（时钟可能不可见）");
+            }
+        }
 
         var parent = Native.RealParent(Handle);
         if (parent == _desktopLayer && Native.IsWindow(parent))

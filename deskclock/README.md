@@ -282,6 +282,28 @@ Progman  ("Program Manager")
 
 判断是否挂成功用 `GetAncestor(GA_PARENT)` 而不是 `GetParent`（后者对非 `WS_CHILD` 窗口返回的是 owner，会误判）。
 
+### 开机自启的坑：WorkerW 可能还没建好
+
+开机登录后 20 秒启动时，`explorer.exe` 有时**还没把 `WorkerW` 建出来**，只有 `Progman` 和 `SHELLDLL_DefView`。
+旧的兜底逻辑是「给 Progman 发 `0x052C` 让 shell 建层 → 直接挂 Progman」，问题是**发完没有重新查找**：
+后来建出来的 `WorkerW` 会把时钟整个盖住，表现就是**壁纸上看不到时钟**，而且
+`EnsureAttached()` 发现父窗口没变还会认为一切正常、永不纠正。
+
+现在的处理：
+
+1. 发完 `0x052C` 后**重新扫描 6 次**（每次 250ms），扫到 `WorkerW` 就用它；
+   `0x052C` 全进程只发一次，避免反复让 shell 创建 WorkerW；
+2. 如果仍然只能挂 `Progman`，看门狗每 5 秒重试一次，真正的 `WorkerW` 一出现就**自动升级重挂**
+   （最多 5 分钟），日志会写 `发现真正的壁纸层…重新挂载`。
+
+排查用宿主日志 `%LOCALAPPDATA%\DeskClock\host.log`，正常应看到：
+
+```
+已挂到壁纸层 WorkerW 0x10616（Progman 下的 WorkerW），尺寸 1920x1080
+```
+
+出现 `（兜底 Progman）` 就说明只挂到了壳上，时钟不可见。
+
 ---
 
 ## HTTP API
