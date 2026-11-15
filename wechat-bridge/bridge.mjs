@@ -63,6 +63,14 @@ const MAX_RUNTIMES = Number(process.env.DSH_MAX_RUNTIMES ?? 3)
 const HISTORY_DIR = join(STATE_DIR, 'history')
 /** 收方向媒体落盘目录（用户发来的图片/文件）；与 history 一样属于 .state，永不外传。 */
 const INBOX_DIR = join(STATE_DIR, 'inbox')
+/**
+ * 旁路脚本（如 winget 自动更新）直发失败时的待发队列。
+ * iLink 的 context_token 只会随用户入站消息刷新，所以只能等下一次消息到达时补发。
+ */
+const OUTBOX_DIR = join(STATE_DIR, 'outbox')
+const OUTBOX_SENT_DIR = join(OUTBOX_DIR, 'sent')
+const OUTBOX_EXPIRED_DIR = join(OUTBOX_DIR, 'expired')
+const OUTBOX_TTL_MS = 7 * 24 * 60 * 60 * 1000
 const DSH_HOME = resolve(process.env.DSH_HOME ?? join(homedir(), '.dsh'))
 /** 自动更新脚本写下的「待确认重启」文件；桥接的 /approve /deny 读它做校验。 */
 const RESTART_PENDING_FILE = join(DSH_HOME, 'logs', 'web-restart-pending.json')
@@ -569,7 +577,7 @@ class DshRuntime {
     this.harness = null
     this.busy = false
     this.lastUsed = Date.now()
-    /** 本运行时实例已经用过的会话 id（回收/重启后重新回放历史）。 */
+    /** 本运行时实例已经用过的会话 id；换子进程（冷启动/出错重拉）就清空，续用旧会话前必须 resume。 */
     this.started = new Set()
   }
 
@@ -607,10 +615,39 @@ class DshRuntime {
       else log('瘦身补丁不存在，按完整 profile 启动：' + LEAN_PATCH)
     }
     this.harness = new DeepSeekHarness(options)
+    // 换了子进程就等于换了「谁认识哪些会话」：旧的会话必须重新 resume 才能续上。
+    this.started.clear()
     await this.harness.start()
     log('DSH 运行时已就绪：provider=' + PROVIDER + ' model=' + MODEL + ' cwd=' + this.workspace +
       ' 权限=' + childEnv().DSH_PERMISSION_MODE + ' 提示词=' + (this.lean && existsSync(LEAN_PATCH) ? 'lean' : 'full'))
     return this.harness
+  }
+
+  /**
+   * 接上磁盘上已经存在的会话（桥接重启、空闲回收运行时、`/pre off` 续用都会走到）。
+   * `session/prompt` 只会「创建未知会话」：同 id 的日志已在 `$DSH_HOME/sessions/` 里时，
+   * 直接 prompt 会报 `session "wx-…" already exists`，所以必须先 `session/resume`。
+   * @returns true = 已恢复；false = 磁盘上没有这个会话（调用方按新会话处理）。
+   */
+  async resume(sessionId) {
+    // 与 run 一样先占位：冷启动/恢复期间别被当成空闲运行时回收。
+    this.busy = true
+    try {
+      const harness = await this.ensure()
+      await harness.resumeSession(sessionId)
+      return true
+    } catch (err) {
+      const message = String(err && err.message ? err.message : err)
+      // 会话从没落盘（`/new` 之后第一次用）：resume 抛 not found，正常当新会话。
+      if (/not found/i.test(message)) return false
+      // 与 run 一样：子进程可能已经坏了，丢掉实例，下一条消息重新拉起。
+      await this.close()
+      this.started.clear()
+      throw err
+    } finally {
+      this.busy = false
+      this.lastUsed = Date.now()
+    }
   }
 
   async run(sessionId, text) {
@@ -626,6 +663,7 @@ class DshRuntime {
       if (this.harness) {
         await this.harness.close().catch(() => {})
         this.harness = null
+        this.started.clear()
       }
       throw err
     } finally {
@@ -881,6 +919,59 @@ function recordRestartDecision(action, code, userId) {
   appendFileSync(RESTART_APPROVAL_LOG, [new Date().toISOString(), action, code, userId].join('\t') + '\n')
 }
 
+/**
+ * 补发旁路脚本积压的通知。iLink 只接受带新鲜 context_token 的发送，
+ * 所以只能在收到用户消息时补发；失败的文件保留，下次用户再发消息时重试。
+ */
+async function flushOutbox(account, userId, contextToken) {
+  let names = []
+  try {
+    mkdirSync(OUTBOX_SENT_DIR, { recursive: true })
+    mkdirSync(OUTBOX_EXPIRED_DIR, { recursive: true })
+    names = readdirSync(OUTBOX_DIR).filter((name) => name.endsWith('.json'))
+  } catch (err) {
+    log('读取待发队列失败：' + String(err && err.message ? err.message : err))
+    return
+  }
+  if (names.length === 0) return
+
+  /** 归档时加时间戳，避免同名文件（固定文件名）在 sent/expired 里互相覆盖。 */
+  const archive = (file, name, dir) => {
+    try { renameSync(file, join(dir, Date.now() + '-' + name)) } catch { }
+  }
+
+  for (const name of names.sort()) {
+    const file = join(OUTBOX_DIR, name)
+    let doc = null
+    try {
+      doc = JSON.parse(readFileSync(file, 'utf8'))
+    } catch (err) {
+      log('待发队列文件无法解析，移到 expired：' + name)
+      archive(file, name, OUTBOX_EXPIRED_DIR)
+      continue
+    }
+    if (!doc || (doc.to && doc.to !== userId)) continue
+    const text = String(doc.text ?? '').trim()
+    if (!text) {
+      archive(file, name, OUTBOX_EXPIRED_DIR)
+      continue
+    }
+    const createdAt = Date.parse(doc.createdAt ?? '')
+    if (Number.isFinite(createdAt) && Date.now() - createdAt > OUTBOX_TTL_MS) {
+      log('待发消息已超过 7 天，丢弃：' + name)
+      archive(file, name, OUTBOX_EXPIRED_DIR)
+      continue
+    }
+    try {
+      await sendText(account, userId, text, contextToken)
+      archive(file, name, OUTBOX_SENT_DIR)
+      log('已补发积压通知：' + name)
+    } catch (err) {
+      log('补发积压通知失败，保留待下次：' + name + ' ' + String(err && err.message ? err.message : err))
+    }
+  }
+}
+
 /** 处理一条用户消息。 */
 async function handleMessage(state, account, msg) {
   const userId = msg.from_user_id ?? ''
@@ -934,6 +1025,11 @@ async function handleMessage(state, account, msg) {
     // 记下最新的会话票据：桥接进程外的发送（send-media.mjs、计划任务）要用它。
     state.contextTokens[userId] = contextToken
     saveState(state)
+  }
+
+  // 用户刚发来消息，context_token 至少此刻是新鲜的：先补发积压的旁路通知。
+  if (contextToken) {
+    await flushOutbox(account, userId, contextToken)
   }
 
   const workspace = currentWorkspace(state, userId)
@@ -1231,7 +1327,7 @@ async function runTurn(state, account, { userId, text, contextToken, workspace, 
   beginTurn(userId, workspace)
   try {
     // 预处理开启时每回合都用新会话：上下文完全由本地小模型挑选，不再累积。
-    // 关闭时沿用原来的持久会话（重启/回收后靠历史回放续上）。
+    // 关闭时沿用原来的持久会话（重启/回收后先 resume 接回磁盘上的同一个会话）。
     if (preprocessOn) {
       let analysis = null
       try {
@@ -1262,9 +1358,17 @@ async function runTurn(state, account, { userId, text, contextToken, workspace, 
     const keepalive = setInterval(() => { void setTyping(account, userId, contextToken, 1) }, TYPING_KEEPALIVE_MS)
     try {
       const runtime = await runtimeFor(workspace)
-      // 会话是启动前就存在的、而这个运行时实例还没用过它：先回放最近几轮历史，续上上下文。
-      const needsReplay = !preprocessOn && resumedSessions.has(sessionId) && !runtime.started.has(sessionId)
+      // 这个运行时实例第一次用这个会话：磁盘上已经有日志就必须先 resume。
+      // 直接 prompt 只会「创建未知会话」，同 id 已落盘就报 already exists ——
+      // 空闲回收运行时或桥接重启之后，第二条消息起每一条都会撞上（2026-11-15 修）。
+      let resumed = false
+      if (!preprocessOn && !runtime.started.has(sessionId)) {
+        resumed = await runtime.resume(sessionId)
+        if (resumed) log('续接已有会话：' + sessionId + '（' + workspace + '）')
+      }
       runtime.started.add(sessionId)
+      // 磁盘上确实没有这个会话、桥接却记着它（日志被清掉/换了 DSH_HOME）：退回历史回放。
+      const needsReplay = !preprocessOn && !resumed && resumedSessions.has(sessionId)
       appendHistory(userId, workspace, 'user', text)
       const outcome = await runtime.run(sessionId, prefix + (needsReplay ? replayPrefix(userId, workspace) : '') + text)
       // 回复里可以是纯文本，也可以夹带 `MEDIA:<路径>` 行让桥接把本机文件当附件发出去。

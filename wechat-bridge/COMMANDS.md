@@ -17,7 +17,7 @@
 | 相关性阈值 | 相关 ≥ **0.30**，选中某轮 ≥ **0.45**；词面兜底 0.06 / 0.10 | `WECHAT_PRE_LOW` / `_KEEP` |
 | 生成式闸门 | `embed` —— B 不能凭空引入 A 判为无关的轮次 | `WECHAT_PRE_GEN_GATE=none` 关掉（纯并集，实测 9/9 → 5/9） |
 | 回放前缀上限 | 总量 8000 字、单轮 600 字；参与判定的记录数 `0` = 整条时间线 | README 第 7.4 节 |
-| 关预处理时的回放 | 最近 4 轮、最多 4000 字 | `WECHAT_REPLAY_EXCHANGES` / `_MAX_CHARS` |
+| 关预处理时的回放 | 优先 `resume` 接回原会话；接不上才回放最近 4 轮、最多 4000 字 | `WECHAT_REPLAY_EXCHANGES` / `_MAX_CHARS` |
 | 模型 | `deepseek-account`（账号扫码登录）/ `deepseek-flash` | `DSH_PROVIDER` / `DSH_MODEL` |
 | 权限 | `danger-full-access` —— 不询问审批，能读写任意路径 | `DSH_PERMISSION_MODE=workspace-write` 收紧 |
 | 默认工作区 | DSH 仓库根目录 | `DSH_CWD`；微信里 `/ws` 看全部工作区、`/ws <名称>` 切 |
@@ -159,7 +159,7 @@
 | `DSH_PERMISSION_MODE` | `danger-full-access` | 子进程权限；改 `workspace-write` 可限制在工作区内 |
 | `DSH_CWD` | DSH 仓库根 | 默认工作区 |
 | `DSH_MAX_RUNTIMES` | `3` | 同时保留几个工作区的 dsh 子进程 |
-| `DSH_RUNTIME_IDLE_MS` | `1800000` | 空闲运行时的回收阈值（毫秒）：超过这么久没消息就关掉该工作区的 dsh 子进程，消息来了再重建（历史回放） |
+| `DSH_RUNTIME_IDLE_MS` | `1800000` | 空闲运行时的回收阈值（毫秒）：超过这么久没消息就关掉该工作区的 dsh 子进程，消息来了再重建（旧会话先 `resume` 接回） |
 | `DSH_MODEL` / `DSH_PROVIDER` | `deepseek-flash` / `deepseek-account` | 模型路由；账号扫码登录，不再需要 API key |
 | `DSH_VISION_CHANNEL` | 空（关） | 图像外包子代理 `subagent_vision`：`1` 启用图像外包通道；默认模型已支持图片，不需要它 |
 

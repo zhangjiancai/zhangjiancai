@@ -212,7 +212,7 @@ test-preprocess.mjs ── import { analyzeContext, preprocessInfo, warmupPrepro
  │◄─ 收到，正在处理… ───────────────│ ⑤ 立即回执                        │
  │◄─ 正在输入…(每 5s 保活) ─────────│                                  │
  │             │                    │ ⑥ appendHistory(user)            │
- │             │                    │ ⑦ runtime.run(sessionId, text) ─►│ 干活
+ │             │                    │ ⑦ 老会话先 resume，再 run(sessionId) ─►│ 干活
  │             │                    │ ◄── finalResponse + events ──────│
  │             │                    │ ⑧ 摘 MEDIA: 行、累加 usage        │
  │             │                    │ ⑨ appendHistory(assistant)        │
@@ -220,6 +220,8 @@ test-preprocess.mjs ── import { analyzeContext, preprocessInfo, warmupPrepro
  │◄─ 附件（若有 MEDIA:）────────────│                                   │
  │             │                    │ ⑩ 会话数超限则回收运行时           │
 ```
+
+⑦ 之前：这个运行时实例还没用过该会话（桥接重启、空闲 30 分钟回收运行时之后）就先 `session/resume` 接回磁盘上的同一个会话。`session/prompt` 只会「创建未知会话」，同 id 的日志已在 `$DSH_HOME/sessions/` 里时直接 prompt 会报 `session "wx-…" already exists`（见第 11 节）。
 
 ### 2.5 一次媒体发送时序
 
@@ -293,7 +295,7 @@ wechat-bridge/.state/
 
 **工作区名从哪来**：`/ws` 与 `/ws <名称>` 读的是 DSH 自己的命名工作区注册表 `$DSH_HOME/storages/workspace.json`（默认 `~/.dsh/…`，即 Web/GUI 里那份「项目」列表），**只读、不改它**；读不到时 `/ws` 退回只按路径切换。
 
-**为什么微信侧会话不在 `~/.dsh/sessions/`**：实测 `dsh --profile sdk` 创建的会话不落成可读的会话日志（只在 `~/.dsh/storages/session_projcache/` 留一行投影缓存），进程结束即失忆。所以桥接自己记历史，并在「新进程/新运行时第一次接手一个旧会话」时把最近 `WECHAT_REPLAY_EXCHANGES` 轮回放给模型。代价：Web/桌面端的会话列表看不到微信会话，历史以桥接的 jsonl 为准。
+**微信会话也落在 DSH 自己的会话存储里**：`$DSH_HOME/sessions/<项目目录>/wx-….jsonl.zstd`（与 Web/桌面端同一套持久化后端，用 zstd 压过的 JSONL）。桥接自己的 `.state/history/*.jsonl` 是可读副本，供预处理判定、`/history` 与兜底回放用。**续用旧会话必须先 `resume`**：SDK 的 `session/prompt` 只会「创建未知会话」，同 id 的日志已经在磁盘上时直接 prompt 会报 `session "wx-…" already exists`——运行时被空闲回收或桥接重启后必现（2026-10-14 起偶发，2026-11-15 修：`runTurn` 在运行时第一次用某个会话时先 `session/resume`，resume 报 not found 才按新会话创建；只有 resume 不到但桥接记着它时才回放最近 `WECHAT_REPLAY_EXCHANGES` 轮）。
 
 ---
 
@@ -374,7 +376,7 @@ wechat-bridge/.state/
 | `typingTicket`/`setTyping` | 465-494 | 「正在输入」票据缓存 10 分钟；失败静默忽略 |
 | `messageText`/`enqueue`/`enqueueTurn` | 496-556 | 取文本或语音转写；**命令/鉴权按用户串行，Agent 回合按「用户 × 工作区」串行**；`activeTurns` 记录正在跑的工作区（写 `.state/active-turns.json`） |
 | `startedAt`/`leanProfile` | 558-562 | 进程起始时间；当前提示词档位（`/profile` 改它；`state.leanProfile` 持久化） |
-| `DshRuntime` | 564-645 | 一个工作区一个 dsh 子进程；动态 import SDK 客户端；瘦身档在这里挂 `patches`；`processCwd` 显式设为工作区（继承桥接目录会让 dsh 读 `wechat-bridge/.env` 并拒绝其中的 `DSH_*`，见 7 节开头）；`run()` 一进来就置 `busy`，防止冷启动期间被当成空闲实例回收 |
+| `DshRuntime` | 564-645 | 一个工作区一个 dsh 子进程；动态 import SDK 客户端；瘦身档在这里挂 `patches`；`processCwd` 显式设为工作区（继承桥接目录会让 dsh 读 `wechat-bridge/.env` 并拒绝其中的 `DSH_*`，见 7 节开头）；`run()` 一进来就置 `busy`，防止冷启动期间被当成空闲实例回收；`resume()` 先 `session/resume` 接上磁盘上的旧会话（接不上 = 新会话），换子进程时清空 `started` 集合 |
 | `runtimeFor` | 647-673 | 超 `DSH_MAX_RUNTIMES` 时按 LRU 关掉空闲运行时；档位变了就重建 |
 | `closeIdleRuntimes`/`closeAllRuntimes` | 675-708 | 回收空闲运行时（`/profile` 切档后用）；关掉全部 |
 | `recycleRuntimeIfNeeded` | 710-717 | 单运行时累计会话数超 `DSH_MAX_SESSIONS` 就回收（预处理每回合新建会话，不回收会持续涨内存） |
@@ -638,7 +640,7 @@ Get-ScheduledTask | Where-Object TaskName -like 'DSH-*' |
 | `DSH_PERMISSION_MODE` | `danger-full-access` | 子进程权限：`danger-full-access`（不提权、不询问）或 `workspace-write`（限制在工作区内） |
 | `DSH_MAX_RUNTIMES` | `3` | 同时保留多少个工作区的 dsh 子进程（LRU 回收） |
 | `DSH_MAX_SESSIONS` | `50` | 单个运行时累计多少个会话后回收它（预处理每回合新建会话） |
-| `DSH_RUNTIME_IDLE_MS` | `1800000`（30 分钟） | 空闲运行时的回收阈值：超过这么久没有消息就关掉该工作区的 dsh 子进程，下一条消息再重建（历史会回放）。`0` 会立刻回收所有空闲运行时 |
+| `DSH_RUNTIME_IDLE_MS` | `1800000`（30 分钟） | 空闲运行时的回收阈值：超过这么久没有消息就关掉该工作区的 dsh 子进程，下一条消息再重建（旧会话先 `resume` 接回）。`0` 会立刻回收所有空闲运行时 |
 | `DSH_PROVIDER` / `DSH_MODEL` | `deepseek-account` / `deepseek-flash` | 模型路由；`deepseek-account` 用账号扫码登录态（`$DSH_HOME/.credentials.yaml`），`deepseek-flash`（DeepSeek-V41-Flash）自带 image 输入，computer-use 截图直接收得到 |
 | `DSH_VISION_CHANNEL` | 空（关） | 图像外包子代理 `subagent_vision`：设 `1` 启用「文本模型把看图外包给图片模型」那条通道（见第 3 节需求 4）；默认模型已支持图片，默认关 |
 | `DSH_INIT_TIMEOUT_MS` | `60000` | 拉起 dsh 子进程的握手超时（默认 10 秒在本机偏紧） |
@@ -666,7 +668,7 @@ Get-ScheduledTask | Where-Object TaskName -like 'DSH-*' |
 
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `WECHAT_REPLAY_EXCHANGES` | `4` | 新运行时接手续用旧会话时，回放最近几轮历史（0 = 关闭） |
+| `WECHAT_REPLAY_EXCHANGES` | `4` | 兜底回放：resume 接不回旧会话（日志被清掉/换了 `DSH_HOME`）时，回放最近几轮历史（0 = 关闭） |
 | `WECHAT_REPLAY_MAX_CHARS` | `4000` | 回放内容的最大字符数 |
 | `WECHAT_TOKEN_FOOTER` | `1` | 回复末尾附本回合 token 消耗；设 `0` 关闭 |
 | `WECHAT_PREPROCESS` | `1` | 本地预处理默认开关；微信里 `/pre off` 的状态优先 |
@@ -897,7 +899,7 @@ Optimize-VHD -Path "$env:LOCALAPPDATA\wsl\{发行版-GUID}\ext4.vhdx" -Mode Full
   - 实测（`.state/logs/bridge.log`）：`item.type=2`，图片字段在 `image_item`，取 `aeskey`（32 位 hex 字符串）当密钥，下载用 `image_item.media.full_url`（`https://novac2c.cdn.weixin.qq.com/c2c/download?encrypted_query_param=…`），也可用 `media.encrypt_query_param` 自己拼；`media.aes_key` 是该 hex 的 base64，可忽略。密文 106368 → 明文 106367 字节（PKCS7 去掉 1 字节填充），与按发送侧推断的字段名完全一致，无需校准。
 - 群聊未支持，只在单聊里工作。
 - 图像外包子代理 `subagent_vision` 默认关闭（`DSH_VISION_CHANNEL=1` 开回来）：默认模型 `deepseek-flash` 自己收得到图片，只有换回纯文本默认模型时才需要它（见第 3 节需求 4）。
-- 微信侧会话不在 DSH 的会话存储里，Web/桌面端会话列表看不到它们。
+- 微信侧会话落在 DSH 的会话存储里（`$DSH_HOME/sessions/…`，`wx-…` 开头），Web/桌面端的会话列表里可能出现它们；桥接的 `.state/history` 只是预处理、`/history` 与兜底回放用的可读副本。
 - 完全没有权限确认环节：`danger-full-access` 下 Agent 的任何写操作与命令都直接执行，不会先问你。
 - 预处理每回合新建会话，Agent 不保留上一回合的工作状态（读过的文件、内部计划），只保留被选中的对话轮次。
 
@@ -912,6 +914,8 @@ Optimize-VHD -Path "$env:LOCALAPPDATA\wsl\{发行版-GUID}\ext4.vhdx" -Mode Full
 **回复很慢**：一次 Agent 回合可能跑几分钟（要读文件、执行命令）。桥接会先回「收到，正在处理…」并持续发送「正在输入」（每 5 秒保活），完成后发送结果。预处理本身另加 1~4.3 秒（本机生成式判定器，不花 token）。
 
 **`/send` 报 `-2 prepare failed`**：iLink 把这条会话判定为「不新鲜」。用户消息自带的 `context_token` 会随时间失效——一次跑几分钟的回合结束时正好会撞上，表现是**回复整条丢失**（日志里是 `处理失败 ... sendmessage ret=-2`）。桥接和 `send-media.mjs` 现在都会在带 token 被拒后**去掉 token 降级重发一次**，这是 iLink 认可的回退路径。仍然失败时，先给机器人发一条消息刷新会话再重试。
+
+**`处理失败：session "wx-…" already exists`**：同 id 的会话日志已经在 `$DSH_HOME/sessions/` 里，而 SDK 的 `session/prompt` 只会「创建未知会话」。2026-11-15 之前，空闲 30 分钟回收运行时（或重启桥接）之后发来的每条消息都会撞上这个错误，只能靠 `/new` 绕过（代价是丢上下文）。现在 `runTurn` 在运行时第一次用某个会话时先 `session/resume` 接回原会话，正常时日志里会出现 `续接已有会话：wx-…`；只有 resume 报 `not found`（`/new` 之后的新会话）才按创建走。临时绕过仍然可用：`/new`。
 
 **图片显示成灰块**：`aes_key` 传成了 `base64(原始 16 字节)`。必须是 `base64(密钥的十六进制字符串)`（`ilink-media.mjs:120-121`）。
 
