@@ -1,0 +1,13 @@
+{
+  "mijia": {
+    "enabled": true,
+    "gatewayDir": "../deskclock/gateway",
+    "sensorDid": "",
+    "lightDid": ""
+  },
+  "watch": {
+    "enabled": true,
+    "python": "../deskclock/venv/Scripts/python.exe",
+    "token": "../deskclock/runtime/watch-token.json"
+  }
+}

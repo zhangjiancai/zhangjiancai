@@ -1,0 +1,8 @@
+node_modules/
+logs/
+*.log
+.*.pid
+.certs/
+integration.json
+*.tmp
+.DS_Store

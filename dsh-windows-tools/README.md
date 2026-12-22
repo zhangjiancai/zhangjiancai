@@ -1,0 +1,29 @@
+# DSH Windows 运维脚本备份
+
+这是本机 DeepSeek Harness（DSH）周边运维脚本的备份，位于统一仓库 `zhangjiancai/zhangjiancai` 的 `dsh-windows-tools/` 文件夹。原始位置在 `%USERPROFILE%\.dsh\tools\`；大部分脚本默认以该目录为 `$PSScriptRoot` 查找同目录文件或 `LaunchHidden.exe`。
+
+## 文件与用途
+
+| 文件 | 用途 |
+| --- | --- |
+| `start-web.ps1`、`install-web-task.ps1`、`switch-web-hidden.ps1`、`switch-web-lan.ps1`、`update-web-url.ps1`、`loopback-mirror.mjs`、`web-secure-context-probe.mjs`、`run-web-hidden.vbs` 等 | DSH Web GUI 本地启动（内存诊断/调优参数）、计划任务注册、隐藏实例切换、局域网开关、URL/token 追踪、回环镜像与安全上下文探测。 |
+| `auto-update-dsh.ps1`、`install-auto-update-task.ps1`、`run-auto-update-hidden.vbs`、`run-update-url-*.vbs` | DSH 自动更新任务与 URL watcher 的旧启动包装。 |
+| `lan-tls/gen-certs.ps1`、`lan-tls/proxy.mjs` | 局域网 HTTPS 入口：生成自签 CA/服务器证书、Node 反代（3443 → 3080）。生成的 `*.pem/*.cer` 与私钥不入库，需在本机重新生成。 |
+| `cam-send.ps1` | 摄像头连拍取最亮帧并经微信桥接发送；参数 `-NoSend`、`-Burst`、`-Out`、`-MinLuma`、`-DeviceMatch`，退出码 2/3/4 分别表示无彩色摄像头/全黑/发送失败。 |
+| `dell-thermal.ps1` | Dell 散热/电源模式切换（计划任务 `Dell-Thermal-Quiet` / `Dell-Thermal-Ultra`）。 |
+| `hang-report.ps1`、`scheduled-hang-report.ps1` | 只读收集死机/重启证据并生成报告；后者供一次性计划任务 `DSH-PC-Hang-Report` 使用。 |
+| `rdp-keeper-ctl.ps1` | WSL RDP keeper（旧 `DSH-RDP-Keeper`，已停用）的按需控制。 |
+| `tune-autostart.ps1`、`tune-extras.ps1` | 本机开机自启/后台服务调优；内嵌本机服务清单，运行前先阅读脚本说明。 |
+| `patches/` | 对 DSH 源码树的本地补丁（如 Windows 保留端口检查）与已登记补丁清单，供重建时参考。 |
+
+## 未包含 / 同仓库的其他文件夹
+
+- `winget-auto-update*` 在同仓库 `winget-auto-update/`；`LaunchHidden` 在 `launchhidden/`；`SupportAssistControl` 在 `supportassist-control/`；微信桥接在 `wechat-bridge/`；UPS 监听在 `mijia-ups/`。
+- 不包含：DSH 本体源码与登录凭据（`%USERPROFILE%\.dsh\.credentials.yaml`）、DSH 运行日志、`*.bak-*`、`web-lan.flag` 等运行态文件、已生成的 TLS 私钥/证书，以及 DSH 自身 `node_modules`。
+
+## 恢复提示
+
+1. 在新机器安装 DSH（`C:\Users\zjc20\deepseek-harness` 或对应目录）、PowerShell 7、Node.js、.NET 10 SDK（CUA 需要）等本体依赖。
+2. 将本仓库脚本复制到 `%USERPROFILE%\.dsh\tools\`；`lan-tls\gen-certs.ps1` 按需运行重新生成本机证书并安装 CA。
+3. 从同仓库的 `launchhidden/` 文件夹恢复 `LaunchHidden` 并编译到 `~\.dsh\tools\LaunchHidden\bin\LaunchHidden.exe`，再运行 `install-web-task.ps1` 或 `install-auto-update-task.ps1` 等注册任务。计划任务的动作里可能写有原用户名路径，换用户名/路径后需用安装脚本重建。
+4. 这些工具的操作入口、状态口径与开关以渡口 DOCK 的 README 为准；修改脚本后请同步本备份。

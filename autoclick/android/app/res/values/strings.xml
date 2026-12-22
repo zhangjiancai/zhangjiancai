@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">抢票助手 v0</string>
+    <string name="target_name">靶子页</string>
+    <string name="service_name">抢票助手自动点击</string>
+    <string name="service_desc">用于验证：定时精准点击、定时下拉刷新、按文字智能点击、前台与屏幕守护。</string>
+</resources>

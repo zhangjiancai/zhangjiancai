@@ -1,0 +1,94 @@
+{
+  "takenAt": "2026-11-19T00:00:00",
+  "note": "Authoritative pre-migration actions, transcribed from the live task list before switching to LaunchHidden.exe. rollback-tasks.ps1 prefers this file when it exists.",
+  "tasks": [
+    {
+      "Name": "DSH-DeskClock",
+      "Action": {
+        "Execute": "wscript.exe",
+        "Arguments": "\"D:\\zjc20\\Documents\\deepseek\\deskclock\\run-clock.vbs\"",
+        "WorkingDirectory": ""
+      }
+    },
+    {
+      "Name": "DSH-DeskClock-Watchdog",
+      "Action": {
+        "Execute": "wscript.exe",
+        "Arguments": "\"D:\\zjc20\\Documents\\deepseek\\deskclock\\run-clock.vbs\"",
+        "WorkingDirectory": ""
+      }
+    },
+    {
+      "Name": "DSH-DeskClock-RDPConsole",
+      "Action": {
+        "Execute": "wscript.exe",
+        "Arguments": "\"D:\\zjc20\\Documents\\deepseek\\deskclock\\run-rdp-console.vbs\"",
+        "WorkingDirectory": ""
+      }
+    },
+    {
+      "Name": "DSH-Web-GUI",
+      "Action": {
+        "Execute": "C:\\WINDOWS\\System32\\wscript.exe",
+        "Arguments": "//B //nologo \"C:\\Users\\zjc20\\.dsh\\tools\\run-web-hidden.vbs\"",
+        "WorkingDirectory": "C:\\Users\\zjc20\\.dsh\\tools"
+      }
+    },
+    {
+      "Name": "DSH-WeChat-Bridge",
+      "Action": {
+        "Execute": "C:\\WINDOWS\\System32\\wscript.exe",
+        "Arguments": "//B //nologo \"C:\\Users\\zjc20\\AppData\\Local\\DSH\\wechat-bridge\\run-bridge-hidden.vbs\" \"C:\\Users\\zjc20\\deepseek-harness\\wechat-bridge\"",
+        "WorkingDirectory": "C:\\Users\\zjc20\\deepseek-harness\\wechat-bridge"
+      }
+    },
+    {
+      "Name": "DSH-Prune-WslCrashes",
+      "Action": {
+        "Execute": "C:\\WINDOWS\\System32\\wscript.exe",
+        "Arguments": "//nologo \"C:\\Users\\zjc20\\.dsh\\run_prune_hidden.vbs\"",
+        "WorkingDirectory": "C:\\Users\\zjc20\\.dsh"
+      }
+    },
+    {
+      "Name": "DSH-RDP-Keeper",
+      "Action": {
+        "Execute": "C:\\WINDOWS\\System32\\wscript.exe",
+        "Arguments": "//nologo \"C:\\Users\\zjc20\\.dsh\\run_rdp_keeper_hidden.vbs\"",
+        "WorkingDirectory": "C:\\Users\\zjc20\\.dsh"
+      }
+    },
+    {
+      "Name": "DSH-Winget-AutoUpdate",
+      "Action": {
+        "Execute": "C:\\WINDOWS\\System32\\wscript.exe",
+        "Arguments": "//B //nologo \"C:\\Users\\zjc20\\.dsh\\tools\\run-winget-update-hidden.vbs\" -Scheduled",
+        "WorkingDirectory": "C:\\Users\\zjc20\\.dsh\\tools"
+      }
+    },
+    {
+      "Name": "DSH-Auto-Update",
+      "Action": {
+        "Execute": "C:\\WINDOWS\\System32\\wscript.exe",
+        "Arguments": "//B //nologo \"C:\\Users\\zjc20\\.dsh\\tools\\run-auto-update-hidden.vbs\" -Scheduled",
+        "WorkingDirectory": "C:\\Users\\zjc20\\.dsh\\tools"
+      }
+    },
+    {
+      "Name": "DSH-Auto-Update-Once",
+      "Action": {
+        "Execute": "C:\\WINDOWS\\System32\\wscript.exe",
+        "Arguments": "//B //nologo \"C:\\Users\\zjc20\\.dsh\\tools\\run-auto-update-hidden.vbs\" -Scheduled",
+        "WorkingDirectory": "C:\\Users\\zjc20\\.dsh\\tools"
+      }
+    },
+    {
+      "Name": "DexCast Service",
+      "Action": {
+        "Execute": "wscript.exe",
+        "Arguments": "//nologo D:\\zjc20\\Documents\\deepseek\\dexcast\\run-dexcast-service.vbs",
+        "WorkingDirectory": ""
+      }
+    }
+  ]
+}

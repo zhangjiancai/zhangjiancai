@@ -1,0 +1,16 @@
+{
+  "name": "UPS 市电中断",
+  "trigger": {
+    "type": "device",
+    "did": "1221196711",
+    "cardId": "c9f0eaec7dfee52aa38c5144",
+    "value": "ups_on_battery"
+  },
+  "actions": [
+    {
+      "notify": {
+        "text": "家里停电了，UPS 已接管供电。路由器、中枢网关和电脑正在由 UPS 供电，请留意剩余电量。"
+      }
+    }
+  ]
+}

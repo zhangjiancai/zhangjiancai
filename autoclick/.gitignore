@@ -1,0 +1,14 @@
+# Generated research/report output (not part of the Android tool)
+camera_report/
+dist/*.pdf
+battery-report.html
+_tmp_*
+
+# Build intermediates and signing material (APKs are kept in dist/)
+android/build/
+android/app/build/
+android/.gradle/
+android/local.properties
+*.log
+.DS_Store
+Thumbs.db

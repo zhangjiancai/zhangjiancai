@@ -1,0 +1,224 @@
+import { TOOLS, CATEGORIES } from './catalog.mjs';
+import { buildServices } from './runtime.mjs';
+import { loadToolOptions, buildToolSettings } from './tool-options.mjs';
+import { getPowerStates, POWER_META } from './power.mjs';
+
+function compactDetail(text) {
+  return String(text || '').replace(/\s+/g, ' ').trim();
+}
+
+function cleanUrl(raw) {
+  try {
+    const u = new URL(raw);
+    return `${u.protocol}//${u.host}${u.pathname}`;
+  } catch {
+    return '';
+  }
+}
+
+function dshEntries(runtime, preferred) {
+  const dsh = runtime.dsh;
+  const entries = [];
+  if (dsh.httpUrl) {
+    entries.push({ via: 'http', label: '局域网 HTTP', note: '本机与同一 Wi-Fi 下最直接，打开即用', url: '/go/dsh?via=http', displayUrl: cleanUrl(dsh.httpUrl), kind: 'url' });
+  }
+  if (dsh.lanHttpsUrl) {
+    entries.push({ via: 'lanhttps', label: '局域网 HTTPS', note: '需要信任本机 DSH 的 CA；语音输入等安全上下文功能可用', url: '/go/dsh?via=lanhttps', displayUrl: cleanUrl(dsh.lanHttpsUrl), kind: 'url' });
+  }
+  if (dsh.httpsUrl) {
+    entries.push({ via: 'tailscale', label: 'Tailscale HTTPS', note: '仅已加入 tailnet 的设备可用，使用自动签发的受信任证书', url: '/go/dsh?via=tailscale', displayUrl: cleanUrl(dsh.httpsUrl), kind: 'url' });
+  }
+  for (const entry of entries) entry.recommended = entry.via === preferred;
+  entries.sort((a, b) => Number(b.recommended) - Number(a.recommended));
+  return entries;
+}
+
+export function buildTools(runtime, preferences, services = null) {
+  const options = loadToolOptions();
+  const settingsMap = buildToolSettings(runtime);
+  const powerStates = getPowerStates(runtime, options);
+  const svcList = (services || buildServices(runtime, options)).services;
+  const svc = new Map(svcList.map((s) => [s.id, s]));
+  const pinned = new Set(preferences?.pinned || []);
+  const powerFor = (id) => ({
+    targetId: id,
+    on: Boolean(powerStates[id]),
+    label: powerStates[id] ? '已开启' : '已关闭',
+    offConfirm: POWER_META[id]?.offConfirm || '',
+  });
+
+  const tools = TOOLS.map((base) => {
+    const common = {
+      ...base,
+      pinned: pinned.has(base.id),
+      runtime: { tone: 'idle', label: '', detail: '' },
+      entries: [],
+      primary: null,
+      power: powerFor(base.id),
+      settings: settingsMap[base.id] || {},
+    };
+
+    if (base.id === 'dsh') {
+      const s = svc.get('dsh');
+      const pref = options.dsh.entryPreference;
+      const entries = dshEntries(runtime, pref);
+      const prefLabel = entries.find((entry) => entry.recommended)?.label || '真实入口';
+      const running = runtime.dsh.running;
+      return {
+        ...common,
+        runtime: {
+          tone: s.tone,
+          label: s.label,
+          detail: running ? `Web 服务在线 · 默认入口：${prefLabel}` : s.detail,
+        },
+        entries,
+        primary: running && entries.length
+          ? { kind: 'url', label: '打开工作台', url: entries[0].url }
+          : { kind: 'route', label: '查看服务状态', route: '#/services' },
+      };
+    }
+
+    if (base.id === 'clock') {
+      const s = svc.get('clock');
+      const c = runtime.clock;
+      const st = c.state;
+      const host = runtime.network.lanIp || '127.0.0.1';
+      const baseUrl = c.online && c.port ? `http://${host}:${c.port}` : '';
+      const running = Boolean(c.online && c.hostAlive);
+      const entries = running && baseUrl
+        ? [
+            { label: '打开时钟', note: '在浏览器里全屏看时间，支持键盘快捷键', url: `${baseUrl}/`, kind: 'url', recommended: true },
+            { label: '完整设置', note: '外观、亮度曲线、防烧屏、米家联动与维护', url: `${baseUrl}/config`, kind: 'url' },
+            { label: '手机遥控', note: '同一 Wi-Fi 下用手机调亮度与设置', url: `${baseUrl}/remote`, kind: 'url' },
+          ]
+        : [];
+      let primary;
+      if (running) {
+        primary = { kind: 'url', label: '打开时钟', url: `${baseUrl}/` };
+      } else {
+        primary = { kind: 'action', id: 'power.set', payload: { target: 'clock', on: true }, label: '启动时钟' };
+      }
+      return {
+        ...common,
+        runtime: {
+          tone: s.tone,
+          label: s.label,
+          detail: running
+            ? (st ? `当前亮度 ${st.levelPct ?? '—'}% · ${st.overrideActive ? `临时覆盖 ${st.overridePct}%，约 ${st.overrideRemainingMin} 分钟后自动恢复` : '按时间表自动调节'}` : '服务在线，壁纸宿主运行正常')
+            : s.detail,
+        },
+        entries,
+        primary,
+      };
+    }
+
+    if (base.id === 'sleep') {
+      const s = svc.get('sleep');
+      const running = runtime.sleep.running;
+      return {
+        ...common,
+        runtime: {
+          tone: s.tone,
+          label: running ? '运行中' : '已关闭',
+          detail: running ? '本机服务运行在 127.0.0.1:8778' : '已关闭 · 开启后几秒即可在本机浏览器使用；不影响已保存记录',
+        },
+        entries: running
+          ? [{ label: '本机打开眠声', note: '只在运行导航站这台电脑的浏览器上有效；手机录音需要 HTTPS', url: 'http://127.0.0.1:8778/', kind: 'url', recommended: true }]
+          : [],
+        primary: running
+          ? { kind: 'url', label: '打开眠声', url: 'http://127.0.0.1:8778/' }
+          : { kind: 'action', id: 'power.set', payload: { target: 'sleep', on: true }, label: '启动眠声' },
+      };
+    }
+
+    if (base.id === 'spectrum') {
+      const enabled = options.spectrum.enabled !== false;
+      const source = options.spectrum.defaultSource;
+      const url = `/apps/spectrum/?src=${encodeURIComponent(source)}`;
+      return {
+        ...common,
+        runtime: enabled
+          ? { tone: 'ok', label: '内嵌可用', detail: '已随导航站提供 · 麦克风在 localhost 或 HTTPS 下可用' }
+          : { tone: 'idle', label: '已关闭', detail: '内嵌频谱仪已关闭；打开右侧开关即可恢复' },
+        entries: enabled
+          ? [{ label: '打开频谱仪', note: '同一站内直接打开；无需单独启动服务', url, kind: 'url', recommended: true }]
+          : [],
+        primary: enabled ? { kind: 'url', label: '打开频谱仪', url } : null,
+      };
+    }
+
+    if (base.id === 'lockbright') {
+      const s = svc.get('lockbright');
+      const l = runtime.lock;
+      return {
+        ...common,
+        runtime: {
+          tone: s.tone,
+          label: s.label,
+          detail: s.detail,
+        },
+        entries: [{ label: '调整 LockBright 设置', note: '在这里修改夜间时段、目标亮度和行为开关', route: '#/settings/lockbright', kind: 'route', recommended: true }],
+        primary: { kind: 'route', label: '调整设置', route: '#/settings/lockbright' },
+      };
+    }
+
+    if (base.id === 'dexcast') {
+      const s = svc.get('dexcast');
+      return {
+        ...common,
+        runtime: { tone: s.tone, label: s.label, detail: compactDetail(s.detail) },
+        entries: [],
+        primary: runtime.dexcast.running
+          ? { kind: 'route', label: '查看连接状态', route: '#/services' }
+          : { kind: 'action', id: 'power.set', payload: { target: 'dexcast', on: true }, label: '启动服务' },
+      };
+    }
+
+    if (base.id === 'wechat') {
+      const s = svc.get('wechat');
+      return {
+        ...common,
+        runtime: { tone: s.tone, label: s.label, detail: compactDetail(s.detail) },
+        entries: [],
+        primary: { kind: 'route', label: '查看桥接状态', route: '#/services' },
+      };
+    }
+
+    if (base.id === 'ups') {
+      const s = svc.get('ups');
+      return {
+        ...common,
+        runtime: { tone: s.tone, label: s.label, detail: compactDetail(s.detail) },
+        entries: [],
+        primary: { kind: 'route', label: '查看守护状态', route: '#/services' },
+      };
+    }
+
+    if (base.id === 'updates') {
+      const s = svc.get('updates');
+      return {
+        ...common,
+        runtime: { tone: s.tone, label: s.label, detail: compactDetail(s.detail) },
+        entries: [],
+        primary: { kind: 'route', label: '查看更新计划', route: '#/services' },
+      };
+    }
+
+    return common;
+  });
+
+  return tools;
+}
+
+export function summarizeTools(tools, servicesSummary) {
+  const toolsOnline = tools.filter((tool) => tool.power?.on).length;
+  const pinned = tools.filter((tool) => tool.pinned).length;
+  return {
+    ...servicesSummary,
+    toolsTotal: tools.length,
+    toolsOnline,
+    toolsPinned: pinned,
+  };
+}
+
+export { CATEGORIES };

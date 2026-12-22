@@ -1,0 +1,16 @@
+{
+  "name": "UPS 市电恢复",
+  "trigger": {
+    "type": "device",
+    "did": "1221196711",
+    "cardId": "c9f0eaec7dfee52aa38c5144",
+    "value": "ups_on_mains"
+  },
+  "actions": [
+    {
+      "notify": {
+        "text": "市电已经恢复，UPS 已切回市电供电。"
+      }
+    }
+  ]
+}

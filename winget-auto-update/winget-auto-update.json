@@ -1,0 +1,25 @@
+{
+  "schedule": {
+    "frequency": "weekly",
+    "time": "09:30",
+    "daysOfWeek": [
+      "Monday"
+    ],
+    "dayOfMonth": 1
+  },
+  "sources": [
+    "winget"
+  ],
+  "includeUnknown": true,
+  "exclude": [
+    "Tencent.WeType"
+  ],
+  "silent": true,
+  "refreshSources": true,
+  "perPackageTimeoutMinutes": 30,
+  "maxRuntimeMinutes": 120,
+  "notify": true,
+  "notifyWhenNoUpdates": true,
+  "suppressKnownManual": true,
+  "logRetentionDays": 60
+}

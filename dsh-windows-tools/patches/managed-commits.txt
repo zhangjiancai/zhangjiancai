@@ -1,0 +1,4 @@
+# 自动更新可以安全丢弃/重放的本地提交（这些提交的内容已固化在 patches\0001-inspector-windows-reserved-ports.patch）。
+# 第一处：本机对 Windows 保留端口（EACCES）的 inspector 修复；上游还没有这个修复。
+418dfa1333116ec0b5988ccf8b6a9be4dc03ed20
+# 722bf08ef2cf251bdaeb6baff428b59b86626a93 (2026-12-15): 0.3.0-rc.2 上游上下文重打

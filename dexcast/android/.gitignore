@@ -1,0 +1,8 @@
+# Generated build artifacts
+build/
+
+# Large test media (regenerate with ffmpeg, see README)
+tests/*.h264
+
+# Node debug logs
+*.log

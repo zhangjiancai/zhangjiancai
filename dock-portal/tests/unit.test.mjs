@@ -1,0 +1,298 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dock-unit-'));
+process.env.DOCK_DATA_DIR = tmpDir;
+
+const store = await import('../src/store.mjs');
+const auth = await import('../src/auth.mjs');
+const prefs = await import('../src/preferences.mjs');
+const catalog = await import('../src/catalog.mjs');
+const power = await import('../src/power.mjs');
+const toolOptions = await import('../src/tool-options.mjs');
+const scheduled = await import('../src/scheduled.mjs');
+const ups = await import('../src/ups.mjs');
+
+test.after(() => {
+  try {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  } catch {
+    /* leave temp files behind if a file is briefly locked */
+  }
+});
+
+test('catalog is internally consistent', () => {
+  assert.equal(catalog.TOOLS.length, 9);
+  const ids = catalog.TOOLS.map((tool) => tool.id);
+  assert.equal(new Set(ids).size, ids.length);
+  for (const tool of catalog.TOOLS) {
+    assert.ok(catalog.CATEGORIES.some((category) => category.id === tool.category), `${tool.id} has a known category`);
+    assert.ok(tool.name && tool.description && tool.longDescription && tool.note);
+    assert.ok(Array.isArray(tool.capabilities) && tool.capabilities.length >= 3);
+    assert.ok(Array.isArray(tool.tags) && tool.tags.length >= 3);
+  }
+  assert.deepEqual(catalog.TOOL_IDS, ids);
+});
+
+test('runtime generates a persistent access key, session secret, and default preferences', () => {
+  store.ensureRuntime();
+  const key = store.getAccessKey();
+  assert.match(key, /^DOCK-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+  assert.equal(store.getAccessKey(), key, 'key persists across reads');
+  assert.equal(store.getSessionSecret().length, 32);
+  const settings = store.loadSettings();
+  assert.equal(settings.theme, 'dark');
+  assert.equal(settings.accent, 'amber');
+  assert.ok(settings.pinned.includes('dsh'));
+  assert.equal(store.normalizeKey(` ${key.toLowerCase()} `), store.normalizeKey(key));
+});
+
+test('access key verification accepts formatting differences and rejects wrong keys', () => {
+  const key = store.getAccessKey();
+  assert.equal(auth.verifyAccessKey(key), true);
+  assert.equal(auth.verifyAccessKey(key.toLowerCase().replaceAll('-', ' ')), true);
+  assert.equal(auth.verifyAccessKey('DOCK-AAAA-BBBB-CCCC-DDDD'), false);
+  assert.equal(auth.verifyAccessKey(''), false);
+  assert.equal(auth.verifyAccessKey('too-short'), false);
+});
+
+test('session cookies are signed, expire properly, and are invalidated when the key rotates', () => {
+  const session = auth.createSession(1_700_000_000);
+  const verified = auth.verifySessionCookie(session.cookieValue, 1_700_000_100);
+  assert.ok(verified);
+  assert.equal(verified.csrf, session.csrf);
+
+  assert.equal(auth.verifySessionCookie(`${session.cookieValue}x`, 1_700_000_100), null, 'tampered signature rejected');
+  assert.equal(auth.verifySessionCookie(session.cookieValue, 1_700_000_000 + auth.SESSION_SECONDS + 1), null, 'expired session rejected');
+  assert.equal(auth.verifySessionCookie('not-a-cookie', 1_700_000_100), null);
+
+  const oldCookie = auth.createSession().cookieValue;
+  const oldKey = store.getAccessKey();
+  assert.ok(auth.verifySessionCookie(oldCookie));
+  const newKey = store.rotateAccessKey();
+  assert.notEqual(newKey, oldKey);
+  assert.equal(store.getAccessKey(), newKey);
+  assert.equal(auth.verifyAccessKey(newKey), true);
+  assert.equal(auth.verifySessionCookie(oldCookie), null, 'rotating the access key invalidates old sessions');
+  assert.ok(auth.verifySessionCookie(auth.createSession().cookieValue));
+});
+
+test('cookie parsing and CSRF verification behave as expected', () => {
+  const session = auth.createSession();
+  const req = { headers: { cookie: `other=1; ${auth.COOKIE_NAME}=${encodeURIComponent(session.cookieValue)}`, 'x-dock-csrf': session.csrf } };
+  const parsed = auth.getSessionFromRequest(req);
+  assert.ok(parsed);
+  assert.equal(auth.verifyCsrf(req, parsed), true);
+  assert.equal(auth.verifyCsrf({ headers: { cookie: req.headers.cookie, 'x-dock-csrf': 'wrong' } }, parsed), false);
+  assert.equal(auth.verifyCsrf({ headers: { cookie: req.headers.cookie } }, parsed), false);
+});
+
+test('login limiter blocks repeated failures and allows recovery after the block expires', async () => {
+  const limiter = new auth.LoginLimiter({ maxFailures: 2, blockMs: 40, windowMs: 1000 });
+  assert.equal(limiter.check('ip').allowed, true);
+  limiter.fail('ip');
+  assert.equal(limiter.check('ip').allowed, true);
+  limiter.fail('ip');
+  const blocked = limiter.check('ip');
+  assert.equal(blocked.allowed, false);
+  assert.ok(blocked.retryAfter >= 1);
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.equal(limiter.check('ip').allowed, true);
+  limiter.success('ip');
+  assert.equal(limiter.check('ip').allowed, true);
+});
+
+test('preference validation accepts partial valid patches and rejects unsafe input', () => {
+  assert.deepEqual(prefs.validatePreferencePatch({ theme: 'light' }), { theme: 'light' });
+  assert.deepEqual(prefs.validatePreferencePatch({ accent: 'jade', reduceMotion: true }), { accent: 'jade', reduceMotion: true });
+  assert.deepEqual(prefs.validatePreferencePatch({ pinned: ['clock', 'dsh', 'clock'] }), { pinned: ['dsh', 'clock'] });
+  assert.throws(() => prefs.validatePreferencePatch({}), /没有提供/);
+  assert.throws(() => prefs.validatePreferencePatch({ unknown: 1 }), /不支持/);
+  assert.throws(() => prefs.validatePreferencePatch({ displayName: '' }), /不能为空/);
+  assert.throws(() => prefs.validatePreferencePatch({ displayName: 'x'.repeat(21) }), /最多 20/);
+  assert.throws(() => prefs.validatePreferencePatch({ theme: 'neon' }), /主题/);
+  assert.throws(() => prefs.validatePreferencePatch({ pinned: ['dsh', 'unknown'] }), /未知工具/);
+  assert.deepEqual(prefs.validatePreferencePatch({ refreshSeconds: 0 }), { refreshSeconds: 0 });
+  assert.deepEqual(prefs.validatePreferencePatch({ refreshSeconds: 300 }), { refreshSeconds: 300 });
+  assert.throws(() => prefs.validatePreferencePatch({ refreshSeconds: -1 }), /0–300/);
+  assert.throws(() => prefs.validatePreferencePatch({ refreshSeconds: 301 }), /0–300/);
+  assert.throws(() => prefs.validatePreferencePatch({ refreshSeconds: 1.5 }), /0–300/);
+  assert.throws(() => prefs.validatePreferencePatch({ reduceMotion: 'yes' }), /布尔/);
+
+  const before = store.loadSettings();
+  const saved = store.saveSettings({ displayName: '阿舟', theme: 'light', accent: 'jade', pinned: ['clock', 'dsh'] });
+  assert.equal(saved.displayName, '阿舟');
+  assert.equal(saved.theme, 'light');
+  assert.deepEqual(saved.pinned, ['dsh', 'clock']);
+  assert.equal(saved.refreshSeconds, before.refreshSeconds);
+});
+
+test('pinned tools keep catalog order and unknown ids are rejected', () => {
+  const updated = store.updatePinned('sleep', true);
+  assert.ok(updated.pinned.indexOf('dsh') < updated.pinned.indexOf('sleep'));
+  assert.throws(() => store.updatePinned('not-a-tool', true), /unknown tool/);
+});
+
+test('power metadata covers every tool plus the LAN HTTPS entry', () => {
+  const expected = ['dsh', 'lan-tls', 'wechat', 'clock', 'lockbright', 'dexcast', 'sleep', 'spectrum', 'updates', 'ups'];
+  assert.deepEqual([...power.POWER_TARGETS].sort(), [...expected].sort());
+  for (const target of expected) {
+    const meta = power.POWER_META[target];
+    assert.ok(meta && meta.label, `${target} has a label`);
+    assert.ok(meta.offConfirm && meta.offConfirm.length > 8, `${target} explains the impact of switching off`);
+  }
+  const runtime = {
+    dsh: { running: true },
+    lanTls: { running: false },
+    wechat: { running: true },
+    clock: { online: true, hostAlive: true },
+    lock: { running: true },
+    dexcast: { running: true },
+    sleep: { running: false },
+    ups: { running: true },
+    taskByName: new Map([['DSH-Winget-AutoUpdate', { registered: true, enabled: true }]]),
+  };
+  const options = toolOptions.normalizeToolOptions({ spectrum: { enabled: true } });
+  const states = power.getPowerStates(runtime, options);
+  assert.equal(states.dsh, true);
+  assert.equal(states['lan-tls'], false);
+  assert.equal(states.sleep, false);
+  assert.equal(states.spectrum, true);
+  assert.equal(states.updates, true);
+  assert.equal(states.ups, true);
+  const descriptor = power.buildPowerDescriptor('spectrum', runtime, toolOptions.normalizeToolOptions({ spectrum: { enabled: false } }));
+  assert.equal(descriptor.on, false);
+  assert.equal(descriptor.label, '已关闭');
+  assert.ok(descriptor.offConfirm);
+});
+
+test('UPS config and status files are normalized defensively', () => {
+  assert.deepEqual(ups.DEFAULT_UPS_CONFIG, { lowBatteryPercent: 30 });
+  assert.deepEqual(ups.normalizeUpsConfig({ lowBatteryPercent: 25 }), { lowBatteryPercent: 25 });
+  assert.deepEqual(ups.normalizeUpsConfig({ lowBatteryPercent: 1 }), { lowBatteryPercent: 10 });
+  assert.deepEqual(ups.normalizeUpsConfig({ lowBatteryPercent: 999 }), { lowBatteryPercent: 90 });
+  assert.deepEqual(ups.normalizeUpsConfig({ lowBatteryPercent: 'abc' }), { lowBatteryPercent: 30 });
+
+  const missing = ups.readUpsStatus(path.join(tmpDir, 'missing-status.json'));
+  assert.equal(missing.available, false);
+  assert.equal(missing.stale, true);
+  assert.equal(missing.powerState, 'unknown');
+
+  const statusFile = path.join(tmpDir, 'status.json');
+  fs.writeFileSync(statusFile, JSON.stringify({
+    updatedAt: '2026-12-22T21:00:00+08:00',
+    upsPresent: true,
+    upsInstance: 'HID\\UPS',
+    powerState: 'on_battery',
+    powerOnline: false,
+    discharging: true,
+    percent: 42.345,
+    lowBatterySent: false,
+    pendingEvents: ['ups_on_battery', 123],
+  }));
+  const parsed = ups.readUpsStatus(statusFile, Date.parse('2026-12-22T21:00:20+08:00'));
+  assert.equal(parsed.available, true);
+  assert.equal(parsed.stale, false);
+  assert.equal(parsed.ageSeconds, 20);
+  assert.equal(parsed.powerState, 'on_battery');
+  assert.equal(parsed.percent, 42.3);
+  assert.deepEqual(parsed.pendingEvents, ['ups_on_battery']);
+  assert.ok(ups.readUpsStatus(statusFile, Date.parse('2026-12-22T21:05:00+08:00')).stale);
+
+  const cfgFile = path.join(tmpDir, 'ups-config.json');
+  assert.deepEqual(ups.writeUpsConfig({ lowBatteryPercent: 45 }, cfgFile), { lowBatteryPercent: 45 });
+  assert.deepEqual(ups.readUpsConfig(cfgFile), { lowBatteryPercent: 45 });
+});
+
+test('tool option defaults are normalized and bounded', () => {
+  const defaults = toolOptions.loadToolOptions();
+  assert.equal(defaults.dsh.entryPreference, 'http');
+  assert.equal(defaults.clock.overrideMinutes, 120);
+  assert.equal(defaults.sleep.autoStartWithPortal, false);
+  assert.deepEqual(defaults.spectrum, { defaultSource: 'mic', enabled: true });
+  assert.deepEqual(defaults.dexcast, { idleTeardownSec: 90, warmTimeoutSec: 150 });
+  const clamped = toolOptions.normalizeToolOptions({
+    dsh: { entryPreference: 'ftp' },
+    clock: { overrideMinutes: 999 },
+    spectrum: { defaultSource: 'bluetooth', enabled: 'yes' },
+    dexcast: { idleTeardownSec: 1, warmTimeoutSec: 9999 },
+  });
+  assert.equal(clamped.dsh.entryPreference, 'http');
+  assert.equal(clamped.clock.overrideMinutes, 480);
+  assert.equal(clamped.spectrum.defaultSource, 'mic');
+  assert.equal(clamped.spectrum.enabled, true);
+  assert.equal(clamped.dexcast.idleTeardownSec, 30);
+  assert.equal(clamped.dexcast.warmTimeoutSec, 600);
+});
+
+test('scheduled catalogue covers all 25 custom tasks with safe control classes', () => {
+  assert.equal(scheduled.SCHEDULED_ORDER.length, 25);
+  assert.equal(new Set(scheduled.SCHEDULED_ORDER).size, 25);
+  const controls = {};
+  const groups = {};
+  for (const name of scheduled.SCHEDULED_ORDER) {
+    const meta = scheduled.SCHEDULED_META[name];
+    assert.ok(meta.displayName && meta.description && meta.longDescription && meta.scheduleText, `${name} has copy`);
+    assert.ok(scheduled.SCHEDULED_GROUPS[meta.group], `${name} has a known group`);
+    assert.ok(['tool', 'service', 'self', 'schedule', 'readonly'].includes(meta.control), `${name} has a control class`);
+    if (meta.control === 'tool') assert.ok(meta.toolId, `${name} names its tool owner`);
+    if (meta.control === 'service') assert.ok(meta.serviceId, `${name} names its service owner`);
+    if (meta.control === 'schedule') assert.ok(meta.offConfirm.length > 8, `${name} explains switching off`);
+    if (meta.canRun) assert.ok(meta.runLabel && meta.runConfirm, `${name} has Run copy`);
+    assert.ok(['logon', 'interval', 'daily', 'weekly', 'oneshot', 'manual'].includes(meta.triggerKind), `${name} has a trigger kind`);
+    controls[meta.control] = (controls[meta.control] || 0) + 1;
+    groups[meta.group] = (groups[meta.group] || 0) + 1;
+  }
+  assert.deepEqual(controls, { self: 1, tool: 9, service: 1, schedule: 9, readonly: 5 });
+  assert.deepEqual(groups, { core: 10, desktop: 3, maintenance: 6, startup: 6 });
+  const runnable = scheduled.SCHEDULED_ORDER.filter((name) => scheduled.SCHEDULED_META[name].canRun);
+  assert.equal(runnable.length, 9);
+  assert.ok(runnable.includes('Dell-Thermal-Quiet'));
+  assert.ok(runnable.includes('DSH-Prune-WslCrashes'));
+  assert.equal(scheduled.SCHEDULED_META['DSH-Auto-Update-Once'].canRun, undefined);
+  assert.equal(scheduled.SCHEDULED_META['DSH-RDP-Keeper'].control, 'readonly');
+});
+
+test('scheduled task normalization separates task state from live helper processes', () => {
+  const future = new Date(Date.now() + 3600_000).toISOString();
+  const past = '2026-11-23T13:00:00+08:00';
+  const normalized = (name, row, procs = []) => scheduled.normalizeScheduledTask({ name, registered: true, ...row }, procs);
+
+  const prune = normalized('DSH-Prune-WslCrashes', { enabled: true, state: 'Ready', nextRun: future, lastRun: past, lastResult: 0 });
+  assert.equal(prune.statusKind, 'scheduled');
+  assert.equal(prune.canRunNow, true);
+  const pruneOff = normalized('DSH-Prune-WslCrashes', { enabled: false, state: 'Disabled', nextRun: future, lastRun: past, lastResult: 0 });
+  assert.equal(pruneOff.statusKind, 'off');
+  assert.equal(pruneOff.nextRun, null, 'a disabled task must not advertise a next run');
+  assert.equal(pruneOff.canRunNow, false);
+
+  const watcherProcs = [{ name: 'powershell.exe', cmd: 'powershell.exe -NoProfile -File D:\\...\\rdp-console.ps1 -Watch' }];
+  const watcher = normalized('DSH-DeskClock-RDPConsole', { enabled: true, state: 'Ready', lastRun: past, lastResult: 0 }, watcherProcs);
+  assert.equal(watcher.processActive, true);
+  assert.equal(watcher.statusKind, 'running');
+  assert.equal(watcher.canRunNow, false, 'do not offer a duplicate watcher while one is alive');
+  const watcherOff = normalized('DSH-DeskClock-RDPConsole', { enabled: false, state: 'Disabled', lastRun: past, lastResult: 0 }, watcherProcs);
+  assert.equal(watcherOff.statusKind, 'off-running');
+  assert.equal(watcherOff.statusTone, 'warn');
+
+  const registration = normalized('DSH-Auto-Update', { enabled: true, state: 'Ready', lastRun: null, lastResult: 267011 });
+  assert.equal(registration.statusKind, 'manual');
+  assert.equal(registration.lastResultText, '尚未运行');
+  const oneShot = normalized('DSH-Auto-Update-Once', { enabled: true, state: 'Ready', lastRun: past, lastResult: 0 });
+  assert.equal(oneShot.statusKind, 'expired');
+  const unknown = normalized('DSH-Auto-Update-Once', { enabled: true, state: 'Ready' });
+  assert.equal(unknown.statusKind, 'expired');
+  const missing = scheduled.normalizeScheduledTask({ name: 'DSH-Prune-WslCrashes', registered: false });
+  assert.equal(missing.statusKind, 'missing');
+  assert.equal(missing.canRunNow, false);
+  assert.equal(scheduled.scheduledResultText('DSH-Winget-AutoUpdate', 1, future), '有应用未更新');
+  assert.equal(scheduled.scheduledResultText('DSH-Prune-WslCrashes', 1, future), '失败（退出码 1）');
+  assert.equal(scheduled.normalizeScheduledTask({ name: 'DSH-DeskClock', registered: true, enabled: true, state: 'Ready', lastResult: 0 }, [{ name: 'DeskClockHost.exe', cmd: '' }]).active, true);
+  assert.equal(scheduled.SCHEDULED_META['DSH-UPS-Watcher'].toolId, 'ups');
+  assert.equal(scheduled.taskHasLiveProcess('DSH-UPS-Watcher', [{ name: 'pwsh.exe', cmd: 'pwsh -File D:\\mijia\\ups\\ups-watcher.ps1' }]), true);
+});

@@ -1,0 +1,15 @@
+{
+  "name": "dock-personal-portal",
+  "version": "1.4.0",
+  "private": true,
+  "type": "module",
+  "description": "渡口 DOCK — 本机个人工具箱导航与设置中心",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "new-key": "node scripts/rotate-key.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

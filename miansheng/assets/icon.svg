@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="bg" cx="30%" cy="18%" r="95%">
+      <stop offset="0" stop-color="#1b2542"/>
+      <stop offset=".55" stop-color="#0a0f1e"/>
+      <stop offset="1" stop-color="#05070f"/>
+    </radialGradient>
+    <radialGradient id="moon" cx="34%" cy="28%" r="78%">
+      <stop offset="0" stop-color="#fff9e9"/>
+      <stop offset=".28" stop-color="#f4dda6"/>
+      <stop offset=".62" stop-color="#d5b271"/>
+      <stop offset="1" stop-color="#8b6d3e"/>
+    </radialGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#e8c47a" stop-opacity=".32"/>
+      <stop offset="1" stop-color="#e8c47a" stop-opacity="0"/>
+    </radialGradient>
+    <mask id="crescent">
+      <rect width="512" height="512" fill="black"/>
+      <circle cx="286" cy="238" r="132" fill="white"/>
+      <circle cx="348" cy="202" r="126" fill="black"/>
+    </mask>
+    <filter id="soft"><feGaussianBlur stdDeviation="18"/></filter>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <circle cx="286" cy="238" r="196" fill="url(#glow)" filter="url(#soft)"/>
+  <circle cx="286" cy="238" r="132" fill="url(#moon)" mask="url(#crescent)"/>
+  <g fill="#e8c47a">
+    <circle cx="128" cy="132" r="4" opacity=".9"/>
+    <circle cx="106" cy="300" r="2.6" opacity=".55"/>
+    <circle cx="382" cy="360" r="3.4" opacity=".7"/>
+    <circle cx="408" cy="122" r="2.2" opacity=".5"/>
+    <circle cx="170" cy="392" r="2" opacity=".45"/>
+  </g>
+  <g fill="none" stroke="#6fd6c3" stroke-linecap="round" opacity=".55">
+    <path d="M96 246h26l12-30 18 62 18-44 14 28h28" stroke-width="5"/>
+  </g>
+</svg>

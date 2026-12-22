@@ -1,0 +1,433 @@
+# 渡口 DOCK · 个人工具箱导航站
+
+> 把散落在电脑上的工具、服务与设置，泊到同一个入口。
+
+渡口 DOCK 是一个在本机独立运行的个人工具箱与系统控制台：集中导航现有功能，读取真实的进程、接口和 Windows 服务状态，并让每一件工具都能在页面上开启、关闭和调整常用选项。它不依赖 DSH 的网页进程。
+
+当前版本 **v1.4.0**（2026-12-22 晚：修复侧边栏分类与底部看板重叠，界面改为素净简洁风格；同日稍早 v1.3.0 新增「UPS 守护」工具与 GitHub 备份规范；v1.2 接入全部自建定时服务与实时功率；v1.1 起具备全量启停、Windows 服务与性能优化）。
+
+![总览](docs/overview.png)
+
+## 1. 打开方式
+
+| 入口 | 地址 | 适用场景 |
+| --- | --- | --- |
+| 桌面 / 开始菜单快捷方式 | 双击 **渡口 DOCK** | 最方便；快捷方式已内嵌访问口令 |
+| 局域网 HTTP | `http://192.168.31.22:3090/` | 同一 Wi‑Fi 下的电脑和手机；首次需输入口令 |
+| Tailscale HTTPS | `https://zjc20250914.tail92dd7d.ts.net:8443/` | 已加入 tailnet 的设备；安全上下文，手机可用麦克风 |
+
+- 访问口令在 [`data/access-key.txt`](data/access-key.txt)。带口令的完整链接写在 `data/access-links.txt`（均只保存在本机，别转发给他人）。
+- 快捷方式位于真实桌面 `D:\OneDrive_Personal\OneDrive\Desktop\渡口 DOCK.url` 和开始菜单程序目录，搜索“渡口”也能打开。
+- 服务只面向本机 / 局域网 / tailnet，没有公网端口。
+- 升级后旧页面请刷新一次；新版本为 **v1.4.0**。
+
+## 2. 里面有什么
+
+### 总览
+
+- 顶部是一条**主机概况**：主机名、局域网地址、在线工具数、正常服务数、当前时间和日期。去掉了大号问候语、装饰图、「此刻」大时钟等装饰；时间仍会实时更新。
+- **常用工具**：固定常用工具，点击直接打开或启动；没有固定时给出简单提示。
+- **桌面时钟控制卡**：实时亮度、临时覆盖状态、100 / 60 / 30 / 10% 覆盖档位、恢复自动、打开时钟 / 完整设置 / 手机遥控。档位持续时长来自桌面时钟设置里的“临时亮度默认时长”（默认 120 分钟）。
+- **实时功率**、**服务状态**、**主机状态**（Windows 版本 / CPU / 内存 / D 盘 / 电量）、**即将运行**（最近 4 个自动任务）、**最近操作**。
+
+### 实时功率（床 + 3主 + 空调插座）
+
+![实时功率](docs/energy-card.jpg)
+
+总览在「常用工具 / 桌面时钟」下方有一张 **实时功率** 卡：大数字是「米家智能插座床」、「米家智能插座3主」和「空调插座」（米家空调伴侣2）当前 **电功率（W）的合计**，右侧是三只设备的分项、开关状态和设备读数时间。手机 390px 截图见 [`docs/energy-card-mobile.png`](docs/energy-card-mobile.png)。
+
+- **数据口径**：合计 = 床 `cuco.plug.v3` 的 `11.2 electric-power`（W，float）+ 3主（同型号同属性）+ 空调插座 `lumi.acpartner.mcn02` 的 `5.1 electric-power`（W，float）；不含「米家智能插座3电脑」。床/3主的 `2.1` 是插座开关（显示「已通电 / 已断电」）；空调插座的 `2.1` 是空调开关（显示「空调开 / 空调关」），**不是**市电插孔的继电器状态。`11.1 power-consumption`（0.01 kWh）只有床/3主有，目前返回 0，卡上不展示。
+- **数据来源**：复用 `../deskclock/gateway` 里已登录的 `@eyaeya/xgg-cli`，对每只设备执行只读的 `cloud device get --did <did> --properties ... --source device`（床/3主：`2.1,11.1,11.2`；空调插座：`2.1,5.1`）。默认 CLI 路径由 `WORKSPACE` 推导；可用环境变量 `DOCK_XGG_CLI` 覆盖。
+- **刷新节奏**：前端每 5 秒轮询 `/api/energy`；后端有 5 秒缓存与 single-flight，每次云端直读约 2.4–3.1 秒，所以读数通常约 8–10 秒更新一次（看「更新于」和设备读数时间）。`/api/energy` 需要登录，独立于 `/api/dashboard`：不会拖慢总览其他内容（实测 dashboard 约 0.6 秒，energy 首读约 2.7 秒、缓存命中约 3 毫秒）。
+- **异常时**：任一只读不到时合计显示 `—` 并注明「读数不完整」，其余仍显示；三只都失败且之前有过成功读数时保留上次数据并标「上次读数 / 米家云暂时不可用」，不会谎称实时。从未成功则显示错误提示。
+- **只读**：只读取开关和电功率属性，不写入任何设备，也不改米家极客版规则；米家云登录态失效时卡片会报错，可用 `node ..\deskclock\gateway\node_modules\@eyaeya\xgg-cli\dist\cli.js cloud device get --did 976908065 --properties 2.1,5.1 --source device` 排查登录态。
+
+### 全部工具（9 件，全部可开关、可设置）
+
+![全部工具](docs/tools.png)
+
+每张工具卡片都有：
+
+- **左下角电源开关**：开启 / 关闭对应工具，关闭前会弹出影响说明并二次确认。
+- **右上角齿轮**：打开该工具的设置抽屉。
+- **星标**：固定到总览；命令面板 `Ctrl+K` 也可以搜索工具、页面与操作。
+
+| 工具 | 开关语义 | 设置项（齿轮） | 状态来源 |
+| --- | --- | --- | --- |
+| DeepSeek Harness | 启用 `DSH-Web-GUI` 任务并启动；关闭时停用任务、停止 DSH Web 并验证入口不可达 | 默认入口：局域网 HTTP / 局域网 HTTPS / Tailscale HTTPS | 对真实 DSH HTTP 入口的响应探测（不只看 3080 TCP） |
+| 桌面时钟 DeskClock | 启用 `DSH-DeskClock` + 看门狗并启动整套服务；关闭时停用两个任务并停止宿主与服务 | 临时亮度默认时长 15–480 分钟 | 动态读取 `deskclock/runtime-port.txt` + `/api/health` + `/api/state` |
+| 眠声 MianSheng | 启动 / 停止 127.0.0.1:8778 本机服务；开启时同时记录“随导航站启动” | 是否随导航站自动启动 | `/api/health`（校验 `app=miansheng`） |
+| 实时频谱仪 FFT | 开启 / 关闭内嵌服务；关闭后 `/apps/spectrum/*` 返回 503 说明页 | 默认音源：麦克风 / 演示信号 / 系统音频 | 配置持久化在 `data/tool-options.json`，无需单独进程 |
+| LockBright | 启用 `LockBright` + 看门狗并拉起守护；关闭时停用任务、先尝试恢复屏幕亮度、再停止守护 | 齿轮直接跳到偏好设置里的“智能调光”完整表单 | 进程快照 + `~/.lockbright/config.json` / `state.json` |
+| DexCast | 启用 `DexCast Service` 并启动守门服务；关闭时停用任务、停止守门与接收端 | 空闲自动收起 30–3600 秒；唤醒超时 30–600 秒（保存时如正在运行会重启守门服务） | 进程快照 + 服务日志，不探测 27183 端口 |
+| 微信桥接 | 启用 `DSH-WeChat-Bridge` 并启动；关闭时停用任务、停止桥接进程 | 单条消息分片上限 100–2000 字（写入 `WECHAT_MAX_CHARS`，保存时如正在运行会重启桥接） | `bridge.mjs` 进程快照 + 最近日志 |
+| 自动更新 | 启用 / 停用 `DSH-Winget-AutoUpdate` 每周计划 | 使用开关控制；面板显示下次运行与上次结果 | 计划任务状态 |
+| UPS 守护 | 启用 `DSH-UPS-Watcher` 并拉起监听；关闭时停用任务、登录自启与看门狗并停止监听进程 | 低电量通知阈值 10–90%（写入 `mijia\ups\config.json`，运行中保存会重启监听） | 进程快照 + `mijia/ups/state/status.json`（UPS 是否接入、市电/电池、电量、事件队列） |
+
+![工具设置](docs/tool-settings.png)
+
+**统一开关语义**：开 = 启用相关登录自启 / 看门狗任务（如有）+ 启动服务 + 用新快照或真实 HTTP/TCP 探测验证；关 = 停用相关任务 + 停止进程 + 验证不可用。这样不会出现“页面关了但下次登录又自己起来”。眠声与内嵌频谱仪是纯应用层开关，不涉及系统计划任务。旧的“开机自启分组”已由每件工具的开关取代，设置页不再单独出现。
+
+工具设置保存后写入 [`data/tool-options.json`](src/tool-options.mjs)。其中 DexCast 的两个时间参数还会同步写入 `dexcast/portal-settings.json`，由 `dexcast-service.ps1` 启动时读取（只在没有显式传参时作为默认值，日志会记录实际生效的值）。UPS 的低电量阈值与监听共用 `mijia/ups/config.json`。
+
+### UPS 守护（v1.3.0 新增）
+
+UPS 守护把 UPS 的 HID 电池状态变成米家事件：这台笔记本读取 Windows 识别到的 UPS，经 xgg 米家云授权调用中枢网关的「产生虚拟事件」，米家 App 里预建的三条自动化再把事件变成手机通知。UPS 本身不是米家设备，也不需要 NAS、Home Assistant 或 NUT。
+
+- **工具入口**：全部工具 / 服务状态中的 `UPS 守护`（工具 `id: ups`，服务 `id: ups`，电源 `target: ups`）。它可以查看守护状态与 UPS 电量，真正启停 `DSH-UPS-Watcher` 的登录自启、5 分钟看门狗和监听进程，并修改低电量阈值。
+- **状态口径**：`running` 取 `pwsh.exe` 命令行中的 `ups-watcher.ps1`；`mijia/ups/state/status.json` 由监听进程每 20 秒左右写入，含 `updatedAt`、`upsPresent`、`upsInstance`、`powerState`（`absent` / `online` / `on_battery` / `probe_error`）、`percent`、`lowBatterySent`、`pendingEvents`。状态文件超过 90 秒视为过期，DOCK 显示「状态过期 / 需关注」。
+- **米家事件**：`ups_on_battery`（市电中断）、`ups_on_mains`（市电恢复）、`ups_low_battery`（放电且电量 ≤ 阈值，或 UPS 报 Critical）。对应米家 App 自动化「UPS 市电中断」「UPS 市电恢复」「UPS 电量低」。中枢网关 DID `1221196711`，动作 SIID `4` / AIID `1`。
+- **监听文件**：`D:\zjc20\Documents\mijia\ups\ups-watcher.ps1`；配置 `mijia/ups/config.json`；状态 `mijia/ups/state/status.json`；日志 `mijia/ups/logs/watcher.log`；任务 `DSH-UPS-Watcher`（登录后 20 秒 + 每 5 分钟看门狗）。米家自动化定义源在 `mijia/ups/automations/`，接线、断电演练和完整验收清单见 [UPS 到货操作手册](../../mijia/ups/README.md)。
+- **GitHub 备份**：本仓库 `zhangjiancai/dock-portal`（私有，`main`）；UPS 工具独立仓库 `zhangjiancai/mijia-ups`（私有，`main`）。恢复步骤见第 11 节。
+
+**控制接口**（均需先登录 DOCK 并带 `X-Dock-CSRF`）：
+
+| 操作 | 接口 / 载荷 | 说明 |
+| --- | --- | --- |
+| 读取状态 | `GET /api/dashboard` | `tools[].id == "ups"`（runtime、power、settings）、`services[].id == "ups"`、`tasks[]` 里的 `DSH-UPS-Watcher` |
+| 开启 | `POST /api/actions` `{"action":"power.set","payload":{"target":"ups","on":true}}` | 启用任务；若监听未运行则启动并等待进程出现 |
+| 关闭 | `POST /api/actions` `{"action":"power.set","payload":{"target":"ups","on":false}}` | 先停用任务，再结束监听进程并验证退出；UPS 仍会供电，只是不再发米家事件 |
+| 修改阈值 | `POST /api/actions` `{"action":"tool.saveSettings","payload":{"tool":"ups","settings":{"lowBatteryPercent":30}}}` | 10–90 的整数；写入 `mijia/ups/config.json`；若监听在运行会自动重启它 |
+
+底层事件调用（排障用；正常由监听脚本自动执行）：
+
+```text
+node tools/xgg-latest/node_modules/@eyaeya/xgg-cli/dist/cli.js cloud device action --did 1221196711 --siid 4 --aiid 1 --inputs '["ups_on_battery"]' --no-snapshot
+```
+
+> 该链路依赖米家云。UPS 要同时带光猫和路由，停电但外网通时通知才发得出去；外网同时断则事件由监听脚本排队重试，恢复联网后再发。详见 UPS 操作手册。
+
+### 服务状态
+
+![服务状态](docs/services.png)
+
+- 9 张服务卡片：DSH、局域网 HTTPS、微信桥接、桌面时钟、LockBright、DexCast、眠声、自动更新、UPS 守护；每张卡片右上角都有与工具一致的电源开关。
+- 关闭后会如实显示“已关闭”，不再算作“需关注”；只有“任务仍启用但进程/入口不可用”才显示为需关注。
+- 下方原来是受管计划任务表，现改为 **定时服务汇总卡**：显示 25 个自建任务的运行 / 等待 / 停用 / 历史数量，并可一键打开完整的“定时服务”页。再下方是入口与网络（局域网、本机回环、Tailscale HTTPS、RDP）。
+
+### 定时服务（25 个自建计划任务全部接入）
+
+![定时服务](docs/scheduled.png)
+
+左侧导航的 **定时服务** 汇总本机所有由我们编写或登记的计划任务。2026-12-22 更新并接入 **25 项**（全部位于计划任务根目录，包含现有工具的守护、维护工具、一次性流程和第三方程序的登录辅助）：
+
+| 分组 | 数量 | 任务（Windows 任务名） | 接入方式 |
+| --- | ---: | --- | --- |
+| 核心工具与入口 | 10 | `DSH-Personal-Portal`、`DSH-Web-GUI`、`DSH-Web-LAN-TLS`、`DSH-WeChat-Bridge`、`DSH-DeskClock`、`DSH-DeskClock-Watchdog`、`LockBright`、`LockBrightWatchdog`、`DexCast Service`、`DSH-UPS-Watcher` | 渡口自身受保护只读；LAN HTTPS 由服务开关管理；其余由对应 9 件工具中的工具总开关真正启停 |
+| 桌面与远程辅助 | 3 | `DSH-DeskClock-RDPConsole`、`DSH-DeskClock-Unlock`、`DSH-RDP-Keeper` | RDP 回迁监视器可独立开关 / 启动；SYSTEM 解锁一次性任务和旧 RDP Keeper 只读展示 |
+| 系统维护与更新 | 6 | `DSH-Prune-WslCrashes`、`DSH-PC-Hang-Report`、`DSH-Winget-AutoUpdate`、`DSH-Auto-Update`、`DSH-Auto-Update-Once`、`DSH-Web-GUI-LAN-Switch` | WSL 清理与异常报告可独立开关 / 立即运行；winget 由“自动更新”工具管理；DSH 更新相关任务和旧 LAN 切换一次性任务只读展示 |
+| 硬件与登录启动 | 6 | `Dell-Thermal-Quiet`、`Dell-Thermal-Ultra`、`noUAC.GPUTweakIII`、`noUAC.LenovoOrGLance`、`noUAC.ThrottleStop`、`PayGuardKeepAlive` | 全部可独立开关计划，并可立即运行一次 |
+
+**控制分级（共 25 项）**：
+
+- **独立可控（9 项，绿标“独立可控”）**：RDP 回迁监视器、WSL 崩溃转储看护、电脑异常报告、Dell 散热 Quiet、Dell 散热 Ultra、GPU Tweak III（免 UAC 启动）、LenovoOrGLance（免 UAC 启动）、ThrottleStop（免 UAC 启动）、PayGuard 守活。
+  - 行内有“计划”开关：启用 / 停用 Windows 计划任务（停用前确认），不会杀死已经在运行的后台进程。
+  - 详情抽屉有“立即运行”按钮。只有任务已启用、存在可运行动作且当前没有运行 / 没有对应进程时可用；已经在运行的任务（例如 RDP 回迁监视器、ThrottleStop、PayGuard）会禁用重复运行并说明原因。
+  - 立即运行会二次确认；任务完成后，页面会在后台补拉几次结果（最长约 25 秒），让“等待计划 / 上次结果”自动更新，不需要打开持续轮询。
+- **工具 / 服务管理（10 项）**：由现有工具的真正总开关管理（DSH、桌面时钟 ×2、微信桥接、LockBright ×2、DexCast、自动更新、UPS 守护）或“服务状态”里的局域网 HTTPS 开关管理；行内提供“工具开关 / 服务开关”按钮，详情里可跳转到对应工具抽屉或服务页。
+- **渡口自身（1 项，受保护只读）**：`DSH-Personal-Portal` 不提供关闭，避免在网页里断掉自己的看门狗；维护请使用 `scripts\register-task.ps1` 或 `scripts\install.ps1`。
+- **只读展示（5 项）**：`DSH-DeskClock-Unlock`（SYSTEM 一次性解锁，涉及保存凭据）、`DSH-RDP-Keeper`（已停用的旧方案，重复 keeper 可能踢掉 RDP）、`DSH-Auto-Update`（无触发器的更新登记任务）、`DSH-Auto-Update-Once`（直接运行会更新 DSH 并重启 Web GUI）、`DSH-Web-GUI-LAN-Switch`（旧 LAN 切换一次性任务）。它们显示完整状态与原因，但不提供开关或立即运行，服务端也会拒绝操作。
+
+**状态不是只看计划任务状态**：快照同时检查进程（例如 RDP 回迁监视器 `rdp-console.ps1 -Watch`、LockBright、LAN HTTPS、DexCast 守门服务、ThrottleStop / GPU Tweak III / LenovoOrGLance / PayGuard 等）。所以“任务状态 Ready 但后台进程还在”会显示为“运行中（后台进程）”；计划已停用但进程还在会以警示色显示“计划已停用 · 进程仍在运行”。一次性任务显示“已执行（一次性）”，没有触发器的登记任务显示“仅登记 · 无触发器”，已停用任务不宣传下次运行时间。
+
+**其它接入点**：总览“即将运行”按全部 25 个任务的下次运行时间排序显示最近 4 项；命令面板可搜索“前往定时服务”；初始化不再只查 11 个任务，状态助手白名单和进程枚举均已扩充。任务详情中会列出计划、上次 / 下次运行、上次结果（含常驻运行中 / 已终止 / 失败等中文解释）与日志位置（可复制）。
+
+![定时服务详情](docs/scheduled-detail.png)
+
+### Windows 服务
+
+![Windows 服务](docs/windows.png)
+
+左侧导航的 **Windows 服务** 管理本机 `Win32_Service` 中登记的全部服务（验证时 **341 项**，随系统与驱动安装变化）：
+
+- **懒加载**：首次进入页面才读取，列表不进入总览的自动轮询；搜索、筛选、翻页全部在浏览器内存中完成，不重复请求服务器。
+- **搜索 / 筛选 / 分页**：按显示名、服务名、描述或登录身份搜索；可按 运行中 / 已停止 / 自动启动 / 已禁用 / 受保护 筛选；每页 25 行。
+- **每行**：电源开关立即启停；“管理”打开详情抽屉。
+- **详情抽屉**：完整描述、服务名、状态、启动类型（含自动延迟）、登录身份、PID；启动 / 停止 / 重启；修改启动类型为 自动 / 自动（延迟启动）/ 手动 / 禁用。
+- **保护分级（据 2026-12-19 本机审计）**：
+  - **31 个硬保护服务**（如 `Schedule`、`Winmgmt`、`RpcSs`、`DcomLaunch`、`TermService`、`Tailscale`、`HipsDaemon` 等）：停止、重启或改启动类型前必须**准确输入服务名**确认；只点“确认”无效。服务端也校验 `confirmName`，绕过前端直接调用 API 同样被拒绝。
+  - **44 个谨慎提醒服务**（安全、音频、网络、虚拟化、输入等）：详情里显示提醒，执行停止/重启/改类型需要普通二次确认。
+  - 其余服务仍会走确认对话，并写入审计。
+- **禁用启动类型**：服务被禁用后不能手动启动；先把启动类型改回自动/手动。UI 会禁用启动按钮并给出提示。
+- **不会自动刷新此页**，避免后台变化打断你的查看；需要新数据时点“刷新列表”或顶部刷新。读取一次约 1.8–4 秒（走 Windows CIM）。
+
+本页覆盖的是 Windows 服务（`Win32_Service`，包括驱动厂商和第三方安装的服务）。内核驱动（`Win32_SystemDriver`）和厂商 / 系统自带计划任务不在 Windows 服务页范围；“定时服务”页只列我们编写的 25 个自建计划任务，不包含 Microsoft / Dell / NVIDIA / 浏览器更新器等厂商任务。
+
+### 偏好设置
+
+![偏好设置](docs/settings.png)
+
+- **外观与称呼**：称呼、跟随系统 / 深色 / 浅色、状态自动刷新间隔（**关闭（仅手动）/ 15 / 30 / 60 / 120 秒**，默认 **30 秒**）。v1.4.0 起界面固定为中性素色，强调色 / 界面密度 / 减少动效的界面控制已移除（后端仍兼容旧偏好字段）；主题选择改为简洁的文字按钮。
+- **LockBright 智能调光**：夜间开始、早晨时间、早晨亮度、调暗目标、检查间隔、解锁恢复、远程会话视为锁屏。保存前校验，保存时备份旧配置并重启 LockBright 守护。
+- **访问与安全**：查看入口、复制链接、退出登录、口令与 Cookie 说明。
+- **关于渡口**：版本与快捷键。
+
+### 移动端
+
+<img src="docs/mobile-overview.png" alt="手机总览" width="300"> <img src="docs/mobile-windows.png" alt="手机 Windows 服务" width="300"> <img src="docs/mobile-scheduled.png" alt="手机定时服务" width="300">
+
+390px 宽度下单列显示；工具卡片、开关、定时服务行与 Windows 服务行的“管理”按钮均可用；Windows 服务筛选条可横向滑动。详情与设置抽屉在手机上为近全屏。首次打开时输入口令；建议直接用 Tailscale HTTPS 地址，浏览器会记住登录。
+
+## 3. 性能优化（v1.1 起）
+
+用户反馈“GUI 时不时会卡”，这轮同时处理了前端渲染、浏览器合成与后端采集：
+
+| 来源 | 旧版 | v1.1 |
+| --- | --- | --- |
+| 自动刷新间隔 | 默认 15 秒（5–120） | 默认 30 秒，可选 0（仅手动）/ 15 / 30 / 60 / 120 |
+| 自动刷新重建范围 | 每 15 秒整壳 `renderApp()` 重建侧栏、顶栏、页面和遮罩 | 只替换 `#main`；侧栏只在焦点不在侧栏内时更新计数；顶栏、遮罩、弹层保持同一 DOM 节点；滚动位置不变 |
+| 打开弹层 / 输入 / 设置页 / Windows 服务页 / 定时服务页时 | 部分仍触发 | 一律暂停自动刷新；标签页隐藏时暂停 |
+| 时钟 | 每秒无条件查询并写 DOM | 隐藏时跳过；文本未变不写入 |
+| 模糊滤镜 | 7 处 `backdrop-filter` 与大半径 `filter: blur` | 全部移除，改为不透明/半透明实色背景 |
+| 进程快照 | 每 7 秒自动采集全量进程（约 280 项 / 80KB） | 按需采集；只枚举 13 类关键进程（原 8 类 + `GPU Tweak III.exe` / `LenovoOrGLance.exe` / `ThrottleStop.exe` / `PayGuard.exe` / `wscript.exe`）；无页面请求时不做 CIM |
+| 计划任务清单 | 快照固定 11 个受管任务，服务页任务表只读 | 快照收集全部 24 个自建任务并附带状态判定；新增“定时服务”页不自动轮询，只在进入 / 手动刷新 / 操作后请求，立即运行后最多补拉 5 次结果 |
+| 快照/任务/服务并发 | 各请求可叠加 | 快照 single-flight；Windows 服务 15 秒缓存 + in-flight 合并；服务列表不进 dashboard |
+| Windows 服务 DOM | — | 首次进入才加载；每页 25 行；搜索/筛选/分页只重绘列表区；行样式不使用卡片阴影与渐变 |
+
+验证记录（2026-12-19 晚，生产实例，无其他高负载时）：
+
+- 认证后 `/api/dashboard`：命中 4 秒内快照约 **90–101 ms**；触发新快照约 **0.69 s**；Windows 服务首次 / 刷新读取约 **1.8 s**（更早的冷查询约 3–4 s）。
+- 可见标签页空闲 35 秒观察（含一次 30 秒自动刷新）：`#main` 直接子节点变更 **1 次**、侧栏健康块 **1 次**、`.sidebar-nav` / `.topbar` / `#overlay-root` / `#app` 全为 **0 次**；顶栏、导航、应用壳层节点身份保持不变；期间仅 **1 次** `/api/dashboard` 请求；**0 个 >50ms 长任务**。
+- 1440px 与 390px 宽度下 `scrollWidth === innerWidth`，无横向溢出；手机工具卡 8 张、8 个开关、无卡片内部溢出。
+- 旧版 headless 基线（优化前）：空闲 20 秒 59.94 FPS、无 >50ms 长任务，但每次自动刷新仍是整壳重建，点击刷新到新 DOM 约 122 ms；真实桌面上的卡顿感更可能来自全壳重绘、动画/滤镜合成以及后台每 7 秒 CIM 采集的叠加。此轮已把这些触发源全部收敛。
+- v1.2 把 24 个任务及其说明、日志路径等一并放进 dashboard 数据（约 33 KB JSON，仍每 30 秒一次请求，没有新增轮询接口）；定时服务页本身暂停自动刷新，因此查看长列表、打开详情或切开关时不会被轮询重绘打断。
+
+## 4. 可以执行的操作
+
+| 操作 ID | 用途 | 影响与保护 |
+| --- | --- | --- |
+| `power.set` | 统一开关：`{target, on}`，target 为 9 件工具或 `lan-tls` | 开=启用任务并启动验证；关=停用任务/看门狗并停止验证。DSH、微信关闭前需确认；DexCast 关闭前确认并收起接收端；其余按工具影响说明确认。UPS 关闭后会停止监听并停用 `DSH-UPS-Watcher` |
+| `tool.saveSettings` | 保存工具设置：`{tool, settings}` | 字段级校验；Sleep/Spectrum/DSH/Clock 写入选项文件；DexCast 同步服务配置并可按需重启；WeChat 写 `.env` 并可按需重启桥接；UPS 写 `mijia/ups/config.json` 并可按需重启监听 |
+| `winservice.control` | Windows 服务：`{name, action, startMode?, confirmName?}` | 受保护服务的停止/重启/改类型必须 `confirmName===name`；无确认返回 HTTP 428；操作后刷新服务快照并写审计 |
+| `schedule.set` | 定时服务：`{name, action: 'enable' \| 'disable' \| 'run'}` | 只允许独立可控的 9 个任务；工具 / 服务管理的任务返回 409，只读与渡口自身任务返回 403 / 409；运行前要求任务已启用、可运行且当前不处于运行中；全部写审计 |
+| `clock.override` | 临时亮度 3 / 10 / 30 / 60 / 100% | 默认 120 分钟，可由桌面时钟设置改为 15–480 分钟；只调用 DeskClock `/api/override`，到期自动恢复 |
+| `clock.clearOverride` | 清除临时亮度 | 恢复时间表 |
+| `clock.restart` | 重启桌面时钟全套服务与宿主 | 经 `deskclock/tools/reset-clock.ps1` 自身重拉；服务页需确认；最多等待 90 秒并校验宿主进程 |
+| `sleep.start` / `sleep.stop` | 启停眠声本机服务 | 停止前用 netstat 找 8778 监听 PID，并用新快照确认命令行含 `serve.mjs`；`power.set` 会额外维护随导航站启动选项 |
+| `lockbright.save` | 校验、备份、写入并重启 LockBright | 保留其余原始配置；写前备份到 `data/backups/` |
+| `autostart.set` | 旧版自启分组接口（仅兼容保留） | 新 UI 不再使用；通过各工具开关管理 |
+| `dexcast.start` | 旧版启动守门服务接口（仅兼容保留） | 新 UI 用 `power.set`；旧接口也受益于本次 DexCast 脚本修复 |
+
+所有操作都要求登录会话 + `X-Dock-CSRF` 请求头，串行执行，并写入 `data/audit.jsonl`（页面“最近操作”展示最近 12 条）。失败同样记录。
+
+### 关键安全修复：DexCast 不再误杀 DOCK 与其他 Node 应用
+
+原 DexCast 服务脚本的 `Stop-Relay` 会结束所有“命令行包含 `server.mjs` 且不含 `tsx`”的 `node.exe`，而渡口 DOCK 的生产与开发实例正好都叫 `portal\server.mjs`。因此**启动或停止 DexCast 的关键时刻可能把 DOCK 一起杀掉**（2026-12-19 测试中实际触发过一次，随后已定位并修复）。
+
+现在 `dexcast-service.ps1` 以及 `start-dexcast.ps1`、`stop-dexcast.ps1`、`install-dexcast-service.ps1` 的清理条件已收紧为同时匹配 `--source=scrcpy` 和 `--no-adb`，只结束 DexCast 自己的中继进程。修复后重新执行 DexCast 关→开，DOCK 生产与开发进程均存活；请勿把匹配改回宽条件。
+
+### DeskClock 重启修复
+
+旧版 `launchClockReset` 直接用 Node `spawn(..., {detached:true})` 启动 `powershell.exe`，在这台机器的非交互宿主中未真正执行（`reset.log` 无新记录，时钟 50 秒未恢复）。v1.1 改为**同步运行** `reset-clock.ps1`（不带 `-Detached`），由脚本自身用 `Start-Process` 重拉独立进程后再返回；生产与开发实例的“关→开”均已验证成功。Windows PowerShell 启动在高负载下偶尔很慢（实测有一次整套恢复用了约 70 秒），因此开/关等待窗口已放宽到 90 秒；超时提示会建议稍后刷新，脚本仍可能在后台完成。另外修正了等待宿主进程时的旧快照复用问题，现在会推进快照时间阈值直到看到新进程。
+
+## 5. 访问安全
+
+- 首次访问必须输入访问口令（`DOCK-XXXX-XXXX-XXXX-XXXX`）。口令文件、Cookie 签名密钥只在本机，不会通过 API 返回。
+- 登录后写入 `HttpOnly`、`SameSite=Lax` 的 `dock_session` Cookie，最长 180 天；HMAC 签名，修改口令后旧会话全部失效。
+- 登录失败按来源限速：5 分钟内连续失败 8 次，锁定 60 秒。
+- 所有状态修改请求需要 `X-Dock-CSRF`；前端零外部依赖，无外部字体、CDN 或统计。
+- **DSH 令牌不进入看板 JSON、页面 DOM 或日志**：`/go/dsh?via=http|lanhttps|tailscale` 只在已登录会话中返回 302 到最新真实地址，带 `Referrer-Policy: no-referrer`；新标签页地址栏最终仍会显示 DSH 自己的令牌。
+- 口令轮换：`node scripts/rotate-key.mjs`，随后运行 `pwsh -File scripts/create-shortcut.ps1` 更新快捷方式与 `data/access-links.txt`。
+- 页面使用严格 CSP：导航站 `script-src 'self'`；只有频谱仪嵌入路径允许内联脚本。静态只从白名单目录读取，频谱仪仅开放 `index.html`、`dsp.js`、`shot-demo.png`。
+- **权限说明**：计划任务 `DSH-Personal-Portal` 以当前用户 `zjc20` 的 `Highest` 交互进程运行，以修改计划任务、启停桌面工具和 Windows 服务。口令与 Cookie 是唯一远程边界，请像保护 DSH token 一样保护它们；不要把端口映射到公网。任何拿到口令的人都能关闭 DSH、微信桥接或关键 Windows 服务，这正是保护确认存在的原因。
+
+## 6. 运行与运维
+
+| 项 | 值 |
+| --- | --- |
+| 计划任务 | `DSH-Personal-Portal`（Highest，当前用户 Interactive） |
+| 启动方式 | 登录后 12 秒 + 每 5 分钟看门狗，经 `LaunchHidden.exe` 隐藏启动 `node server.mjs` |
+| 监听 | `0.0.0.0:3090`（LAN HTTP） |
+| HTTPS | `tailscale serve --bg --https=8443 http://127.0.0.1:3090`（仅 tailnet） |
+| 进程日志 | `%LOCALAPPDATA%\LaunchHidden\dock-portal.out.log` |
+| 任务操作日志 | `%LOCALAPPDATA%\LaunchHidden\launcher.log` |
+| 应用日志 / 审计 | `logs/`、`data/audit.jsonl` |
+| 本机健康检查 | `http://127.0.0.1:3090/api/health` |
+
+常用命令（在 `D:\zjc20\Documents\deepseek\portal` 下）：
+
+```powershell
+pwsh -File scripts\install.ps1                 # 重新注册任务、启动、配置 Tailscale、更新快捷方式
+pwsh -File scripts\register-task.ps1 -Status   # 任务状态 + 健康检查
+pwsh -File scripts\create-shortcut.ps1         # 重建桌面/开始菜单快捷方式与 access-links.txt
+pwsh -File scripts\enable-tailscale-serve.ps1  # 重新挂载 Tailscale Serve 8443
+node scripts\rotate-key.mjs                    # 轮换口令（之后运行 create-shortcut.ps1）
+```
+
+重启生产实例（不要动 DSH 的 3080 进程树）：
+
+```powershell
+Stop-ScheduledTask DSH-Personal-Portal
+Get-NetTCPConnection -LocalPort 3090 -State Listen |
+  ForEach-Object { taskkill /PID $_.OwningProcess /T /F }
+Start-ScheduledTask DSH-Personal-Portal
+# 轮询 http://127.0.0.1:3090/api/health，看到 version "1.2.0"
+```
+
+注意：计划任务壳是 `LaunchHidden.exe` 等待 Node，`Stop-ScheduledTask` 不保证杀掉 Node；按上面先停任务再按 3090 端口结束进程树，确认端口释放后再启动。
+
+## 7. 目录结构
+
+```text
+portal/
+├─ server.mjs                   # HTTP 入口：静态、鉴权、API、/go/dsh、/apps/spectrum/
+├─ src/
+│  ├─ config.mjs                # 路径、端口、品牌与系统位置
+│  ├─ catalog.mjs               # 9 件工具的中文内容、分类与图标
+│  ├─ store.mjs                 # 口令 / 会话密钥 / 偏好 / 审计读写
+│  ├─ auth.mjs                  # 口令校验、签名 Cookie、CSRF、登录限速
+│  ├─ system.mjs                # 长驻 PowerShell 状态助手（按需快照/任务/Windows 服务）
+│  ├─ services.mjs              # 服务任务元数据与旧版兼容函数
+│  ├─ runtime.mjs               # 服务运行时状态、电源描述、摘要（v1.1 新）
+│  ├─ power.mjs                 # 10 个电源目标元数据与状态判定（v1.3 加入 UPS）
+│  ├─ tool-options.mjs          # 工具选项读写、微信 .env 与 DexCast 配置同步（v1.1 新）
+│  ├─ win-services.mjs          # Windows 服务硬保护 / 谨慎名单（v1.1 新）
+│  ├─ scheduled.mjs             # 25 个自建定时任务目录、状态归一化与进程判定（v1.3 加入 UPS）
+│  ├─ ups.mjs                   # UPS 配置与状态文件读取、阈值归一化（v1.3 新）
+│  ├─ tools.mjs                 # 工具运行时状态、入口、主操作、power/settings
+│  ├─ actions.mjs               # 白名单操作（power.set / tool.saveSettings / winservice.control / schedule.set 等）
+│  ├─ preferences.mjs           # 偏好校验（refreshSeconds 0–300）
+│  ├─ dashboard.mjs             # 总览数据组装
+│  └─ energy.mjs                # 床 + 3主 + 空调插座 实时电功率：米家云只读 + 缓存/single-flight
+├─ public/
+│  ├─ index.html                # 单页壳 + 首次加载动画
+│  ├─ manifest.webmanifest
+│  ├─ favicon.svg / favicon.ico / apple-touch-icon.png
+│  └─ assets/
+│     ├─ app.js                 # 原生 ES 模块：路由、渲染、交互、设置、定时服务、Windows 服务
+│     ├─ api.js                 # fetch 封装与 CSRF
+│     ├─ icons.js
+│     ├─ theme-boot.js          # 首屏前应用缓存外观
+│     └─ styles.css             # 设计令牌、主题、组件、响应式；v1.1 移除模糊滤镜
+├─ scripts/
+│  ├─ snapshot-agent.ps1        # 常驻 PowerShell：快照 + 白名单任务启停 + Win32 服务操作
+│  ├─ register-task.ps1 / enable-tailscale-serve.ps1 / create-shortcut.ps1
+│  ├─ rotate-key.mjs / install.ps1
+├─ tests/
+│  ├─ unit.test.mjs             # 单元测试
+│  ├─ api.test.mjs              # 真实 HTTP 端到端测试（隔离数据目录）
+│  └─ energy.test.mjs           # 功率解析、合计、缓存、并发与异常降级
+├─ data/                        # 运行数据：口令、密钥、偏好、tool-options、备份、审计（不入库）
+├─ docs/                        # 说明用界面截图（v1.1 已更新）
+└─ logs/
+```
+
+## 8. 实现要点与已踩过的坑
+
+- **PowerShell 启动慢**：长驻 `snapshot-agent.ps1` 通过 JSON 行协议复用进程。v1.1 移除了后台每 7 秒快照；只按需刷新，单一 in-flight Promise 合并并发；快照超时不会立即杀可能仍在处理任务操作的助手，只有连续两次长超时才重建。
+- **进程过滤**：只枚举 `node.exe / pythonw.exe / python.exe / powershell.exe / pwsh.exe / DeskClockHost.exe / LaunchHidden.exe / Receiver.exe`，以及 v1.2 为定时服务判定增加的 `GPU Tweak III.exe / LenovoOrGLance.exe / ThrottleStop.exe / PayGuard.exe / wscript.exe`，降低 WMI 开销；如果以后新增工具依赖其他进程名，要同步扩充过滤表。
+- **计划任务白名单**：`snapshot-agent.ps1` 的 `$taskNames` 现在包含全部 25 个自建任务；`schedule.set` 只对 `scheduled.mjs` 中 `control: 'schedule'` 的 9 项开放启用 / 停用 / 运行，其余在服务端拒绝。计划开关 != 结束进程，连续后台服务（RDP 回迁监视器）停用计划后当前进程会继续工作到重启；已有工具管理的任务仍由 `power.set` 做真正的启停。一次性任务（如异常报告）可手动运行，但涉及 DSH 自动更新或 SYSTEM 解锁的任务必须保持只读。
+- **DexCast 27183 是唤醒端口**：不能拿 TCP 探测当存活检查（会触发唤醒手机）；只在守门进程已停止后短探一次做残留清理，且绝不结束 `portal\server.mjs`。
+- **Windows 服务单线程队列**：`winservices` 和快照共用助手 stdin 队列，因此列表接口不放进自动轮询；前端懒加载 + 缓存 + in-flight 合并，避免多个标签页拖住快照。
+- **Windows 服务延迟启动标志**：CIM `Win32_Service.DelayedAutoStart` 已直接提供，优先用它而不是逐个注册表读取；`setstartmode` 写注册表 `DelayedAutostart` 以设置/清除延迟标志。
+- **`Disable` 不等于停止**：停用计划任务不影响已经在运行的进程，所以关闭开关时总是先改任务状态再显式停止并校验；开启时总是恢复任务并启动。
+- **快照时间阈值**：等待新进程出现时，必须把下一次等待阈值推进到已见快照的 `capturedAt + 1ms`，否则会一直拿动作进行中的旧快照，漏掉后来启动的 DeskClock 宿主（v1.1 修复）。
+- **DexCast 中继清理**：见第 4 节，宽匹配 `server.mjs` 会误杀 DOCK，必须同时匹配 `--source=scrcpy --no-adb`。
+- **微信桥接重启**：保存分片上限时如果桥接在运行会重启它，会中断当前微信会话；`.env` 其他行与 BOM/换行保持原样，仅替换 `WECHAT_MAX_CHARS`。
+- **DSH token 轮换**：`/go/dsh` 每次读取最新 `~/.dsh/logs/web-gui-url.txt`，默认入口偏好只是选择 `via`，不会缓存旧链接。
+
+## 9. 已知边界
+
+- **DSH 关闭未在本回合实测**：实现路径已写好（停用任务 → COM 停止 → 轮询真实入口不可达 → 仅匹配 DSH Web 进程做兜底），但当前会话本身运行在 DSH Web GUI 中，实际关闭会中断工具调用；本轮只验证了 `power.set dsh on` 的“已在运行”路径及安全校验。以后应从另一台设备操作或在空闲回合验证 DSH 的关闭与再开启。
+- 受保护 Windows 服务的停止/改启动类型没有实际执行（只验证了服务端拒绝与前端“输入服务名才可确认”）；实际系统可能会因权限、依赖或 SCM 保护拒绝某些操作，页面会如实显示错误，不会谎报成功。
+- 某些按需触发的 Windows 服务（例如 FontCache / 字体缓存）即使停止成功，也可能立刻被系统重新拉起；“停止”返回的是当时 SCM 状态，刷新后可能看到又变为运行中。测试稳定启停建议用 `PrintNotify` 等普通按需服务。
+- 导航站不是所有应用完整设置的替代品：DeskClock 的外观 / 米家 / 防烧屏完整配置仍在 `/config`；DSH 插件与系统设置仍在 DSH 内；LockBright 摄像头阈值等高级项仍在原生配置。
+- Windows 服务页覆盖 `Win32_Service`（341 项）；不覆盖内核驱动服务、未纳入目录的厂商计划任务。
+- 定时服务页覆盖我们编写 / 登记的 25 个计划任务；不包含 Microsoft、Dell、NVIDIA、浏览器更新器等厂商任务。只读的 5 项（SYSTEM 一次性解锁、旧 RDP Keeper、DSH 自动更新 ×2、旧 LAN 切换）和渡口自身任务不能在页面里开关或触发；其中 DSH 自动更新会重启 Web GUI，SYSTEM 解锁涉及保存凭据，这是有意的安全边界。
+- 定时服务的“计划开关”只改变 Windows 任务计划状态，不会杀死已在运行的后台进程或第三方程序：RDP 回迁监视器当前进程会继续到重启；免 UAC 启动的 GPU Tweak III / LenovoOrGLance / ThrottleStop 以及 PayGuard 也不会因为停用计划就被关闭。需要立即停止这些程序时请使用它们自己的窗口 / 退出方式。
+- 定时服务的“立即运行”依赖 Windows 任务计划程序按原动作执行；Dell 散热立即切换会真实改变当前散热策略，异常报告会尝试发微信；测试期间只实际触发过 WSL 崩溃转储看护，其它运行入口做了可用性 / 禁用态检查。
+- 眠声本机服务只绑定 `127.0.0.1:8778`；手机录音仍需 HTTPS 安全上下文。DexCast 仍依赖手机、未锁屏等真实前提。
+- 本机 IP 由 DHCP 分配；入口文件与快捷方式按当前 IP 生成，IP 变化后重跑 `create-shortcut.ps1`。
+
+## 10. 验证记录（2026-12-19 v1.1；2026-12-20 v1.2 追加）
+
+**v1.3.0（2026-12-22）· UPS 守护与工具归档**
+
+- 自动测试：`node --test tests\unit.test.mjs tests\api.test.mjs tests\energy.test.mjs` → **21/21 通过**。新增 UPS 配置/状态归一化测试；API 断言 dashboard 为 9 件工具、9 张服务卡、25 个自建任务，且 `ups` 的 `power.targetId`、`settings.lowBatteryPercent` 与 `DSH-UPS-Watcher` 的任务归属正确；非法阈值 5% 返回 400。
+- 生产升级：`DSH-Personal-Portal` 重启后 `/api/health` 返回 `version=1.3.0`；登录后 dashboard `tools=9 / services=9 / tasks=25`；`ups` 显示“ok · 监听中 · 守护进程运行中，尚未发现 UPS”，任务 `DSH-UPS-Watcher` 为 Running / processActive=true。
+- 生产实机控制（经登录会话 + CSRF 调用真实 `/api/actions`）：`power.set {target:"ups",on:false}` → 任务 Disabled、监听进程 0、`power.on=false`；再 `on:true` → 任务 Running、进程 1、`power.on=true`。`tool.saveSettings {tool:"ups",settings:{lowBatteryPercent:31}}` → 配置写入 31，监听自动重启，日志 `low=31%`；恢复为 30 后日志 `low=30%`、配置为 30。全程未改动其它工具。
+- 浏览器：用户实际打开了新版 DOCK 的 UPS 守护设置抽屉，页面显示“当前已开启 / 监听中 / 低电量通知阈值 30%”，左侧工具数为 9、版本 v1.3.0。
+- 尚未完成：真实 UPS 的 HID 识别、电量百分比与拔电演练（等 UPS 到货）。GitHub 推送已完成：`dock-portal` 与 `mijia-ups` 两个私有仓库均已推送 `main`。
+- GitHub 推送时遇到的两点：账号 2FA 必须由用户手机批准（gh 用 `--no-expiring`）；终端 gh 走代理 7897 时偶发 `unexpected EOF`，最终用 `$env:HTTP_PROXY=$null; $env:HTTPS_PROXY=$null` 直连取码、手机批准后成功；git push 直连被 reset 时加 `-c http.proxy=http://127.0.0.1:7897 -c https.proxy=http://127.0.0.1:7897` 即可。
+
+**自动测试（2026-12-20，v1.2）**：`node --test tests\unit.test.mjs tests\api.test.mjs tests\energy.test.mjs` → **20/20 通过**：v1.1 的 11 项 + 实时功率 7 项 + 定时服务 2 项单元测试。API 端到端追加断言：dashboard 暴露 24 个自建任务且包含控制 / 状态字段；`schedule.set` 对未知任务返回 404、非法动作 400、只读任务 403、工具管理任务 409、渡口自身 409，均不执行任何系统修改。
+
+**定时服务实测（开发隔离实例 3091 + 生产实例 3090）**：
+
+- 扫描：本机计划任务根目录 24 个自建任务，按核心工具 9 / 桌面与远程 3 / 系统维护与更新 6 / 硬件与登录启动 6 分组；状态助手白名单同步扩展到 24，进程枚举新增 GPU Tweak III、LenovoOrGLance、ThrottleStop、PayGuard、wscript，快照仍正常完成（dashboard 约 0.6–0.8 秒）。
+- 控制：`DSH-Prune-WslCrashes` 经真实 API 与生产页面分别完成“停用计划 → 验证已停用 / 下一步不显示 → 启用 → 等待计划 → 立即运行（二次确认）→ 运行中 → 自动补拉到成功、等待计划”。停用时立即运行被服务端 409 拒绝；只读的 `DSH-Auto-Update-Once`、工具管理的 `DSH-Web-GUI`、渡口自身的 `DSH-Personal-Portal`、活动中的 `DSH-DeskClock-RDPConsole` 均被对应守卫拒绝；测试结束该任务已启用、Ready、最近一次结果成功，未改变其它任务状态。
+- 生产页面（1440×1000，Chrome headless）：定时服务页 24 行 / 4 组 / 9 个独立计划开关；RDP 回迁监视器详情显示“运行中（后台进程）”且立即运行禁用；WSL 清理详情显示计划开关、立即运行、日志路径与安全提示；只读任务详情没有开关与运行按钮；桌面时钟详情可跳转到工具抽屉并真正启停；1440px 与 390px 均无横向溢出。截图：`docs/scheduled.png`、`docs/scheduled-detail.png`、`docs/mobile-scheduled.png`。
+- 生产 `/api/dashboard`：version 1.2.0、tasks 24、独立可控 9 项全部处于预期状态（RDP 监视 / GPU Tweak III / ThrottleStop / PayGuard 为运行中，Dell 两个散热任务、WSL 清理等待计划，LenovoOrGLance 待登录启动，异常报告为已执行一次性可直接运行）；Tailnet 8443 `/api/health` 返回 version 1.2.0。
+- 回归：v1.1 的 8 工具开关、设置与 Windows 服务能力测试仍通过；本轮未关闭 DSH / 微信桥接 / LockBright / DexCast 的当前运行状态；生产上用户此前已关闭的 LockBright、DexCast 与眠声保持关闭，未被自动恢复。
+
+**v1.1 自动测试基线**：`node --test tests\unit.test.mjs tests\api.test.mjs` → **11/11 通过**。覆盖：9 个电源目标元数据、选项归一化与边界、refreshSeconds 0/300、工具 power/settings 结构、Windows 服务鉴权读取与字段、Winservice 校验、受保护服务 428 拒绝、错误 `confirmName` 拒绝、非法的 clock/wechat 设置。
+
+**2026-12-19 深夜追加 · 实时功率卡（床 + 3主 + 空调插座）**：`node --test tests\unit.test.mjs tests\api.test.mjs tests\energy.test.mjs` → **18/18 通过**（新增 7 项 energy 测试，`/api/energy` 未登录返回 401）。生产 `/api/energy` 实测三只设备：床 186 W + 3主 83 W + 空调插座 2 W = 271 W；随后页面多轮自动刷新继续变化（例如 92、113、172 W，空调插座一直 2 W、状态「空调关」），证明读的是实时电功率而非固定值。Chrome 实际登录后总览显示「实时功率」卡；1440px 与 390px 宽均无横向溢出，无前端报错；桌面截图 `docs/energy-card.jpg`、手机截图 `docs/energy-card-mobile.png`。
+
+**真实系统操作（开发隔离实例 3091 + 生产实例 3090，同机同代码；操作后均恢复）**：
+
+- 开关关闭→开启实测通过：局域网 HTTPS、微信桥接、桌面时钟、LockBright、DexCast、眠声（含“随导航站自动启动”经一次服务重启验证）、自动更新任务。DSH 只验证“已在运行”安全路径，未停止。
+- 工具设置：DSH 入口 `lanhttps`→恢复 `http` 且 dashboard/推荐入口跟随；桌面时钟默认覆盖 45/60/90 分钟→恢复 120 并用于总览按钮与命令面板；频谱仪默认音源 `demo`→恢复 `mic`，关闭时 `/apps/spectrum/` 实际返回 503，后台卡片显示“已关闭”；DexCast `idleTeardownSec=95 / warmTimeoutSec=160` → 日志实际出现 `IdleTeardownSec=95` → 恢复 90/150；微信 `maxChars` 310 → `.env` 行变为 310、桥接重启并恢复“开始监听” → 恢复 300；眠声 `autoStartWithPortal=true` → 重启开发实例后 8778 自动起来 → 关闭并复位。非法值均被 400 拒绝且不落盘。
+- Windows 服务：列表 341 项、硬保护 31、谨慎 44；`PrintNotify` 经生产页面 → 管理抽屉 → 启动 → 状态 Running → 停止确认 → Stopped；`FontCache` 启停与启动类型 Manual→Auto 恢复已验证（该服务可能被触发拉起，见已知边界）；对 Task Scheduler 的不带确认停止请求返回 428，不执行。
+- DexCast 误杀修复：修复前一次关→开导致生产、开发两个 DOCK 进程与任务壳退出；修复 `Stop-Relay` 匹配后重新关→开，DOCK 生产与开发均存活，DexCast 重启日志正常；生产随后重新由任务拉起并部署 v1.1。
+- DeskClock 恢复：修复重启脚本启动方式与快照轮询后，开发实例关→开成功（约 22 秒），`reset.log` 记录完整，宿主进程与 7717 健康恢复。
+
+**生产页面检查（Chrome headless，1440×1000 / 手机 390×844）**：
+
+- 页面加载后右下版本 v1.1.0；工具页 8 卡 / 8 开关 / 8 齿轮；服务页 8 卡 / 8 开关；设置页没有旧“开机自启”分组，自动刷新选项为 关闭/15/30/60/120，当前 30。
+- 工具齿轮 → 时钟设置保存 90 → 恢复 120，保存后抽屉保留、显示新值并写入审计；服务页眠声卡片开关开→确认关均成功。
+- Windows 服务页：懒加载 25 行、统计与分页显示正常；搜索 `PrintNotify` 后进入管理抽屉启动/停止成功；搜索 `Schedule` 点停止出现“受保护服务”确认框，空/错误服务名按钮禁用、准确输入后启用，取消不会修改服务，抽屉仍显示运行中。
+- 390px 下总览、工具、Windows 服务页无横向溢出；Windows 筛选条仅自身横向滚动。1440px 同样无溢出。
+- 空闲 35 秒自动刷新观察见第 3 节；生产 `/api/health` 与 Tailnet 8443 健康检查均返回 `version: 1.1.0`。
+
+## 11. GitHub 备份与恢复（统一在 zhangjiancai/zhangjiancai）
+
+**约定（用户 2026-12-22 晚纠正）：每新增或改造一个自建电脑工具，都要同时写进渡口，并把代码和必要文档上传到已有 GitHub 仓库 [`zhangjiancai/zhangjiancai`](https://github.com/zhangjiancai/zhangjiancai)；一个工具一个文件夹，不要单独建仓库。** 该仓库是公开仓库：token、cookie、口令、私钥、会话票据、运行日志和 `data/` 等绝不入库。这条规则已写入用户级 `AGENTS.md` 的 5.3。
+
+本机工具的备份文件夹如下（都在 `zhangjiancai/zhangjiancai` 的 `main` 分支）：
+
+| 文件夹 | 工具 | 内容 / 备注 |
+| --- | --- | --- |
+| `dock-portal` | 渡口 DOCK v1.4.0 | 本仓库源码、脚本、测试、README、docs 截图；含 `src/ups.mjs` 与 UPS 接入。排除 `data/`（口令/会话密钥/审计）、`logs/`、`node_modules/` |
+| `mijia-ups` | UPS 守护 | `ups-watcher.ps1`、`config.json`、`automations/*.json`、`register-task.ps1`、手册；排除 `logs/`、`state/`、xgg `node_modules/` |
+| `deskclock` | 桌面时钟 DeskClock | 服务端/浏览器源码、Windows 宿主、启动脚本、`config.example.json`、tools 等（公开备份原有；实际 `config.json`、运行时令牌、截图未入库） |
+| `miansheng` | 眠声 MianSheng | PWA、`src/`、测试、演示音频、截图、启动/HTTPS 脚本；排除 `logs/`、`*.pid`、`.certs/`、`integration.json` |
+| `fft-spectrum` | 实时频谱仪 | `index.html`、`dsp.js`、测试、工具、截图、启动脚本 |
+| `lockbright` | LockBright | `run.py`、`watchdog.py`、`lb/`、安装脚本、测试、文档、`config.example.json`（公开备份原有）；实际配置/状态在 `~/.lockbright` |
+| `dexcast` | DexCast | 中继源码/测试、Android 源码与 `build.ps1`、`android/build/dexcast.apk`、`tools/dexter-src`、服务脚本和文档；排除 `node_modules/`、日志、`probe/`、大型第三方安装包、Gradle 中间产物 |
+| `autoclick` | AutoClick 原型 | Android 源码、构建/测试工具、文档、`dist/*.apk`；排除构建中间产物、调试签名、相机报告 PDF、临时文件 |
+| `supportassist-control` | SupportAssist 开关 | C# 源码、构建/安装脚本、`app/*.exe`、文档截图、测试；排除 `bin/`、`obj/`、日志 |
+| `launchhidden` | LaunchHidden | C# 源码、csproj、README、迁移/回滚脚本；排除 `bin/`、`obj/`、日志 |
+| `wechat-bridge` | 微信桥接 | 桥接/路由/预处理/媒体/发送等源码、测试、脚本、`.env.example`、README/COMMANDS（公开备份原有，仅同步可公开的白名单文件）；`.env`、`.state/`、`node_modules/`、日志不入库 |
+| `winget-auto-update` | winget 自动更新 | 主脚本、普通用户重试助手、配置、任务安装脚本、旧启动器、README；日志/结果/outbox/`*.bak-*` 不含 |
+| `dsh-windows-tools` | DSH 周边运维脚本 | `start-web.ps1` 等 Web GUI 生命周期、`lan-tls` 代理/证书生成、`cam-send.ps1`、`dell-thermal.ps1`、死机报告、RDP keeper 控制、自启调优、DSH 本地补丁；DSH 本体/凭据/日志/TLS 私钥/运行态文件不含 |
+
+**全量恢复**：先 `git clone https://github.com/zhangjiancai/zhangjiancai.git D:\zjc20\Documents\github-backups\zhangjiancai`，再按文件夹复制回各工具的原位置：
+
+1. `dock-portal\` → `D:\zjc20\Documents\deepseek\portal`，运行 `pwsh -File scripts\install.ps1` 重建 DOCK 任务、口令与入口；`/api/health` 应为 `version: 1.4.0`。
+2. `launchhidden\` → `%USERPROFILE%\.dsh\tools\LaunchHidden`，按其 README 编译出 `bin\LaunchHidden.exe`（其它工具的登录自启依赖它）。
+3. `dsh-windows-tools\` 的脚本和 `lan-tls\` 放回 `%USERPROFILE%\.dsh\tools\`，按需运行 `lan-tls\gen-certs.ps1` 重新生成本机证书；`winget-auto-update\` 的脚本/文档也复制到该目录，再运行 `install-winget-update-task.ps1` 重建任务。
+4. 应用：`deskclock\`、`fft-spectrum\`、`lockbright\`、`dexcast\`、`autoclick\` → `D:\zjc20\Documents\deepseek\<同名>`；`miansheng\` → `…\deepseek\sleep-app`；`supportassist-control\` → `%USERPROFILE%\.dsh\tools\SupportAssistControl`；`wechat-bridge\` → `C:\Users\zjc20\deepseek-harness\wechat-bridge`。各文件夹的 README / `BACKUP.md` 有依赖和重建命令。
+5. 恢复 `mijia/tools/xgg-latest`：在该目录 `npm install @eyaeya/xgg-cli@3.6.2`，然后 `cloud login` 扫码授权米家云（登录态不入库）。DOCK 的旧版实时功率卡仍使用 `deskclock/gateway` 的旧 xgg 路径；UPS 用新的 `mijia/tools/xgg-latest`。
+6. `mijia-ups\` → `D:\zjc20\Documents\mijia\ups`，运行 `register-task.ps1` 重建 `DSH-UPS-Watcher`；按手册接线并演练。米家账号里的三条自动化在云端，不随电脑丢失。
+7. 重新登录/授权各工具；`data/`、`.env`、`.state/`、`.certs/`、`~/.xgg` 等凭据或运行数据需重新生成/配置。
+
+**没有上传的内容**：`router-recon`（含真实 cookies/token 响应的研究目录）、`mock-2027`、`research`、`output`、`camera_report` 等资料/报告/临时输出；DSH 本体和第三方依赖；任何 token、cookie、口令、私钥、会话票据、日志或用户数据。仓库不包含 DOCK 登录口令、session secret、DSH token、小米账号 token、xgg 云授权文件。
+## 12. 简洁界面与侧边栏修复（v1.4.0）
+
+用户反馈：侧边栏里的“工具分类”和底部看板重叠；整体界面太花哨，希望简简单单。本版做了结构重写和视觉减法。
+
+- **重叠根因**：旧 `.sidebar-nav` 使用 `flex: 1; min-height: 0`，导航内容比剩余空间高时溢出可见区域，压在 `.sidebar-foot` 的“5 项已开启”看板上。现在侧边栏只含纯导航：`.sidebar-nav { flex: 0 0 auto; overflow: visible }`，底部主机名/版本用 `margin-top: auto` 自然排在后面；`.sidebar-inner` 允许整体纵向滚动，任何窗口高度都不会重叠。工具分类不再放进侧边栏，只在「全部工具」页顶部的分类筛选条里出现。
+- **侧边栏 / 顶栏**：去掉彩色品牌图标、`PERSONAL TOOLBOX` 英文标、头像圆钮、搜索快捷键框、底部服务看板。导航只保留两组：工具（总览 / 全部工具 / 服务状态）、系统（定时服务 / Windows 服务 / 偏好设置）；顶栏只保留当前页名、搜索、刷新、设置。
+- **总览**：去掉大字问候、装饰波形/圆环、`此刻` 大号时钟卡片和所有营销文案。新顶部是一条主机概况（主机名、LAN 地址、在线工具数、正常服务数、实时 HH:MM 与日期）；下面依次是常用工具、桌面时钟、实时功率、服务状态、主机状态、即将运行、最近操作。命名改为平实中文（主机状态 / 服务状态 / 即将运行）。
+- **登录 / 启动**：登录页改为居中 360px 简单卡片（品牌、访问口令、登录按钮、提示），去掉左侧宣传区、光晕和插画；加载页只剩品牌与“正在加载…”。
+- **视觉**：新增覆盖层 `public/assets/simple.css`（在 `styles.css` 之后加载）。纯深/浅中性色、细 1px 边框、8–10px 小圆角；全局去掉 `background-image` 渐变、`box-shadow`、`text-shadow`、动画和过渡（只保留加载 spinner）；图标变单色小号，实心主按钮用中性色。保留深色 / 浅色 / 跟随系统三种主题。
+- **偏好设置**：外观与称呼只保留称呼、主题（纯文字按钮）、状态自动刷新间隔。强调色、界面密度、减少动效的界面控件已移除；旧的后端偏好字段与校验仍兼容，`data/settings.json` 中旧值不会导致错误。LockBright 规则、访问安全、关于不变。
+- **修改文件**：`public/assets/app.js`（侧边栏、顶栏、登录、启动、总览、页头、偏好设置模板）、新 `public/assets/simple.css`、`public/index.html`（加载新样式、简化初始加载页）、`package.json` / `src/config.mjs`（1.4.0）。
+
+**验证（2026-12-22 晚，Chrome headless / 生产 DOCK）**：
+
+- `node --test tests\unit.test.mjs tests\api.test.mjs tests\energy.test.mjs` → **21/21 通过**；`node --check public\assets\app.js` 通过；生产 `DSH-Personal-Portal` 重启后 `/api/health` 返回 `version=1.4.0`。
+- 无头浏览器检查 `1708×961`、`1440×1000`、`1280×620`、`1280×420`：侧边栏导航底边到页脚顶边的间距分别为 **541.4 / 580.4 / 200.4 / 0.4 px**（全部为上方导航在页脚之上，无重叠）；`390×844` 手机侧栏抽屉打开后间距 **417.9 px**。旧版有重叠的 `1708×961` 与 `1440×1000` 现均正常。
+- `1708×961`、`1440×1000`、`1280×620`、`1280×420`、`390×844` 的 `scrollWidth` 均不大于视口宽度，无横向溢出；总览、全部工具、服务状态、定时服务、Windows 服务、偏好设置、工具设置抽屉、命令面板、登录页均实际渲染成功；页面运行期 **0 个 JS 异常**。
+- 深色与浅色主题均截图检查；手机侧栏、工具设置抽屉、命令面板正常。`docs/` 下 13 张界面截图已全部用新版界面重新生成。

@@ -1,0 +1,50 @@
+{
+  "id": "./",
+  "name": "眠声 · 用声音读懂睡眠",
+  "short_name": "眠声",
+  "description": "把手机放在床头，用整晚的声音估算睡眠时长、夜醒、打鼾与卧室环境。本地处理，不上传录音。",
+  "lang": "zh-CN",
+  "dir": "ltr",
+  "start_url": "./#/tonight",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait-primary",
+  "background_color": "#060812",
+  "theme_color": "#060812",
+  "categories": ["health", "lifestyle", "utilities"],
+  "icons": [
+    {
+      "src": "assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "开始今晚",
+      "short_name": "开始",
+      "url": "./#/tonight",
+      "icons": [{ "src": "assets/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "查看报告",
+      "short_name": "报告",
+      "url": "./#/report",
+      "icons": [{ "src": "assets/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}

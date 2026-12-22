@@ -1,0 +1,10 @@
+*.log
+*.bak
+*.bak-*
+*.tmp
+web-lan.flag
+lan-tls/*.pem
+lan-tls/*.key
+lan-tls/*.cer
+.DS_Store
+Thumbs.db

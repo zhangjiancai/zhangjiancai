@@ -1,0 +1,20 @@
+# Dependencies, logs and experiment captures
+node_modules/
+relay/node_modules/
+*.log
+probe/
+.probe/
+.DS_Store
+Thumbs.db
+
+# Large third-party redistributables (obtain separately; see BACKUP.md)
+tools/SamsungDeXSetupWin.exe
+tools/scrcpy/
+tools/scrcpy-win64-*.zip
+
+# Android/Gradle intermediates; keep the hand-built source and final APK
+android/.gradle/
+android/app/build/
+android/build/*
+!android/build/dexcast.apk
+android/local.properties

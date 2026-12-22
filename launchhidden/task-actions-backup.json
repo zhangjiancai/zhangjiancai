@@ -1,0 +1,13 @@
+{
+  "takenAt": "2026-11-19T00:05:41",
+  "tasks": [
+    {
+      "Name": "DSH-RDP-Keeper",
+      "Action": {
+        "Execute": "C:\\WINDOWS\\System32\\wscript.exe",
+        "Arguments": "//nologo \"C:\\Users\\zjc20\\.dsh\\run_rdp_keeper_hidden.vbs\"",
+        "WorkingDirectory": "C:\\Users\\zjc20\\.dsh"
+      }
+    }
+  ]
+}

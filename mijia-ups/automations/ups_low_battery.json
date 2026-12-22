@@ -1,0 +1,16 @@
+{
+  "name": "UPS 电量低",
+  "trigger": {
+    "type": "device",
+    "did": "1221196711",
+    "cardId": "c9f0eaec7dfee52aa38c5144",
+    "value": "ups_low_battery"
+  },
+  "actions": [
+    {
+      "notify": {
+        "text": "UPS 电量低，请尽快保存工作并准备关机。"
+      }
+    }
+  ]
+}

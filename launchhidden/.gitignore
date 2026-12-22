@@ -1,0 +1,6 @@
+# Build intermediates (rebuild with dotnet publish/build)
+bin/
+obj/
+*.log
+.DS_Store
+Thumbs.db

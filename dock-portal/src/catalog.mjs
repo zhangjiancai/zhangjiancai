@@ -1,0 +1,188 @@
+export const CATEGORIES = Object.freeze([
+  { id: 'work', name: '工作台' },
+  { id: 'desktop', name: '桌面' },
+  { id: 'health', name: '健康' },
+  { id: 'lab', name: '实验室' },
+  { id: 'connect', name: '连接' },
+  { id: 'system', name: '系统' },
+]);
+
+export const TOOLS = Object.freeze([
+  {
+    id: 'dsh',
+    name: 'DeepSeek Harness',
+    en: 'DSH WEB GUI',
+    collection: 'AI 工作台',
+    category: 'work',
+    icon: 'sparkles',
+    tone: 'amber',
+    description: '你的 AI 对话与自动化中枢，写代码、查资料、遥控整台电脑都从这里开始。',
+    longDescription:
+      'DeepSeek Harness 是这台电脑上真正的“总控台”：不仅能聊天，还能读写文件、运行脚本、调用工具和技能，甚至连接微信与你远程协作。',
+    capabilities: [
+      '与 DeepSeek 对话、写代码、处理文档和查资料',
+      '通过插件、技能和工具执行本机自动化任务',
+      '在 HTTPS 安全入口下使用语音输入，手机也能接入',
+    ],
+    tags: ['AI 对话', '自动化', '语音输入'],
+    note: 'Web 服务每次重启都会轮换登录令牌；这里的入口会自动读取最新地址与令牌，无需手抄。',
+  },
+  {
+    id: 'clock',
+    name: '桌面时钟',
+    en: 'DESKCLOCK',
+    collection: '桌面壁纸',
+    category: 'desktop',
+    icon: 'clock',
+    tone: 'coral',
+    description: '把桌面变成一块纯黑背景的秒级时钟，带防烧屏、环境联动与手机遥控。',
+    longDescription:
+      'DeskClock 不是普通窗口，而是挂进壁纸层的桌面时钟：纯黑底、每秒跳动，颜色与亮度随时间变化，还能根据键盘活动和房间传感器判断你是否睡着。',
+    capabilities: [
+      '原生壁纸模式，低占用常驻桌面；桌面图标仍可用',
+      '自动亮度时间表、临时亮度覆盖与睡眠联动',
+      '独立设置页与手机遥控页，可调颜色、字体和防烧屏',
+    ],
+    tags: ['桌面壁纸', '智能亮度', '米家联动'],
+    note: '导航站的“临时亮度”默认持续 2 小时，到时自动回到时间表。更多外观与米家选项请打开完整设置。',
+  },
+  {
+    id: 'sleep',
+    name: '眠声',
+    en: 'MIANSHENG',
+    collection: '睡眠日记',
+    category: 'health',
+    icon: 'moon',
+    tone: 'indigo',
+    description: '把手机放在床头，用一整晚的声音估算睡眠、夜醒、打鼾与卧室环境。',
+    longDescription:
+      '眠声是一款本地优先的睡眠声音日记：麦克风只在浏览器里处理，默认不保存整夜录音；还可以融合小米手表分期以及米家温湿度、光照数据。',
+    capabilities: [
+      '估算入睡时间、睡眠时长、夜醒次数与打鼾占比',
+      '结合 Mi Fitness 手表分期和米家卧室环境数据',
+      '生成可解释的睡眠报告并保存在浏览器本地',
+    ],
+    tags: ['睡眠日记', '声音分析', '手表融合'],
+    note: '本机服务按需启动。在电脑上可直接用浏览器录音；手机录音需要 HTTPS 安全上下文（见“服务状态”里的 HTTPS 入口）。',
+  },
+  {
+    id: 'spectrum',
+    name: '实时频谱仪',
+    en: 'FFT SPECTRUM',
+    collection: '声音实验室',
+    category: 'lab',
+    icon: 'waveform',
+    tone: 'mint',
+    description: '打开麦克风就能看见“现在有哪些频率在响”，频谱、瀑布图和稳定峰值一目了然。',
+    longDescription:
+      '一个零依赖的浏览器频谱分析工具：自带 FFT、五种窗函数、峰值跟踪、音名换算与导出功能，也能分析电脑正在播放的系统音频。',
+    capabilities: [
+      '实时频谱曲线、瀑布图与峰值保持',
+      '稳定频率识别，并翻译成音名与音分偏差',
+      '演示信号、麦克风、系统音频和内置测试音',
+    ],
+    tags: ['实时 FFT', '测音高', '瀑布图'],
+    note: '已直接内嵌在导航站，不需要单独启动服务。麦克风只在 localhost 或 HTTPS 安全上下文中可用。',
+  },
+  {
+    id: 'lockbright',
+    name: 'LockBright',
+    en: '夜光管家',
+    collection: '屏幕照护',
+    category: 'desktop',
+    icon: 'sun',
+    tone: 'sky',
+    description: '夜里锁屏后自动测光并调暗屏幕，早上再按时把亮度拉回来。',
+    longDescription:
+      'LockBright 是一个安静的夜间守夜人：只在“夜间 + 锁屏”或需要确认是否开灯时短暂测光，避免半夜黑屋子里屏幕刺眼，也不会保存摄像头画面。',
+    capabilities: [
+      '夜间锁屏且房间关灯时自动调暗，开灯或解锁后恢复',
+      '每天早晨按设定时间把内置屏亮度拉满',
+      '可配置夜间时段、目标亮度、测光确认次数与远程会话策略',
+    ],
+    tags: ['自动调光', '锁屏感知', '摄像头测光'],
+    note: '仅控制笔记本内置屏。这里的设置会写入 LockBright 的原生配置并重启它的守护任务，使其立即生效。',
+  },
+  {
+    id: 'dexcast',
+    name: 'DexCast',
+    en: '跨屏投送',
+    collection: '手机互联',
+    category: 'connect',
+    icon: 'cast',
+    tone: 'teal',
+    description: '把 Note20 Ultra 的无线 DeX 投到 Mate X2，画面和触控都通过局域网直达。',
+    longDescription:
+      '不用 HDMI 假负载，也不用手机直接互连：这台电脑负责接收 Note20 的无线 DeX，再通过局域网把画面转发给 Mate X2 上的 DexCast App，并把点按与滑动反向注入。',
+    capabilities: [
+      'Mate X2 打开 App，后台服务自动唤醒 Note20 的无线 DeX',
+      'H.264 硬件编码直传，在 Mate X2 上全屏观看并触控操作',
+      '关闭 App 后约 90 秒自动收起，省电且无需手动清理',
+    ],
+    tags: ['无线 DeX', '手机互联', '局域网'],
+    note: '需要电脑保持已登录、未锁屏且不睡眠，Note20 在线并开启无线调试。守门服务平时处于待命状态，等待手机 App 发起连接。',
+  },
+  {
+    id: 'wechat',
+    name: '微信桥接',
+    en: 'WECHAT BRIDGE',
+    collection: '消息入口',
+    category: 'connect',
+    icon: 'message',
+    tone: 'green',
+    description: '在微信里给这台电脑上的 DeepSeek Harness 发消息，也能把文件发回微信。',
+    longDescription:
+      '微信桥接把微信变成 DSH 的移动入口：普通文字直接作为提示词，斜杠命令在本地处理，图片和文件会下载到本机交给 AI，生成的图片与文件也能作为附件发回。',
+    capabilities: [
+      '纯文字即提示词，支持 /help、/new、/ws、/send 等本地指令',
+      '接收图片与文件并交给 DSH 处理，媒体也可反向发送到微信',
+      '由计划任务与 30 分钟空闲回收共同看护，常驻后台',
+    ],
+    tags: ['微信消息', '远程对话', '文件互传'],
+    note: '导航站只读取桥接的运行状态，不提供重启或停止按钮，避免打断正在进行中的微信会话。修改桥接代码后请按原方式重启并验证。',
+  },
+  {
+    id: 'ups',
+    name: 'UPS 守护',
+    en: 'UPS WATCHER',
+    collection: '断电守护',
+    category: 'system',
+    icon: 'battery',
+    tone: 'mint',
+    description: 'UPS 接管供电时，把停电、来电和电量低通知发到米家。',
+    longDescription:
+      'UPS 守护由这台笔记本上的 HID 监听和米家事件桥组成：读取 Windows 识别到的 UPS 电池状态，在停电、来电或电量低于阈值时，让小米中枢网关产生虚拟事件，由已经配置好的米家 App 自动化通知手机。',
+    capabilities: [
+      '不依赖 NAS 或 Home Assistant，直接读取 Windows 识别到的 UPS HID 电池',
+      '停电、来电、低电量三类事件经中枢网关虚拟事件送到米家 App',
+      '可在此查看守护与 UPS 状态、重新启停，并调整低电量通知阈值',
+    ],
+    tags: ['UPS', '停电通知', '米家事件'],
+    note: '总开关管理 DSH-UPS-Watcher 的登录自启、5 分钟看门狗和监听进程。保存新的低电量阈值时，若守护正在运行会自动重启它。接口、事件名和命令行控制方法见 README 的「UPS 守护」一节。',
+  },
+  {
+    id: 'updates',
+    name: '自动更新',
+    en: 'MAINTENANCE',
+    collection: '系统维护',
+    category: 'system',
+    icon: 'refresh',
+    tone: 'slate',
+    description: '每周一自动升级 winget 应用，并看护 DSH 与系统维护任务的运行。',
+    longDescription:
+      '这台电脑把例行维护交给计划任务：winget 自动更新已排除不方便静默升级的应用，DSH 也保留独立更新入口。是否执行、何时执行，都可以在服务页一眼看到。',
+    capabilities: [
+      '每周一 09:30 自动检查并升级 winget 应用',
+      '自动跳过需要手动更新的应用并写入更新日志',
+      '集中查看所有维护计划、上次结果与下次运行时间',
+    ],
+    tags: ['winget', '周期任务', '维护日志'],
+    note: '更新任务会按计划自动运行；上次退出码为 1 通常表示个别应用未更新，并不等于整个任务失效。日志保存在 ~/.dsh/logs/winget-update-*.log。',
+  },
+]);
+
+export const TOOL_IDS = Object.freeze(TOOLS.map((tool) => tool.id));
+
+export function getTool(id) {
+  return TOOLS.find((tool) => tool.id === id) || null;
+}

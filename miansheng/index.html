@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=5">
+  <meta name="theme-color" content="#070a14">
+  <meta name="description" content="眠声：用整晚的声音，估算睡眠时长、夜醒、打鼾与卧室环境。本地处理，不上传录音。">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="眠声">
+  <meta name="format-detection" content="telephone=no">
+  <title>眠声 · 用声音读懂睡眠</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./assets/icon-192.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="sky" aria-hidden="true">
+    <canvas id="stars"></canvas>
+    <div class="sky-grain"></div>
+  </div>
+
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#/tonight" aria-label="眠声首页">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-name">眠声<small>MIANSHENG</small></span>
+      </a>
+      <div class="topbar-right">
+        <span class="top-date" id="top-date"></span>
+        <button class="icon-btn" id="install-btn" data-action="install" hidden aria-label="安装到桌面">
+          <span class="icon" data-icon="download"></span>
+        </button>
+        <button class="icon-btn" data-action="fullscreen" aria-label="进入全屏" aria-pressed="false" aria-keyshortcuts="F" title="全屏（F）">
+          <span class="icon" data-icon="expand"></span>
+        </button>
+        <button class="icon-btn" data-action="open-settings" aria-label="设置">
+          <span class="icon" data-icon="settings"></span>
+        </button>
+      </div>
+    </header>
+
+    <main id="view" class="view" tabindex="-1">
+      <div class="boot">
+        <div class="boot-moon"></div>
+        <p>正在把夜色铺开…</p>
+      </div>
+    </main>
+
+    <nav class="tabbar" id="tabbar" aria-label="主导航">
+      <a href="#/tonight" data-tab="tonight"><span class="icon" data-icon="moon"></span><span>今晚</span></a>
+      <a href="#/report" data-tab="report"><span class="icon" data-icon="report"></span><span>报告</span></a>
+      <a href="#/history" data-tab="history"><span class="icon" data-icon="history"></span><span>历史</span></a>
+      <a href="#/settings" data-tab="settings"><span class="icon" data-icon="sliders"></span><span>设置</span></a>
+    </nav>
+  </div>
+
+  <section id="sleep-screen" class="sleep-screen" hidden aria-label="正在记录睡眠"></section>
+  <div id="modal-root"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <noscript><div class="noscript">眠声需要 JavaScript 才能读取麦克风和处理声音。</div></noscript>
+
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>

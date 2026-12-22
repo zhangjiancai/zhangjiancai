@@ -1,0 +1,100 @@
+diff --git a/packages/experimental/inspector/src/host/bridge/controller.ts b/packages/experimental/inspector/src/host/bridge/controller.ts
+index 014bf9b65f..0f0ccc45f3 100644
+--- a/packages/experimental/inspector/src/host/bridge/controller.ts
++++ b/packages/experimental/inspector/src/host/bridge/controller.ts
+@@ -49,7 +49,7 @@ const DEFAULT_MAX_STALL_PROFILES = MAX_STALL_PROFILES
+ export interface InspectorOptions {
+   /** Loopback address used by the Worker HTTP and WebSocket endpoint. */
+   readonly host?: '127.0.0.1'
+-  /** First port to bind; occupied ports advance until one is available. */
++  /** First port to bind; occupied ports and Windows-reserved port ranges advance until one is available. */
+   readonly port?: number
+   /** Additional exact browser origins admitted to the Client ingest socket. */
+   readonly clientOrigins?: readonly string[]
+diff --git a/packages/experimental/inspector/src/worker/bridge/endpoint.ts b/packages/experimental/inspector/src/worker/bridge/endpoint.ts
+index 430914292c..2901c8b378 100644
+--- a/packages/experimental/inspector/src/worker/bridge/endpoint.ts
++++ b/packages/experimental/inspector/src/worker/bridge/endpoint.ts
+@@ -52,8 +52,9 @@ export class InspectorEndpoint {
+   }
+ 
+   /**
+-   * Bind the loopback endpoint.
++   * Bind the loopback endpoint. An occupied port, or a port Windows reserves, advances to the next port.
+    * @returns The actual bound address and target id.
++   * @throws When a bind failure does not report port availability, or no port through 65535 is available.
+    */
+   async start(): Promise<InspectorEndpointInfo> {
+     let candidate = this.config.startPort
+@@ -69,7 +70,7 @@ export class InspectorEndpoint {
+         return { host: this.config.host, port: address.port, targetId: this.config.targetId }
+       } catch (error) {
+         this.server = undefined
+-        if (!isAddressInUse(error) || candidate === 0) throw error
++        if (!isPortUnavailable(error, process.platform) || candidate === 0) throw error
+         if (candidate === 65_535) {
+           throw new Error(`inspector: no available port from ${String(this.config.startPort)} through 65535`, {
+             cause: error,
+@@ -308,8 +309,18 @@ function listen(server: Server, port: number, host: string): Promise<AddressInfo
+   })
+ }
+ 
+-function isAddressInUse(error: unknown): boolean {
+-  return error instanceof Error && (error as NodeJS.ErrnoException).code === 'EADDRINUSE'
++/**
++ * Whether a bind failure leaves the next numeric port available for the same endpoint.
++ * @param error - Rejection reported when binding a candidate port.
++ * @param platform - Platform whose bind errno mapping applies.
++ * @returns `true` for an occupied port, and for a port that Windows reserves.
++ */
++export function isPortUnavailable(error: unknown, platform: NodeJS.Platform): boolean {
++  if (!(error instanceof Error)) return false
++  const code = (error as NodeJS.ErrnoException).code
++  // Windows reports its reserved port ranges as EACCES; elsewhere that code means
++  // insufficient privilege for a privileged port, which must fail the endpoint.
++  return code === 'EADDRINUSE' || (platform === 'win32' && code === 'EACCES')
+ }
+ 
+ function rawText(data: RawData): string {
+diff --git a/packages/experimental/inspector/tests/port-selection.host.spec.ts b/packages/experimental/inspector/tests/port-selection.host.spec.ts
+index 6c9fdac0ec..07cc5d7ed6 100644
+--- a/packages/experimental/inspector/tests/port-selection.host.spec.ts
++++ b/packages/experimental/inspector/tests/port-selection.host.spec.ts
+@@ -4,6 +4,7 @@ import { createServer, type Server } from 'node:http'
+ import type { AddressInfo } from 'node:net'
+ import { afterEach, describe, expect, it } from 'vitest'
+ import { startInspector, type InspectorHandle } from '../src/host/bridge/controller.ts'
++import { isPortUnavailable } from '../src/worker/bridge/endpoint.ts'
+ 
+ async function closeServer(server: Server): Promise<void> {
+   if (!server.listening) return
+@@ -74,3 +75,29 @@ describe('Inspector endpoint port selection', () => {
+     await expect(fetch(new URL('json', inspector.endpoint.httpUrl)).then(response => response.status)).resolves.toBe(200)
+   })
+ })
++
++function bindError(code: string): NodeJS.ErrnoException {
++  return Object.assign(new Error(`bind failed with ${code}`), { code })
++}
++
++describe('Inspector endpoint bind retry classification', () => {
++  it('continues past an occupied port on every platform', () => {
++    expect(isPortUnavailable(bindError('EADDRINUSE'), 'win32')).toBe(true)
++    expect(isPortUnavailable(bindError('EADDRINUSE'), 'linux')).toBe(true)
++  })
++
++  it('continues past a port range Windows reserves', () => {
++    expect(isPortUnavailable(bindError('EACCES'), 'win32')).toBe(true)
++  })
++
++  it('stops on an EACCES failure where it reports insufficient privilege', () => {
++    expect(isPortUnavailable(bindError('EACCES'), 'linux')).toBe(false)
++    expect(isPortUnavailable(bindError('EACCES'), 'darwin')).toBe(false)
++  })
++
++  it('stops on failures unrelated to port availability', () => {
++    expect(isPortUnavailable(bindError('EADDRNOTAVAIL'), 'win32')).toBe(false)
++    expect(isPortUnavailable(new Error('bind failed'), 'win32')).toBe(false)
++    expect(isPortUnavailable('EACCES', 'win32')).toBe(false)
++  })
++})

@@ -1,0 +1,6 @@
+# Build intermediates; compiled app/ binaries are kept for recovery
+bin/
+obj/
+*.log
+.DS_Store
+Thumbs.db

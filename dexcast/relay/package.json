@@ -1,0 +1,23 @@
+{
+  "name": "dexcast-relay",
+  "version": "1.0.0",
+  "private": true,
+  "description": "DexCast PC relay: DeX H.264 source -> TCP 27183 (video) + 27184 (touch JSON) -> adb reverse -> Mate X2 DexCast app",
+  "type": "module",
+  "main": "server.mjs",
+  "scripts": {
+    "start": "node server.mjs",
+    "start:scrcpy": "node server.mjs --source=scrcpy --display-id=2",
+    "start:screen": "node server.mjs --source=screen",
+    "test": "node tests/sim-client.mjs",
+    "test:takeover": "node tests/sim-client.mjs --takeover",
+    "test:scrcpy-touch": "node tests/scrcpy-touch-test.mjs --display-id=2 --tap=85,45"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@ffmpeg-installer/ffmpeg": "^1.1.0",
+    "@ffmpeg-installer/win32-x64": "^4.1.0"
+  }
+}
