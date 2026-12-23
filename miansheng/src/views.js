@@ -83,6 +83,7 @@ export function renderTonight({ settings, sessions, installAvailable, integratio
   const watchLatest = settings.useWatchSleep && watch?.ok ? watch.records?.[0] : null;
   const bridgeOff = integrations && integrations.ok === false;
   const autoWatch = !!(settings.useWatchSleep && settings.autoRecordWithWatch);
+  const autoBed = settings.autoStartAtBedtime !== false;
   const wechatAuto = !!settings.autoPushWechat;
   const wechatReady = !!(wechat?.ok && wechat?.configured);
   const latestDist = latest ? disturbancesOf(latest) : null;
@@ -106,7 +107,7 @@ export function renderTonight({ settings, sessions, installAvailable, integratio
       <div class="start-copy">
         <span class="section-kicker">睡眠记录</span>
         <h2>准备好了，就开始。</h2>
-        <p class="meta-line">预计 ${durationShort(mins)} · ${esc(bed)}–${esc(wake)} · 插电并保持屏幕常亮</p>
+        <p class="meta-line">预计 ${durationShort(mins)} · ${esc(bed)}–${esc(wake)} · ${autoBed ? `到 ${esc(bed)} 自动开始（保持此页打开）` : '手动开始 · 插电并保持屏幕常亮'}</p>
       </div>
       <div class="start-actions">
         <button class="btn btn-primary" data-action="preflight">${icon('moon')} 开始今晚</button>
@@ -115,7 +116,8 @@ export function renderTonight({ settings, sessions, installAvailable, integratio
       <div class="status-line">
         <span class="status-item ${watchLatest ? 'on' : ''}"><i></i>${watchLatest ? '手表已连接' : '手表待同步'}</span>
         <span class="status-item ${sensor ? 'on' : ''}"><i></i>${sensor ? '卧室已连接' : '环境未连接'}</span>
-        <span class="status-item ${autoWatch ? 'on' : ''}"><i></i>${autoWatch ? '手表入睡后自动记录' : '手动开始记录'}</span>
+        <span class="status-item ${autoBed ? 'on' : ''}"><i></i>${autoBed ? `${esc(bed)} 到点自动开始` : '到点自动开始已关闭'}</span>
+        <span class="status-item ${autoWatch ? 'on' : ''}"><i></i>${autoWatch ? '手表入睡后自动记录' : '手表自动记录关闭'}</span>
         <span class="status-item ${wechatAuto && wechatReady ? 'on' : ''}"><i></i>${wechatAuto ? (wechatReady ? '报告自动发微信' : '微信桥未就绪') : '手动发微信'}</span>
       </div>
     </article>
@@ -504,7 +506,11 @@ export function renderSettings({ settings, installAvailable, integrations, mijia
           <div class="field"><label for="set-bed">通常上床</label><input id="set-bed" type="time" value="${esc(s.targetBedtime)}" data-setting="targetBedtime"></div>
           <div class="field"><label for="set-wake">通常起床</label><input id="set-wake" type="time" value="${esc(s.targetWake)}" data-setting="targetWake"></div>
         </div>
-        <p class="fineprint">预计今晚 ${durationShort(scheduleMinutes(s.targetBedtime, s.targetWake))}，只用于显示，不限制录音。</p>
+        <p class="fineprint">预计今晚 ${durationShort(scheduleMinutes(s.targetBedtime, s.targetWake))} · ${s.autoStartAtBedtime !== false ? '到点自动开始' : '仅手动开始'} · 起床时间不会自动结束。</p>
+        <div class="setting-row" style="border-top:1px solid var(--line);margin-top:4px">
+          <div class="setting-copy"><b>到睡眠窗口自动开始</b><span>到 ${esc(s.targetBedtime)} 起 30 分钟内自动守夜。须此页打开且在前台、麦克风已授权；关页或锁屏不会启动，起床不会自动结束。</span></div>
+          <div class="setting-control">${switchControl('autoStartAtBedtime', s.autoStartAtBedtime !== false, '到睡眠窗口自动开始')}</div>
+        </div>
       </article>
 
       <article class="card">

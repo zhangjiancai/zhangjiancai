@@ -20,6 +20,7 @@ import {
 import { fetchWechatStatus, sendWechatReport } from './wechat.js';
 import { renderReportPng } from './report-image.js';
 import { buildWechatSummary } from './report-summary.js';
+import { autoStartDecision } from './schedule.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -67,6 +68,8 @@ const state = {
   pushBusy: false,
   autoWatchBusy: false,
   autoWatchTimer: null,
+  autoStartBusy: false,
+  autoStartTimer: null,
   integrationBusy: false,
   mijiaBusy: false,
   sensorTimer: null
@@ -101,6 +104,8 @@ async function boot() {
     state.activeSnapshot = active;
     setTimeout(() => showRecoverModal(active), 450);
   }
+  startSchedulePolling();
+  setTimeout(() => maybeAutoStartFromBedtime().catch(() => {}), 900);
 
   const params = new URLSearchParams(location.search);
   if (params.get('clips') === '1') state.settings.keepClips = true;
@@ -295,6 +300,7 @@ function wireGlobal() {
   });
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && state.sleeping) acquireWakeLock();
+    if (!document.hidden && !state.sleeping) maybeAutoStartFromBedtime().catch(() => {});
     if (document.hidden && state.sleeping) state.hiddenSince = Date.now();
     if (!document.hidden && state.hiddenSince) {
       const gap = Date.now() - state.hiddenSince;
@@ -514,6 +520,8 @@ async function beginSleep({ testEpochSec = 30, trigger = 'manual', watchTrigger 
     saveActiveSnapshot();
     toast(trigger === 'watch'
       ? '手表显示已入睡，已自动开始记录。'
+      : trigger === 'schedule'
+        ? '到睡眠窗口了，已自动开始记录。明早按「结束」看报告。'
       : testEpochSec === 30 ? '开始守夜。明早按「结束」看报告。' : `测试模式：${testEpochSec} 秒一个分析片段`);
   } catch (err) {
     state.starting = false;
@@ -524,7 +532,7 @@ async function beginSleep({ testEpochSec = 30, trigger = 'manual', watchTrigger 
       : err?.name === 'NotFoundError'
         ? '没有找到麦克风。请检查设备是否连接。'
         : (err?.message || '麦克风启动失败。');
-    toast(msg, true);
+    toast(trigger === 'schedule' || trigger === 'watch' ? `自动开始失败：${msg}` : msg, true);
     if ($('.modal-backdrop')) {
       const note = $('.modal-backdrop .env-note');
       if (note) note.innerHTML = `${icon('info')}<span>${esc(msg)}</span>`;
@@ -728,6 +736,7 @@ async function finishSleep(subjective = null) {
     const report = await finalizeSession(session);
     state.sessions = [report, ...state.sessions.filter((s) => s.id !== report.id)];
     await markOngoingWatchHandled();
+    await markAutoStartWindowHandled();
     navigate(`#/report/${report.id}`);
     toast('报告整理好了。');
     if (state.settings.autoPushWechat) {
@@ -1013,12 +1022,15 @@ async function onSettingChange(e) {
   state.settings[key] = value;
   await store.saveSettings(state.settings);
   if (key === 'keepClips' && state.sleeping && state.engine) state.engine.setKeepClips(value);
-  if (['keepClips', 'weatherEnabled', 'useMijia', 'useWatchSleep', 'autoRecordWithWatch', 'soundModelEnabled', 'autoPushWechat'].includes(key)) toast('设置已保存。');
+  if (['keepClips', 'weatherEnabled', 'useMijia', 'useWatchSleep', 'autoRecordWithWatch', 'autoStartAtBedtime', 'soundModelEnabled', 'autoPushWechat'].includes(key)) toast('设置已保存。');
   if ((key === 'useMijia' || key === 'useWatchSleep') && value) {
     refreshIntegrations({ rerender: true, force: true });
   }
   if (key === 'autoRecordWithWatch' && value) {
     setTimeout(() => maybeAutoStartFromWatch().catch(() => {}), 200);
+  }
+  if (['autoStartAtBedtime', 'targetBedtime', 'targetWake'].includes(key)) {
+    setTimeout(() => maybeAutoStartFromBedtime().catch(() => {}), 200);
   }
 }
 
@@ -1110,6 +1122,7 @@ async function recoverFinalize() {
     subjective: null
   };
   state.activeSnapshot = null;
+  await markAutoStartWindowHandled();
   closeModal({ silent: true });
   try {
     const report = await finalizeSession(session);
@@ -1123,6 +1136,7 @@ async function recoverFinalize() {
 
 async function recoverDiscard() {
   state.activeSnapshot = null;
+  await markAutoStartWindowHandled();
   await store.clearActive();
   closeModal();
   toast('已丢弃未完成的记录。');
@@ -1438,6 +1452,66 @@ function stopMicTest() {
   if (text) text.textContent = '测试结束。电平条能随声音变化就说明麦克风正常。';
 }
 
+/* ---------------- 睡眠窗口到点自动开始 ---------------- */
+
+function startSchedulePolling() {
+  if (state.autoStartTimer) clearInterval(state.autoStartTimer);
+  // 只做本地时间判断，不访问网络；10 秒一次，页面切回前台时还会立刻补查。
+  state.autoStartTimer = setInterval(() => {
+    if (!state.sleeping && !state.starting && !state.stopping) {
+      maybeAutoStartFromBedtime().catch((e) => console.warn('scheduled auto start failed', e));
+    }
+  }, 10000);
+}
+
+/** 手动结束或恢复记录后，把当前已到点的窗口记成已处理，避免同晚被定时器再次拉起。 */
+async function markAutoStartWindowHandled(now = Date.now()) {
+  try {
+    const d = autoStartDecision({
+      nowMs: now,
+      bedtime: state.settings.targetBedtime,
+      wake: state.settings.targetWake,
+      handledKey: ''
+    });
+    if (d.reason === 'due' && state.settings.autoStartHandledKey !== d.key) {
+      state.settings.autoStartHandledKey = d.key;
+      await store.saveSettings(state.settings);
+    }
+  } catch { /* 调度是可选便利功能，失败不影响报告和手动记录 */ }
+}
+
+/**
+ * 到目标上床时间（含之后 30 分钟宽限）自动开始守夜；必须在页面可见、安全上下文、
+ * 麦克风已授权时才能成功。关闭页面/锁屏/未授权时浏览器不会启动；起床时间不自动结束。
+ */
+async function maybeAutoStartFromBedtime({ now = Date.now() } = {}) {
+  if (state.settings.autoStartAtBedtime === false) return false;
+  if (state.sleeping || state.starting || state.stopping || state.autoStartBusy) return false;
+  if (document.visibilityState !== 'visible') return false;
+  if (state.activeSnapshot) return false;
+  if (!AudioEngine.secure()) return false;
+  const d = autoStartDecision({
+    nowMs: now,
+    bedtime: state.settings.targetBedtime,
+    wake: state.settings.targetWake,
+    handledKey: state.settings.autoStartHandledKey
+  });
+  if (!d.shouldStart) return false;
+  state.autoStartBusy = true;
+  state.settings.autoStartHandledKey = d.key;
+  await store.saveSettings(state.settings);
+  try {
+    toast(`到 ${state.settings.targetBedtime} 睡眠窗口了，正在自动开始记录。`);
+    await beginSleep({ trigger: 'schedule' });
+    return !!state.sleeping;
+  } catch (e) {
+    console.warn('scheduled auto start failed', e);
+    return false;
+  } finally {
+    state.autoStartBusy = false;
+  }
+}
+
 /* ---------------- 手表自动记录 ---------------- */
 
 function startAutoWatchPolling() {
@@ -1468,6 +1542,7 @@ async function maybeAutoStartFromWatch({ force = true } = {}) {
   if (!(state.settings.useWatchSleep && state.settings.autoRecordWithWatch)) return false;
   if (state.sleeping || state.starting || state.stopping || state.autoWatchBusy) return false;
   if (document.visibilityState !== 'visible') return false;
+  if (state.activeSnapshot) return false;
   if (!state.integrations?.ok) return false;
   state.autoWatchBusy = true;
   try {
@@ -1829,9 +1904,11 @@ function openHelp(key) {
         <p class="modal-note">报告是睡眠参考，不是医疗诊断。</p>`
     },
     schedule: {
-      title: '睡眠窗口',
-      sub: '只是一个温和的作息参考。',
-      body: '<p class="modal-copy">通常上床/起床时间只用于显示预计时长和安排今晚，不会限制录音，也不会触发提醒或自动唤醒。真正的开始仍由你点「开始今晚」，或在打开开关并满足前台/授权条件后由手表进行中记录触发。</p>'
+      title: '睡眠窗口到点自动开始',
+      sub: '到通常上床时间自动守夜，省得忘记点开始。',
+      body: `<p class="modal-copy">打开「到睡眠窗口自动开始」后，页面在前台时会每 10 秒检查本地时间；到「通常上床」时刻起最多 30 分钟内自动开始录音。比如设 23:00，23:00–23:30 之间仍在页面就能触发；过了 23:30 不会补录，等下一个夜晚。若你已经手动开启过这一段睡眠，同一晚不会再次自动开始。</p>
+        <p class="modal-copy">必须同时满足：眠声页面打开且在前台、使用 HTTPS 或 localhost、浏览器已允许麦克风。关掉页面、手机锁屏、切到后台太久或未授权时，浏览器无法替你启动。第一次使用建议睡前先点一次「开始今晚」完成授权；页面保持打开后，到点会自动开始。</p>
+        <p class="modal-note">「通常起床」只用于判断窗口是否已经结束和计算预计时长，不会自动结束录音——免得你起晚了被提前截断。醒来后请在守夜页点「结束」。</p>`
     },
     privacy: {
       title: '数据与隐私',
@@ -1973,6 +2050,9 @@ window.__miansheng = {
   store,
   pushReportToWechat,
   maybeAutoStartFromWatch,
+  maybeAutoStartFromBedtime,
+  autoStartDecision,
+  markAutoStartWindowHandled,
   renderReportPng,
   buildWechatSummary,
   trainSoundModel,

@@ -17,6 +17,8 @@ export const DEFAULT_SETTINGS = {
   weatherEnabled: true,
   useMijia: true,
   useWatchSleep: true,
+  autoStartAtBedtime: true,
+  autoStartHandledKey: '',
   autoRecordWithWatch: false,
   soundModelEnabled: true,
   autoPushWechat: true,

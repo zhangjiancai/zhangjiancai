@@ -1,6 +1,6 @@
 {
   "name": "miansheng-sleep-app",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "type": "module",
   "description": "眠声 — 本地优先的睡眠声音日记 PWA",

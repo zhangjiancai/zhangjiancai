@@ -30,25 +30,34 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   const profile = path.join(os.tmpdir(), 'miansheng_cdp_' + Date.now().toString(36));
   fs.mkdirSync(profile, { recursive: true });
-  const port = 9600 + (process.pid % 300);
   const extra = (process.env.CDP_FLAGS || '').split('|').filter(Boolean);
   const args = [
     '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
     '--disable-extensions', '--mute-audio', '--force-device-scale-factor=1',
-    '--window-size=1440,1000', '--remote-debugging-port=' + port,
+    '--window-size=1440,1000', '--remote-debugging-port=0',
     '--user-data-dir=' + profile
   ].concat(extra).concat(['about:blank']);
   const child = spawn(exe, args, { stdio: 'ignore', windowsHide: true });
 
-  const base = 'http://127.0.0.1:' + port;
-  let version = null;
-  for (let i = 0; i < 80 && !version; i++) {
-    try { const r = await fetch(base + '/json/version'); if (r.ok) version = await r.json(); } catch { /* retry */ }
+  // 端口冲突曾让新测试连到残留旧浏览器、读到旧缓存；让 Chrome 自选空闲端口，
+  // 再从 profile 的 DevToolsActivePort 读出来，避免固定端口碰撞。
+  let port = 0, version = null;
+  for (let i = 0; i < 100 && !version; i++) {
+    try {
+      if (!port) {
+        const line = fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split(/\r?\n/)[0];
+        port = Number(line);
+      }
+      if (!port) throw new Error('no port yet');
+      const r = await fetch('http://127.0.0.1:' + port + '/json/version');
+      if (r.ok) version = await r.json();
+    } catch { /* retry */ }
     if (!version) await sleep(250);
   }
   if (!version) { console.error('browser did not expose CDP'); child.kill(); process.exit(3); }
   console.log('browser: ' + version.Browser);
 
+  const base = 'http://127.0.0.1:' + port;
   const target = await (await fetch(base + '/json/new?' + encodeURIComponent(url), { method: 'PUT' })).json();
   const ws = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((res, rej) => { ws.onopen = res; ws.onerror = () => rej(new Error('ws error')); });
@@ -105,14 +114,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     } else console.log('screenshot failed: ' + JSON.stringify(s).slice(0, 400));
   }
   try { ws.close(); } catch { /* noop */ }
-  child.kill();
-  // Chrome 的子进程不会跟着父进程退出；同步清理整棵进程树，避免残留 headless。
+  // Chrome 可能把根进程转交给自己的子进程，child.pid 先退出；按唯一 profile 名
+  // 清掉所有 Chrome 进程，既不会留下孤儿，也不会碰到用户的正常 Chrome。
+  const tag = path.basename(profile);
+  const ps = "$tag='" + tag + "'; Get-CimInstance Win32_Process -Filter \"Name='chrome.exe'\" | Where-Object { $_.CommandLine -like ('*' + $tag + '*') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }";
   try {
-    execFileSync('taskkill', ['/T', '/F', '/PID', String(child.pid)], {
-      stdio: 'ignore', windowsHide: true, timeout: 8000
+    execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], {
+      stdio: 'ignore', windowsHide: true, timeout: 15000
     });
   } catch { /* noop */ }
-  await sleep(300);
+  try { child.kill(); } catch { /* noop */ }
+  await sleep(700);
   try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* noop */ }
   process.exit(0);
 })().catch((e) => { console.error('FATAL ' + e.message); process.exit(1); });
