@@ -6,9 +6,11 @@ import { icon } from '../src/icons.js';
 
 const indexHtml = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 
-test('顶栏和守夜页都提供全屏入口', () => {
-  assert.match(indexHtml, /data-action="fullscreen"/);
-  assert.match(indexHtml, /aria-keyshortcuts="F"/);
+test('主界面保持克制：顶栏不堆工具，守夜页保留全屏入口', () => {
+  assert.doesNotMatch(indexHtml, /data-action="fullscreen"/);
+  assert.match(indexHtml, /href="\.\/simple\.css"/);
+  assert.match(indexHtml, /data-action="about"/);
+  assert.doesNotMatch(indexHtml, /class="sky"/);
   const screen = renderSleepScreen({ startedAt: Date.now() });
   assert.match(screen, /data-action="fullscreen"/);
   assert.match(screen, /class="sleep-fs"/);

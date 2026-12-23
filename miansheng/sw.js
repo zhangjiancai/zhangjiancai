@@ -1,9 +1,10 @@
 /* 眠声 service worker — 离线壳。所有音频处理仍在页面里完成。 */
-const CACHE = 'miansheng-v1.1.2';
+const CACHE = 'miansheng-v1.2.0';
 const SHELL = [
   './',
   './index.html',
   './styles.css',
+  './simple.css',
   './manifest.webmanifest',
   './assets/icon.svg',
   './assets/icon-180.png',
@@ -25,7 +26,13 @@ const SHELL = [
   './src/charts.js',
   './src/icons.js',
   './src/wav.js',
-  './src/selftest.js'
+  './src/selftest.js',
+  './src/sound-model.js',
+  './src/confidence.js',
+  './src/disturbance.js',
+  './src/report-summary.js',
+  './src/report-image.js',
+  './src/wechat.js'
 ];
 
 self.addEventListener('install', (event) => {

@@ -3,25 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=5">
-  <meta name="theme-color" content="#070a14">
-  <meta name="description" content="眠声：用整晚的声音，估算睡眠时长、夜醒、打鼾与卧室环境。本地处理，不上传录音。">
+  <meta name="theme-color" content="#0c0d0f">
+  <meta name="description" content="眠声：本地优先的睡眠声音日记。手机听声音，手表看分期。">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="眠声">
   <meta name="format-detection" content="telephone=no">
-  <title>眠声 · 用声音读懂睡眠</title>
+  <title>眠声 · 睡眠声音日记</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./assets/icon-192.png">
   <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./simple.css">
 </head>
 <body>
-  <div class="sky" aria-hidden="true">
-    <canvas id="stars"></canvas>
-    <div class="sky-grain"></div>
-  </div>
-
   <div class="app-shell">
     <header class="topbar">
       <a class="brand" href="#/tonight" aria-label="眠声首页">
@@ -33,12 +29,7 @@
         <button class="icon-btn" id="install-btn" data-action="install" hidden aria-label="安装到桌面">
           <span class="icon" data-icon="download"></span>
         </button>
-        <button class="icon-btn" data-action="fullscreen" aria-label="进入全屏" aria-pressed="false" aria-keyshortcuts="F" title="全屏（F）">
-          <span class="icon" data-icon="expand"></span>
-        </button>
-        <button class="icon-btn" data-action="open-settings" aria-label="设置">
-          <span class="icon" data-icon="settings"></span>
-        </button>
+        <button class="top-link" data-action="about">关于</button>
       </div>
     </header>
 

@@ -166,7 +166,11 @@ export class BreathEstimator {
     const activeRatio = vals.filter((v) => v.active).length / vals.length;
     if (activeRatio < 0.45) return null;
 
-    const db = vals.map((v) => v.db);
+    // 只用被当前秒分类为安静的片段；不能用非活跃秒的响度去“拼”出周期。
+    // 若时间上有缺口，下面的 1 Hz 自相关只应看作包络线索，不是连续呼吸测量。
+    const activeVals = vals.filter((v) => v.active && Number.isFinite(v.db));
+    if (activeVals.length < 25) return null;
+    const db = activeVals.map((v) => v.db);
     const spread = stdDev(db);
     if (!isFinite(spread) || spread < 0.35) return null;
 

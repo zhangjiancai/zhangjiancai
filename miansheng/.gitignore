@@ -6,3 +6,4 @@ logs/
 integration.json
 *.tmp
 .DS_Store
+__pycache__/

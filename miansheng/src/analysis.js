@@ -4,14 +4,16 @@
  * 只用「体动 + 声音事件 + 时长」估计睡/醒与连续性，报告里必须标明“估算”。
  */
 import { clamp, mean, median, quantile } from './dsp.js';
+import { summarizeDisturbances } from './disturbance.js';
 
 export const LABELS = {
-  quiet: { name: '安静睡眠', short: '安静', color: '#6fd6c3' },
-  snore: { name: '打鼾', short: '打鼾', color: '#e8c47a' },
-  movement: { name: '体动', short: '体动', color: '#9b8cf0' },
-  noise: { name: '环境声', short: '环境', color: '#f0a07a' },
-  awake: { name: '清醒', short: '清醒', color: '#ff7f96' },
-  missing: { name: '未记录', short: '缺失', color: '#3a4258' }
+  quiet: { name: '安静睡眠', short: '安静', color: '#668c82' },
+  snore: { name: '打鼾', short: '打鼾', color: '#c6a56b' },
+  voice: { name: '人声', short: '人声', color: '#ae94b6' },
+  movement: { name: '体动', short: '体动', color: '#8192a9' },
+  noise: { name: '环境声', short: '环境', color: '#bd8d73' },
+  awake: { name: '清醒', short: '清醒', color: '#b67c83' },
+  missing: { name: '未记录', short: '缺失', color: '#34373c' }
 };
 
 const WAKE_MIN_MOTION = 18;      // 一个 30s epoch 里体动超过 18s
@@ -45,6 +47,7 @@ export function analyzeNight(session) {
     ? median(epochs.slice(1).map((e, i) => e.t - epochs[i].t)) || 30
     : 30;
   const totalSlots = Math.max(1, Math.ceil(durationSec / step));
+  const scale = Math.max(0.2, step / 30);
   const bySlot = new Map();
   for (const e of epochs) bySlot.set(Math.round(e.t / step), e);
 
@@ -54,14 +57,15 @@ export function analyzeNight(session) {
     if (e) {
       const motion = e.movementSec || 0;
       const noise = e.noiseSec || 0;
-      const manual = (session.manualWakes || []).some((m) => m >= e.t && m < e.t + Math.max(step, 300));
-      const rawAwake = manual || motion >= WAKE_MIN_MOTION || (motion >= 8 && noise >= 8);
+      // “我醒了”只标记按下时刻所在的那个 epoch，不追溯改写此前 5 分钟。
+      const manual = (session.manualWakes || []).some((m) => m >= e.t && m < e.t + step);
+      const rawAwake = manual || motion >= WAKE_MIN_MOTION * scale || (motion >= 8 * scale && noise >= 8 * scale);
       slots.push({ ...e, index: i, awakeRaw: rawAwake, missing: false });
     } else {
       slots.push({
         t: i * step, durationSec: step, index: i, missing: true, awakeRaw: false,
         dba: null, label: 'missing', quietSec: 0, snoreSec: 0, movementSec: 0,
-        noiseSec: 0, breathBpm: null, breathConf: 0
+        voiceSec: 0, noiseSec: 0, modelSec: 0, breathBpm: null, breathConf: 0
       });
     }
   }
@@ -99,7 +103,7 @@ export function analyzeNight(session) {
 
   let wasoSec = 0;
   let sleepSec = 0;
-  let quietSec = 0, snoreSec = 0, movementSec = 0, noiseSec = 0;
+  let quietSec = 0, snoreSec = 0, voiceSec = 0, movementSec = 0, noiseSec = 0;
   let awakeRuns = [];
   let run = 0;
 
@@ -115,6 +119,7 @@ export function analyzeNight(session) {
       sleepSec += d;
       quietSec += d * ((s.quietSec || 0) / d);
       snoreSec += d * ((s.snoreSec || 0) / d);
+      voiceSec += d * ((s.voiceSec || 0) / d);
       movementSec += d * ((s.movementSec || 0) / d);
       noiseSec += d * ((s.noiseSec || 0) / d);
     }
@@ -125,6 +130,7 @@ export function analyzeNight(session) {
   const composition = {
     quiet: Math.max(0, quietSec),
     snore: Math.max(0, snoreSec),
+    voice: Math.max(0, voiceSec),
     movement: Math.max(0, movementSec),
     noise: Math.max(0, noiseSec)
   };
@@ -149,6 +155,7 @@ export function analyzeNight(session) {
   const ambientEpochs = noiseEpochs.filter((s) =>
     (s.label === 'quiet' || s.label === 'noise')
     && (s.snoreSec || 0) <= 2
+    && (s.voiceSec || 0) <= 2
     && (s.movementSec || 0) <= 2
   );
   const noiseAvg = ambientEpochs.length
@@ -160,6 +167,7 @@ export function analyzeNight(session) {
 
   const allEvents = (session.events || []).slice().sort((a, b) => a.start - b.start);
   const noiseEvents = allEvents.filter((e) => e.type === 'noise');
+  const voiceEvents = allEvents.filter((e) => e.type === 'voice');
   const snoreEvents = allEvents.filter((e) => e.type === 'snore');
   const movementEvents = allEvents.filter((e) => e.type === 'movement');
 
@@ -176,6 +184,7 @@ export function analyzeNight(session) {
     : (durationSec >= 5 * 3600 && clipping < 0.2 ? 'high' : 'medium');
 
   const segments = buildSegments(slots, step, durationSec);
+  const disturbances = summarizeDisturbances(allEvents, { startSec: onsetSec, endSec: sleepEndSec });
   const noiseSeries = noiseEpochs.map((s) => ({ t: s.t, dba: s.dba }));
   const breathSeries = slots
     .filter((s) => !s.missing && s.breathBpm)
@@ -192,6 +201,7 @@ export function analyzeNight(session) {
     sleepEfficiency: Math.round(sleepEfficiency * 1000) / 1000,
     snoreRatio: tst > 0 ? Math.round((snoreSec / tst) * 1000) / 1000 : 0,
     snoreMin: Math.round(snoreSec / 60),
+    voiceMin: Math.round(voiceSec / 60),
     quietRatio: compTotal > 0 ? Math.round((composition.quiet / compTotal) * 1000) / 1000 : 0,
     movementMin: Math.round(movementSec / 60),
     noiseDuringSleepMin: Math.round(noiseSec / 60),
@@ -210,6 +220,7 @@ export function analyzeNight(session) {
       maxDba: noiseMax === null ? null : Math.round(noiseMax * 10) / 10,
       floorDba: noiseFloor === null ? null : Math.round(noiseFloor * 10) / 10,
       noiseEvents: noiseEvents.length,
+      voiceEvents: voiceEvents.length,
       noiseEventMin: Math.round(noiseEvents.reduce((a, e) => a + e.durationSec, 0) / 60),
       snoreEvents: snoreEvents.length,
       movementEvents: movementEvents.length,
@@ -227,6 +238,7 @@ export function analyzeNight(session) {
     noiseSeries,
     breathSeries,
     events: allEvents,
+    disturbances,
     quality: {
       coverage: metrics.coverage,
       confidence,
@@ -274,7 +286,7 @@ function buildSegments(slots, step, durationSec) {
 
 export function compositionList(composition) {
   const total = Object.values(composition).reduce((a, b) => a + b, 0) || 1;
-  return ['quiet', 'snore', 'movement', 'noise'].map((key) => ({
+  return ['quiet', 'snore', 'movement', 'noise', 'voice'].map((key) => ({
     key,
     ...LABELS[key],
     seconds: Math.round(composition[key] || 0),

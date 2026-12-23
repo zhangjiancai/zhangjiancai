@@ -13,8 +13,9 @@ export const DEFAULTS = {
 };
 
 export class SignalClassifier {
-  constructor({ splOffset = DEFAULTS.splOffset } = {}) {
+  constructor({ splOffset = DEFAULTS.splOffset, model = null } = {}) {
     this.splOffset = splOffset;
+    this.model = model || null;
     this.floor = null;
     this.floorWarmup = [];
     this.lastLabel = 'quiet';
@@ -72,6 +73,13 @@ export class SignalClassifier {
       label = 'noise';
     }
 
+    sec.ruleLabel = label;
+    sec.labelSource = 'rule';
+    sec.label = label;
+    // 可选：本地训练的个人模型只在留出验证合格且概率足够高时覆盖规则标签。
+    if (this.model) this.model.apply(sec);
+    label = sec.label;
+
     // 安静到几乎无声的帧不喂给呼吸估计，避免把本底噪声当呼吸。
     const active = label === 'quiet' || label === 'snore';
     this.breath.push(sec.t, db, active);
@@ -86,8 +94,8 @@ export class SignalClassifier {
   }
 }
 
-const EVENT_MIN = { snore: 4, movement: 1, noise: 4 };
-const EVENT_LABEL = { snore: '打鼾', movement: '体动', noise: '环境声' };
+const EVENT_MIN = { snore: 4, voice: 1, movement: 1, noise: 4 };
+const EVENT_LABEL = { snore: '打鼾', voice: '人声', movement: '体动', noise: '环境声' };
 
 /** 逐秒标签 -> 连续事件，短间隔同类事件合并。 */
 export class EventTracker {
@@ -135,7 +143,7 @@ export class EventTracker {
       avgDba: Math.round(levels.reduce((a, b) => a + b, 0) / levels.length),
       confidence: run.label === 'snore'
         ? clamp(0.45 + dur / 120, 0.45, 0.92)
-        : 0.8
+        : run.label === 'voice' ? 0.62 : 0.8
     };
 
     const prev = this.events[this.events.length - 1];
@@ -185,13 +193,20 @@ export class EpochAggregator {
     const leqDbfs = 10 * Math.log10(secs.reduce((a, s) => a + Math.pow(10, s.dbfs / 10), 0) / secs.length);
     const quietSec = secs.filter((s) => s.label === 'quiet').length;
     const snoreSec = secs.filter((s) => s.label === 'snore').length;
+    const voiceSec = secs.filter((s) => s.label === 'voice').length;
     const movementSec = secs.filter((s) => s.label === 'movement').length;
     const noiseSec = secs.filter((s) => s.label === 'noise').length;
+    const modelSec = secs.filter((s) => s.labelSource === 'model').length;
 
-    let label = 'quiet';
-    if (snoreSec >= Math.max(1, Math.ceil(secs.length * 0.18))) label = 'snore';
-    if (movementSec >= Math.max(1, Math.ceil(secs.length * 0.2))) label = 'movement';
-    if (noiseSec >= Math.max(1, Math.ceil(secs.length * 0.35))) label = 'noise';
+    // 主导标签必须达到各自的最低占比；先满足门槛的标签里取占比最高者。
+    const candidates = [
+      ['snore', snoreSec, 0.18],
+      ['voice', voiceSec, 0.18],
+      ['movement', movementSec, 0.2],
+      ['noise', noiseSec, 0.35]
+    ].filter(([, n, share]) => n >= Math.max(1, Math.ceil(secs.length * share)));
+    candidates.sort((a, b) => b[1] - a[1]);
+    const label = candidates[0]?.[0] || 'quiet';
 
     const breathSecs = secs.filter((s) => s.breathBpm && s.periodicity > 0.22);
     const breathBpm = breathSecs.length
@@ -217,8 +232,10 @@ export class EpochAggregator {
       clippedPct: Math.round((secs.reduce((a, s) => a + s.clipped, 0) / secs.length) * 1000) / 10,
       quietSec,
       snoreSec,
+      voiceSec,
       movementSec,
       noiseSec,
+      modelSec,
       breathBpm,
       breathConf,
       label
@@ -238,11 +255,12 @@ export class OnlineFeatures {
     epochSec = DEFAULTS.epochSec,
     onSecond,
     onEpoch,
-    onEvent
+    onEvent,
+    model = null
   } = {}) {
     this.sampleRate = sampleRate;
     this.splOffset = splOffset;
-    this.classifier = new SignalClassifier({ splOffset });
+    this.classifier = new SignalClassifier({ splOffset, model });
     this.events = new EventTracker({ onEvent });
     this.epochs = new EpochAggregator({ epochSec, onEpoch });
     this.onSecond = onSecond;
@@ -255,6 +273,7 @@ export class OnlineFeatures {
     return {
       t, splOffset: this.splOffset,
       sumSq: 0, peak: 0, sumLow: 0, sumMid: 0, sumHigh: 0,
+      sumDb: 0, sumDb2: 0, sumLowDb: 0, sumLowDb2: 0,
       zc: 0, clipped: 0, n: 0
     };
   }
@@ -272,6 +291,12 @@ export class OnlineFeatures {
     a.sumLow += frame.low * frame.low;
     a.sumMid += frame.mid * frame.mid;
     a.sumHigh += frame.high * frame.high;
+    const frameDb = ampToDb(frame.rms);
+    const lowDb = ampToDb(frame.low);
+    a.sumDb += frameDb;
+    a.sumDb2 += frameDb * frameDb;
+    a.sumLowDb += lowDb;
+    a.sumLowDb2 += lowDb * lowDb;
     a.zc += frame.zcr || 0;
     a.clipped += frame.clipped || 0;
     a.n++;
@@ -287,8 +312,11 @@ export class OnlineFeatures {
     const high = Math.sqrt(a.sumHigh / a.n);
     const energy = low * low + mid * mid + high * high + 1e-12;
     const dbfs = ampToDb(rms);
+    const meanDb = a.sumDb / a.n;
+    const meanLowDb = a.sumLowDb / a.n;
     const sec = {
       t,
+      frames: a.n,
       dbfs: Math.round(dbfs * 10) / 10,
       dba: Math.round((dbfs + this.splOffset) * 10) / 10,
       peakDbfs: Math.round(ampToDb(a.peak) * 10) / 10,
@@ -297,6 +325,8 @@ export class OnlineFeatures {
       highRatio: Math.round((high * high / energy) * 100) / 100,
       zcr: Math.round((a.zc / a.n) * 1000) / 1000,
       clipped: Math.round((a.clipped / a.n) * 1000) / 1000,
+      dbStd: Math.round(Math.sqrt(Math.max(0, a.sumDb2 / a.n - meanDb * meanDb)) * 100) / 100,
+      lowModDb: Math.round(Math.sqrt(Math.max(0, a.sumLowDb2 / a.n - meanLowDb * meanLowDb)) * 100) / 100,
       splOffset: this.splOffset
     };
     this.classifier.classify(sec);

@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "眠声 · 用声音读懂睡眠",
+  "name": "眠声 · 睡眠声音日记",
   "short_name": "眠声",
-  "description": "把手机放在床头，用整晚的声音估算睡眠时长、夜醒、打鼾与卧室环境。本地处理，不上传录音。",
+  "description": "本地优先的睡眠声音日记：手机听鼾声与异响，手表看睡眠分期，报告可发到微信。",
   "lang": "zh-CN",
   "dir": "ltr",
   "start_url": "./#/tonight",
@@ -10,8 +10,8 @@
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],
   "orientation": "portrait-primary",
-  "background_color": "#060812",
-  "theme_color": "#060812",
+  "background_color": "#0c0d0f",
+  "theme_color": "#0c0d0f",
   "categories": ["health", "lifestyle", "utilities"],
   "icons": [
     {

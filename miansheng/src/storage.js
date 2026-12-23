@@ -3,7 +3,7 @@
  */
 
 const DB_NAME = 'miansheng-db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 export const DEFAULT_SETTINGS = {
   targetBedtime: '23:00',
@@ -17,6 +17,10 @@ export const DEFAULT_SETTINGS = {
   weatherEnabled: true,
   useMijia: true,
   useWatchSleep: true,
+  autoRecordWithWatch: false,
+  soundModelEnabled: true,
+  autoPushWechat: true,
+  watchAutoHandledKey: '',
   weather: null,
   locationName: '',
   onboarded: false,
@@ -24,7 +28,10 @@ export const DEFAULT_SETTINGS = {
 };
 
 let dbPromise = null;
-const memory = { sessions: new Map(), clips: new Map(), settings: { ...DEFAULT_SETTINGS }, active: null };
+const memory = {
+  sessions: new Map(), clips: new Map(), samples: new Map(),
+  settings: { ...DEFAULT_SETTINGS }, active: null, model: null
+};
 
 function hasIDB() {
   try { return typeof indexedDB !== 'undefined'; } catch { return false; }
@@ -47,6 +54,11 @@ function openDB() {
         c.createIndex('sessionId', 'sessionId');
       }
       if (!db.objectStoreNames.contains('active')) db.createObjectStore('active', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('samples')) {
+        const s = db.createObjectStore('samples', { keyPath: 'id' });
+        s.createIndex('label', 'label');
+      }
+      if (!db.objectStoreNames.contains('model')) db.createObjectStore('model', { keyPath: 'key' });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error || new Error('IndexedDB open failed'));
@@ -215,6 +227,67 @@ export async function pruneClips(max) {
       await tx(db, 'clips', 'readwrite', (s) => s.delete(c.id));
     }
   } catch { /* 片段是可选功能，失败不影响主流程 */ }
+}
+
+/* ---------------- 本地个人声音模型样本（只存逐秒特征，不存原始音频） ---------------- */
+
+export async function listSamples() {
+  const db = await openDB();
+  if (!db) return [...memory.samples.values()].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  try {
+    const all = await requestPromise(db.transaction('samples', 'readonly').objectStore('samples').getAll());
+    return all.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  } catch {
+    return [];
+  }
+}
+
+export async function saveSample(sample) {
+  memory.samples.set(sample.id, sample);
+  const db = await openDB();
+  if (!db) return sample;
+  await tx(db, 'samples', 'readwrite', (s) => s.put(sample));
+  return sample;
+}
+
+export async function deleteSample(id) {
+  memory.samples.delete(id);
+  const db = await openDB();
+  if (!db) return;
+  await tx(db, 'samples', 'readwrite', (s) => s.delete(id));
+}
+
+export async function clearSamples() {
+  memory.samples.clear();
+  const db = await openDB();
+  if (!db) return;
+  await tx(db, 'samples', 'readwrite', (s) => s.clear());
+}
+
+export async function getModel() {
+  const db = await openDB();
+  if (!db) return memory.model;
+  try {
+    const row = await requestPromise(db.transaction('model', 'readonly').objectStore('model').get('current'));
+    return row?.value || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveModel(model) {
+  memory.model = model;
+  const db = await openDB();
+  if (!db) return model;
+  await tx(db, 'model', 'readwrite', (s) => s.put({ key: 'current', value: model }));
+  return model;
+}
+
+export async function clearModel() {
+  memory.model = null;
+  const db = await openDB();
+  if (!db) return;
+  await tx(db, 'model', 'readwrite', (s) => s.delete('current'));
 }
 
 export async function exportAll() {

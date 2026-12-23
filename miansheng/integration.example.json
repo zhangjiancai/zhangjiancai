@@ -9,5 +9,9 @@
     "enabled": true,
     "python": "../deskclock/venv/Scripts/python.exe",
     "token": "../deskclock/runtime/watch-token.json"
+  },
+  "wechat": {
+    "enabled": true,
+    "bridgeDir": "C:/Users/zjc20/deepseek-harness/wechat-bridge"
   }
 }

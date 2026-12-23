@@ -1,7 +1,7 @@
 /* app.js — 路由、会话生命周期、录音管道、弹窗与所有交互。 */
 import { AudioEngine } from './audio-engine.js';
 import { OnlineFeatures } from './features.js';
-import { analyzeNight, formatClock } from './analysis.js';
+import { analyzeNight, formatClock, LABELS } from './analysis.js';
 import { buildAdvice, compareWithSubjective, sleepScore } from './scoring.js';
 import { buildDemoReport } from './demo.js';
 import { icon, hydrateIcons } from './icons.js';
@@ -10,8 +10,16 @@ import * as store from './storage.js';
 import { fetchWeather, geolocate } from './weather.js';
 import { encodeWavBlob, slicePcm } from './wav.js';
 import { fetchIntegrationStatus, fetchMijiaEnvironment, fetchWatchSleep } from './integrations.js';
-import { fuseWatch, matchWatchRecord } from './fusion.js';
+import { findOngoingWatchSleep, fuseWatch, matchWatchRecord, watchRecordKey } from './fusion.js';
 import { renderHistory, renderReport, renderSettings, renderSleepScreen, renderTonight } from './views.js';
+import { applyConfidence } from './confidence.js';
+import {
+  CAPTURE_SECONDS, MODEL_CLASSES, MODEL_LABEL_NAMES, MIN_SAMPLES_PER_CLASS,
+  SoundModel, describeTrainingSamples, featureVector, trainSoundModel
+} from './sound-model.js';
+import { fetchWechatStatus, sendWechatReport } from './wechat.js';
+import { renderReportPng } from './report-image.js';
+import { buildWechatSummary } from './report-summary.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -52,6 +60,13 @@ const state = {
   integrations: null,
   mijia: null,
   watch: null,
+  wechat: null,
+  model: null,
+  samples: [],
+  training: null,
+  pushBusy: false,
+  autoWatchBusy: false,
+  autoWatchTimer: null,
   integrationBusy: false,
   mijiaBusy: false,
   sensorTimer: null
@@ -64,6 +79,14 @@ async function boot() {
   booted = true;
   state.settings = await store.getSettings();
   state.sessions = (await store.listSessions()).filter((s) => !s.isDemo);
+  try {
+    const rawModel = await store.getModel();
+    state.model = rawModel ? new SoundModel(rawModel) : null;
+  } catch (e) {
+    console.warn('saved sound model invalid, ignored', e);
+    state.model = null;
+  }
+  state.samples = await store.listSamples();
   updateTopDate();
   wireGlobal();
   startSky();
@@ -71,6 +94,7 @@ async function boot() {
   setupBattery();
   await renderRoute();
   refreshIntegrations({ rerender: true }).catch(() => {});
+  startAutoWatchPolling();
 
   const active = await store.getActive();
   if (active?.startedAt && !state.sleeping) {
@@ -128,6 +152,7 @@ async function renderRoute() {
     view.innerHTML = renderReport(report, { clips });
     hydrateIcons(view);
     animateScore(view);
+    syncPushButtons();
     document.title = `${report.isDemo ? '示例' : '睡眠'}报告 · 眠声`;
     view.focus({ preventScroll: true });
     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -144,7 +169,10 @@ async function renderRoute() {
       installAvailable: !!state.installPrompt,
       integrations: state.integrations,
       mijia: state.mijia,
-      watch: state.watch
+      watch: state.watch,
+      model: state.model?.raw || null,
+      samples: describeTrainingSamples(state.samples),
+      wechat: state.wechat
     });
     hydrateIcons(view);
     document.title = '设置 · 眠声';
@@ -155,10 +183,11 @@ async function renderRoute() {
       installAvailable: !!state.installPrompt,
       integrations: state.integrations,
       mijia: state.mijia,
-      watch: state.watch
+      watch: state.watch,
+      wechat: state.wechat
     });
     hydrateIcons(view);
-    document.title = '眠声 · 用声音读懂睡眠';
+    document.title = '眠声 · 睡眠声音日记';
   }
   updateTabs(page);
   view.focus({ preventScroll: true });
@@ -212,15 +241,18 @@ async function refreshIntegrations({ rerender = false, force = false } = {}) {
     const status = await fetchIntegrationStatus();
     state.integrations = status;
     if (status.ok && status.available !== false) {
-      const [m, w] = await Promise.all([
+      const [m, w, wc] = await Promise.all([
         state.settings.useMijia ? fetchMijiaEnvironment({ refresh: force }) : Promise.resolve(null),
-        state.settings.useWatchSleep ? fetchWatchSleep({ days: 7, refresh: force }) : Promise.resolve(null)
+        state.settings.useWatchSleep ? fetchWatchSleep({ days: 7, refresh: force }) : Promise.resolve(null),
+        fetchWechatStatus()
       ]);
       state.mijia = m;
       state.watch = w;
+      state.wechat = wc;
     } else {
       state.mijia = null;
       state.watch = null;
+      state.wechat = await fetchWechatStatus();
     }
   } finally {
     state.integrationBusy = false;
@@ -228,6 +260,7 @@ async function refreshIntegrations({ rerender = false, force = false } = {}) {
   if (rerender && !state.sleeping && ['tonight', 'settings'].includes(parseRoute().page)) {
     renderRoute();
   }
+  syncPushButtons();
 }
 
 /* ---------------- global events ---------------- */
@@ -322,6 +355,14 @@ async function onGlobalClick(e) {
     case 'close-modal': closeModal(); break;
     case 'methodology': openMethodology(); break;
     case 'about': openAbout(); break;
+    case 'help': openHelp(el.dataset.help); break;
+    case 'privacy': openHelp('privacy'); break;
+    case 'push-report': pushReportFromButton(el.dataset.id); break;
+    case 'open-model': openSoundModel(); break;
+    case 'train-capture': captureTrainingSample(el.dataset.class); break;
+    case 'train-all': trainPersonalModel(); break;
+    case 'train-reset': confirmResetModel(); break;
+    case 'train-reset-confirm': resetPersonalModel(); break;
     case 'play-clip': playClip(el.dataset.clip); break;
     case 'recover-finalize': recoverFinalize(); break;
     case 'recover-discard': recoverDiscard(); break;
@@ -362,7 +403,7 @@ function openPreflight() {
 
 /* ---------------- recording ---------------- */
 
-async function beginSleep({ testEpochSec = 30 } = {}) {
+async function beginSleep({ testEpochSec = 30, trigger = 'manual', watchTrigger = null } = {}) {
   if (state.sleeping || state.starting) return;
   if (!AudioEngine.secure()) {
     toast('麦克风只能在 HTTPS 或 localhost 下使用。', true);
@@ -387,6 +428,7 @@ async function beginSleep({ testEpochSec = 30 } = {}) {
     const startedAt = Date.now();
     const sensor = state.settings.useMijia ? currentSensor() : null;
     const light = state.settings.useMijia ? currentLight() : null;
+    const useModel = !!(state.model?.usable && state.settings.soundModelEnabled !== false);
     const session = {
       id: store.uid('night'),
       startedAt,
@@ -395,6 +437,16 @@ async function beginSleep({ testEpochSec = 30 } = {}) {
       epochs: [],
       events: [],
       manualWakes: [],
+      startedBy: trigger,
+      watchTrigger: watchTrigger ? {
+        sid: watchTrigger.sid || '', bedtime: watchTrigger.bedtime, wakeUp: watchTrigger.wakeUp,
+        key: watchRecordKey(watchTrigger)
+      } : null,
+      recognition: {
+        engine: useModel ? 'rules+personal-model' : 'rules',
+        modelCreatedAt: useModel ? state.model.raw.createdAt : null,
+        cvMacroF1: useModel ? state.model.raw.training?.cvMacroF1 : null
+      },
       settings: { ...state.settings },
       environment: {
         tempC: sensor?.temperatureC ?? state.settings.tempC,
@@ -442,6 +494,7 @@ async function beginSleep({ testEpochSec = 30 } = {}) {
       sampleRate: info.sampleRate || 48000,
       splOffset: Number(state.settings.splOffset) || 95,
       epochSec: testEpochSec,
+      model: useModel ? state.model : null,
       onSecond,
       onEpoch,
       onEvent
@@ -459,7 +512,9 @@ async function beginSleep({ testEpochSec = 30 } = {}) {
     state.settings.onboarded = true;
     store.saveSettings(state.settings);
     saveActiveSnapshot();
-    toast(testEpochSec === 30 ? '开始守夜。明早按「结束」看报告。' : `测试模式：${testEpochSec} 秒一个分析片段`);
+    toast(trigger === 'watch'
+      ? '手表显示已入睡，已自动开始记录。'
+      : testEpochSec === 30 ? '开始守夜。明早按「结束」看报告。' : `测试模式：${testEpochSec} 秒一个分析片段`);
   } catch (err) {
     state.starting = false;
     try { await engine.stop(); } catch { /* noop */ }
@@ -523,14 +578,15 @@ function onSecond(sec) {
   const stateEl = $('#sleep-state');
   if (stateEl) {
     const meta = {
-      quiet: '呼吸平稳',
+      quiet: '安静',
       snore: '检测到打鼾',
+      voice: '检测到人声 / 咳嗽',
       movement: '翻身 / 体动',
       noise: '环境声'
     };
     const breath = state.features?.classifier?.breathEstimate;
     const extra = sec.label === 'quiet' && breath?.confidence > 0.35
-      ? ` · 呼吸约 ${Math.round(breath.bpm)} 次/分`
+      ? ` · 包络周期约 ${Math.round(breath.bpm)} 次/分`
       : '';
     stateEl.textContent = `${meta[sec.label] || '正在听'} · ${Math.round(sec.dba)} dB(A)${extra}`;
   }
@@ -584,7 +640,7 @@ function queueClip(event) {
   if (!state.settings.keepClips || !state.session) return;
   const max = Number(state.settings.maxClips) || 8;
   if (state.clipCount + state.pendingClips.length >= max) return;
-  if (!['snore', 'noise', 'movement'].includes(event.type)) return;
+  if (!['snore', 'noise', 'movement', 'voice'].includes(event.type)) return;
   const end = event.end;
   const start = Math.max(0, end - 9);
   state.pendingClips.push({ event, start, end, due: Date.now() + 1400 });
@@ -671,8 +727,12 @@ async function finishSleep(subjective = null) {
   try {
     const report = await finalizeSession(session);
     state.sessions = [report, ...state.sessions.filter((s) => s.id !== report.id)];
+    await markOngoingWatchHandled();
     navigate(`#/report/${report.id}`);
     toast('报告整理好了。');
+    if (state.settings.autoPushWechat) {
+      setTimeout(() => { pushReportToWechat(report, { auto: true }).catch(() => {}); }, 350);
+    }
   } catch (e) {
     console.error(e);
     toast('报告生成失败：' + e.message, true);
@@ -723,6 +783,10 @@ async function finalizeSession(session) {
   report.score = sleepScore(report);
   report.advice = buildAdvice(report);
   report.comparison = compareWithSubjective(report, report.subjective);
+  applyConfidence(report, {
+    model: state.model?.raw || null,
+    modelActive: !!(state.model?.usable && state.settings.soundModelEnabled !== false && session.recognition?.engine === 'rules+personal-model')
+  });
   const stored = serializeReport(report);
   await store.saveSession(stored);
   await store.clearActive();
@@ -949,9 +1013,12 @@ async function onSettingChange(e) {
   state.settings[key] = value;
   await store.saveSettings(state.settings);
   if (key === 'keepClips' && state.sleeping && state.engine) state.engine.setKeepClips(value);
-  if (key === 'keepClips' || key === 'weatherEnabled' || key === 'useMijia' || key === 'useWatchSleep') toast('设置已保存。');
+  if (['keepClips', 'weatherEnabled', 'useMijia', 'useWatchSleep', 'autoRecordWithWatch', 'soundModelEnabled', 'autoPushWechat'].includes(key)) toast('设置已保存。');
   if ((key === 'useMijia' || key === 'useWatchSleep') && value) {
     refreshIntegrations({ rerender: true, force: true });
+  }
+  if (key === 'autoRecordWithWatch' && value) {
+    setTimeout(() => maybeAutoStartFromWatch().catch(() => {}), 200);
   }
 }
 
@@ -1371,37 +1438,315 @@ function stopMicTest() {
   if (text) text.textContent = '测试结束。电平条能随声音变化就说明麦克风正常。';
 }
 
+/* ---------------- 手表自动记录 ---------------- */
+
+function startAutoWatchPolling() {
+  if (state.autoWatchTimer) clearInterval(state.autoWatchTimer);
+  // 页面在前台时每 90 秒检查一次；后台定时器会被浏览器节流，不保证准点。
+  state.autoWatchTimer = setInterval(() => {
+    if (!state.sleeping && !state.starting && !state.stopping) {
+      maybeAutoStartFromWatch().catch((e) => console.warn('auto watch check failed', e));
+    }
+  }, 90000);
+}
+
+async function markOngoingWatchHandled() {
+  try {
+    const rec = findOngoingWatchSleep(state.watch?.records || [], Date.now());
+    if (rec) {
+      state.settings.watchAutoHandledKey = watchRecordKey(rec);
+      await store.saveSettings(state.settings);
+    }
+  } catch { /* 自动记录是可选功能，失败不影响主流程 */ }
+}
+
+/**
+ * 仅当 Mi Fitness 云端已经返回一条“现在正在进行、且开始不超过 20 分钟”的睡眠记录时，
+ * 才开始录音。云端通常晨间才同步；此时不会触发，更不会补录已经过去的夜晚。
+ */
+async function maybeAutoStartFromWatch({ force = true } = {}) {
+  if (!(state.settings.useWatchSleep && state.settings.autoRecordWithWatch)) return false;
+  if (state.sleeping || state.starting || state.stopping || state.autoWatchBusy) return false;
+  if (document.visibilityState !== 'visible') return false;
+  if (!state.integrations?.ok) return false;
+  state.autoWatchBusy = true;
+  try {
+    const r = await fetchWatchSleep({ days: 1, refresh: force });
+    if (!r?.ok) return false;
+    state.watch = r;
+    const rec = findOngoingWatchSleep(r.records || [], Date.now());
+    if (!rec) return false;
+    const key = watchRecordKey(rec);
+    if (key === state.settings.watchAutoHandledKey) return false;
+    state.settings.watchAutoHandledKey = key;
+    await store.saveSettings(state.settings);
+    if (!AudioEngine.secure()) {
+      toast('手表显示正在睡眠，但当前不是可录音的安全上下文。', true);
+      return false;
+    }
+    toast('手表显示你已入睡，正在自动开始记录。');
+    await beginSleep({ trigger: 'watch', watchTrigger: rec });
+    return !!state.sleeping;
+  } catch (e) {
+    console.warn('auto watch start failed', e);
+    return false;
+  } finally {
+    state.autoWatchBusy = false;
+  }
+}
+
+/* ---------------- 微信报告 ---------------- */
+
+function syncPushButtons() {
+  $$('[data-action="push-report"]').forEach((btn) => {
+    btn.disabled = !!state.pushBusy;
+    btn.innerHTML = state.pushBusy ? '发送中…' : `${icon('send')} 发到微信`;
+  });
+}
+
+async function pushReportFromButton(id) {
+  const report = id === 'demo'
+    ? (state.demoReport || (state.demoReport = buildDemoReport()))
+    : (state.sessions.find((s) => s.id === id) || await store.getSession(id));
+  if (!report) { toast('没有找到这份报告。', true); return; }
+  await pushReportToWechat(report, { auto: false });
+}
+
+/**
+ * 浏览器生成 PNG 与总结 → 本地眠声服务校验并调用已登录的微信桥。
+ * 示例报告可以手动发送（图片与摘要都会标注“示例”），但不会自动推送。
+ */
+async function pushReportToWechat(report, { auto = false } = {}) {
+  if (!report) return { ok: false, error: '没有报告' };
+  if (state.pushBusy) return { ok: false, error: '正在发送上一份报告' };
+  state.pushBusy = true;
+  syncPushButtons();
+  try {
+    let wc = state.wechat;
+    if (!wc?.ok || !wc?.configured || !wc?.pushToken) {
+      wc = await fetchWechatStatus();
+      state.wechat = wc;
+    }
+    if (!wc?.ok || !wc?.configured || !wc?.pushToken) throw new Error(wc?.error || '本机微信桥未就绪');
+    const { blob } = await renderReportPng(report);
+    const summary = buildWechatSummary(report);
+    const result = await sendWechatReport({
+      pngBlob: blob, summary, sessionId: report.id, demo: !!report.isDemo, pushToken: wc.pushToken
+    });
+    if (!result.ok) throw new Error(result.error || '微信发送失败');
+    report.wechatSentAt = result.at || Date.now();
+    if (!report.isDemo) {
+      const stored = serializeReport(report);
+      await store.saveSession(stored);
+      const idx = state.sessions.findIndex((s) => s.id === stored.id);
+      if (idx >= 0) state.sessions[idx] = stored;
+    }
+    toast(report.isDemo ? '示例报告已发到微信，已标注“示例”。' : '睡眠报告已发到微信。');
+    return { ok: true, ...result };
+  } catch (e) {
+    const message = String(e?.message || e).slice(0, 240);
+    toast(`微信发送失败：${message}`, true);
+    return { ok: false, error: message };
+  } finally {
+    state.pushBusy = false;
+    syncPushButtons();
+  }
+}
+
+/* ---------------- 个人声音模型训练 ---------------- */
+
+function trainingRemaining(s = describeTrainingSamples(state.samples)) {
+  return MODEL_CLASSES.reduce((n, c) => n + Math.max(0, MIN_SAMPLES_PER_CLASS - (s.perClass[c.id] || 0)), 0);
+}
+
+function renderTrainingModal() {
+  const s = describeTrainingSamples(state.samples);
+  const raw = state.model?.raw || null;
+  const t = raw?.training || null;
+  const busy = !!state.training?.busy;
+  const ready = trainingRemaining(s) === 0;
+  return `${modalHead('个人声音模型', '用几段自己的声音，训练一个只在本机运行的小分类器。')}
+    <p class="modal-lead">每类录 ${CAPTURE_SECONDS} 秒，至少 ${MIN_SAMPLES_PER_CLASS} 段。只保存逐秒特征，不保存原始录音；训练和推理都在本机。</p>
+    <div class="train-grid">
+      ${MODEL_CLASSES.map((c) => `<div class="train-class">
+        <div class="train-class-copy"><b>${esc(c.name)}</b><span>${esc(c.hint)}</span></div>
+        <div class="train-class-side">
+          <span class="train-count ${(s.perClass[c.id] || 0) >= MIN_SAMPLES_PER_CLASS ? 'done' : ''}">${s.perClass[c.id] || 0}/${MIN_SAMPLES_PER_CLASS}</span>
+          <button class="btn btn-sm btn-quiet" data-action="train-capture" data-class="${c.id}" ${busy || state.sleeping ? 'disabled' : ''}>${state.training?.capturing === c.id ? '录音中…' : `录 ${CAPTURE_SECONDS} 秒`}</button>
+        </div>
+      </div>`).join('')}
+    </div>
+    <div class="train-status" role="status">${esc(state.training?.message || (ready ? '样本数量已够，可以训练。理想情况是每类 6 段以上，并在不同夜晚补样本。' : `还差 ${trainingRemaining(s)} 段样本。`))}</div>
+    <div class="modal-actions">
+      <button class="btn btn-quiet" data-action="train-reset" ${busy || !s.samples ? 'disabled' : ''}>清空样本</button>
+      <button class="btn btn-primary" data-action="train-all" ${busy || !ready ? 'disabled' : ''}>训练并保存</button>
+    </div>
+    ${raw && t ? `<div class="model-result">
+      <div class="model-result-head"><b>${raw.usable ? '当前模型可用' : '样本外表现不足'}</b><span>macro-F1 ${t.cvMacroF1} · 准确率 ${Math.round(t.cvAccuracy * 100)}% · ${t.cvFolds} 折 · ${t.samples} 段 / ${t.seconds} 秒</span></div>
+      <p class="fineprint">${raw.usable ? '训练后已保存并启用；之后每秒的模型概率 ≥0.62 且与规则不同，才会改写标签。' : '当前模型不会覆盖规则结果；建议检查标签是否录错，或每类再补几段。'} ${t.warning ? esc(t.warning) : ''}</p>
+    </div>` : ''}
+    <div class="train-classes-help">
+      <span><i style="background:${LABELS.quiet.color}"></i>安静 / 呼吸</span>
+      <span><i style="background:${LABELS.snore.color}"></i>打鼾</span>
+      <span><i style="background:${LABELS.voice.color}"></i>人声</span>
+      <span><i style="background:${LABELS.movement.color}"></i>体动</span>
+      <span><i style="background:${LABELS.noise.color}"></i>环境声</span>
+    </div>
+    <p class="modal-note">验证按整段样本分层留出，避免同一段录音的相邻秒同时进训练和验证；指标只描述这几段样本，不代表陌生夜晚或临床准确性。 <button class="text-link" data-action="help" data-help="model">它怎么工作</button></p>`;
+}
+
+function refreshTrainingModal() {
+  if (!$('.modal-backdrop')) return;
+  openModal(renderTrainingModal(), { wide: true });
+}
+
+function openSoundModel() {
+  if (state.sleeping || state.starting) { toast('正在守夜，结束后再调整声音模型。', true); return; }
+  if (!state.training) state.training = { busy: false, capturing: null, message: '' };
+  openModal(renderTrainingModal(), { wide: true });
+}
+
+async function captureTrainingSample(kind) {
+  if (!MODEL_LABEL_NAMES[kind]) return;
+  if (state.training?.busy) return;
+  if (state.sleeping || state.starting) { toast('正在守夜，结束后再采集样本。', true); return; }
+  if (!AudioEngine.secure()) { toast('录样本需要 HTTPS 或 localhost 的安全上下文。', true); return; }
+  if (!state.training) state.training = { busy: false, capturing: null, message: '' };
+  const frames = [];
+  const engine = new AudioEngine({ onFrame: (f) => frames.push(f) });
+  state.training = { busy: true, capturing: kind, message: `正在录「${MODEL_LABEL_NAMES[kind]}」${CAPTURE_SECONDS} 秒，请保持声音稳定…` };
+  refreshTrainingModal();
+  let started = false;
+  try {
+    const info = await engine.start({ keepClips: false });
+    started = true;
+    await new Promise((resolve) => setTimeout(resolve, CAPTURE_SECONDS * 1000));
+    await engine.stop();
+    started = false;
+    const seconds = [];
+    const features = new OnlineFeatures({
+      sampleRate: info.sampleRate || 48000,
+      splOffset: Number(state.settings.splOffset) || 95,
+      epochSec: 60,
+      onSecond: (sec) => seconds.push(sec)
+    });
+    for (const frame of frames) features.pushFrame(frame);
+    features.flush();
+    const vectors = seconds.filter((sec) => sec.frames >= 8).map(featureVector);
+    if (vectors.length < 2) throw new Error('有效声音太短，请靠近一点再录一次');
+    await store.saveSample({ id: store.uid('snd'), label: kind, features: vectors, createdAt: Date.now() });
+    state.samples = await store.listSamples();
+    state.training = { busy: false, capturing: null, message: `已保存一段「${MODEL_LABEL_NAMES[kind]}」样本（${vectors.length} 秒）。` };
+    toast('样本已保存到本机。');
+  } catch (e) {
+    if (started) { try { await engine.stop(); } catch { /* noop */ } }
+    const msg = e?.name === 'NotAllowedError' ? '麦克风权限被拒绝。' : (e?.message || '录音失败');
+    state.training = { busy: false, capturing: null, message: `没有录成：${msg}` };
+    toast(`样本采集失败：${msg}`, true);
+  } finally {
+    refreshTrainingModal();
+  }
+}
+
+async function trainPersonalModel() {
+  if (state.training?.busy) return;
+  if (state.sleeping || state.starting) { toast('正在守夜，结束后再训练模型。', true); return; }
+  state.samples = await store.listSamples();
+  if (!state.training) state.training = { busy: false, capturing: null, message: '' };
+  state.training = { busy: true, capturing: null, message: '正在训练并做整段样本留出验证…' };
+  refreshTrainingModal();
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  try {
+    const raw = trainSoundModel(state.samples);
+    await store.saveModel(raw);
+    state.model = new SoundModel(raw);
+    state.settings.soundModelEnabled = true;
+    await store.saveSettings(state.settings);
+    state.training = {
+      busy: false, capturing: null,
+      message: raw.usable
+        ? `已保存并启用。样本外 macro-F1 ${raw.training.cvMacroF1}，准确率 ${Math.round(raw.training.cvAccuracy * 100)}%。`
+        : '模型已保存，但样本外表现不足，不会覆盖规则结果。'
+    };
+    toast(raw.usable ? '个人声音模型已保存并启用。' : '模型已保存，但表现不足，暂不改写规则结果。', !raw.usable);
+  } catch (e) {
+    state.training = { busy: false, capturing: null, message: e?.message || '训练失败' };
+    toast(e?.message || '训练失败', true);
+  } finally {
+    refreshTrainingModal();
+    if (parseRoute().page === 'settings') renderRoute();
+  }
+}
+
+function confirmResetModel() {
+  openModal(`
+    ${modalHead('清空个人模型？', '已采集的声音特征样本和训练结果都会删除，之后回到纯规则识别。')}
+    <div class="modal-actions">
+      <button class="btn btn-quiet" data-action="open-model">取消</button>
+      <button class="btn btn-danger" data-action="train-reset-confirm">清空</button>
+    </div>
+  `);
+}
+
+async function resetPersonalModel() {
+  await store.clearSamples();
+  await store.clearModel();
+  state.samples = [];
+  state.model = null;
+  state.training = { busy: false, capturing: null, message: '已清空样本和模型。' };
+  closeModal({ silent: true });
+  openSoundModel();
+  if (parseRoute().page === 'settings') renderRoute();
+  toast('个人模型和样本已清空。');
+}
+
 /* ---------------- static content modals ---------------- */
 
 function openMethodology() {
   openModal(`
-    ${modalHead('评分怎么算', '把一晚拆成 30 秒片段，再用五块可解释的指标拼成 100 分。')}
+    ${modalHead('评分、模型与边界', '把一晚拆成 30 秒片段；每个数字都写清来源。')}
     <div class="modal-section">
       <h3>睡眠参考分（100）</h3>
-      <div class="advice-list">
-        <div class="advice info"><span class="advice-mark">30</span><div><h4>时长 · 30 分</h4><p>以 7.5 小时为满分区，过短扣分，长期超过 9 小时也轻微扣分。</p></div></div>
-        <div class="advice info"><span class="advice-mark">25</span><div><h4>睡眠效率 · 25 分</h4><p>估算睡眠时间 ÷ 卧床时间。90% 以上满分，60% 以下为 0。</p></div></div>
-        <div class="advice info"><span class="advice-mark">20</span><div><h4>连续性 · 20 分</h4><p>入睡后清醒时间（WASO）与持续 ≥5 分钟的夜醒次数。短暂翻身不算夜醒。</p></div></div>
-        <div class="advice info"><span class="advice-mark">15</span><div><h4>打鼾 · 15 分</h4><p>打鼾时间占估算睡眠的比例。超过 40% 为 0，特别长的连续打鼾额外扣分。</p></div></div>
-        <div class="advice info"><span class="advice-mark">10</span><div><h4>环境 · 10 分</h4><p>噪音、温度、湿度、CO₂、睡前光照的加权结果，缺失项不参与。</p></div></div>
-      </div>
+      <p class="modal-copy"><b>时长 30</b>：以 7.5 小时为满分区，过短明显扣分，过长轻微扣分。<br>
+      <b>效率 25</b>：睡眠时间 ÷ 卧床时间；90% 以上满分，60% 以下为 0。<br>
+      <b>连续性 20</b>：入睡后清醒时间与持续 ≥5 分钟的夜醒次数。<br>
+      <b>打鼾 15</b>：打鼾时间 ÷ 睡眠时间；≥40% 为 0，最长一段超过 10 分钟再扣 2 分。<br>
+      <b>环境 10</b>：噪音、温度、湿度、CO₂、光照的加权分；缺失项不参与。</p>
+      <p class="modal-note">分数只用于和自己的趋势比较。环境参考：夜间平均 ≤30 dB(A)、峰值 ≤45 dB(A)，温度 16–19°C，湿度 40–60%，CO₂ &lt;1000 ppm，睡前光照 &lt;5 lux。</p>
     </div>
     <div class="modal-section">
-      <h3>环境参考区间</h3>
-      <p class="tiny muted" style="line-height:1.85">噪音：卧室夜间 ≤30 dB(A)，峰值尽量 ≤45 dB(A)（WHO 1999/2018 社区噪音指南）。温度：16–19°C。湿度：40–60%。CO₂：<1000 ppm，越低越接近通风良好。光照：睡前 <5 lux。<br>这些是人群参考值，个体偏好和习惯会不同；分数用来观察自己的变化。</p>
+      <h3>声音怎么变成事件</h3>
+      <p class="modal-copy">每 100 ms 提取响度、40–300 Hz / 300–2 kHz / 2–7 kHz 能量、过零率与削波；每 1 秒聚合一次，再每 30 秒汇总。规则用“高出本底多少 + 低频占比 + 过零率 + 是否稳定”区分鼾声、体动和环境声；稳态空调低频不算鼾声。报告里的“呼吸包络”只是安静片段响度起伏的自相关周期，不是呼吸频率测量。默认不保存原始音频。</p>
+      <p class="modal-copy"><b>打鼾</b>：入睡后至最终醒来前，规则/模型标成 snore 的秒数累计；≥1 分钟才算“有打鼾”。<br>
+      <b>异常声响</b>：同一窗口内 type=noise（环境声）或 voice（人声）的事件；体动与本人鼾声不算。事件最短持续噪声 4 秒、人声 1 秒；间隔 ≤20 秒的同类事件会合并。<br>
+      <b>频繁异响</b>：整晚 ≥3 次异响，或累计 ≥10 分钟。时段仅把相邻异响按间隔合并展示，便于回看。</p>
     </div>
     <div class="modal-section">
-      <h3>为什么不能做睡眠分期</h3>
-      <p class="tiny muted" style="line-height:1.85">N1/N2/N3/REM 需要脑电、眼电和肌电。单靠麦克风只能推断“像睡着的安静片段”和声音事件，不能可靠区分浅睡、深睡和 REM。因此报告只给出睡/醒与连续性估计，不展示虚假的“深睡比例”。</p>
+      <h3>个人声音模型（可选）</h3>
+      <p class="modal-copy">在“设置 → 个人声音模型”里，为安静/呼吸、打鼾、人声、体动/被褥、环境声各录至少 3 段 4 秒样本。只保存 8 个逐秒特征，不保存录音。模型是多项逻辑回归（softmax），在浏览器内用全批量 Adam 训练；按整段样本做分层 K 折留出，同一段录音的相邻秒不会跨训练/验证。最终模型再用全部样本拟合一次。</p>
+      <p class="modal-copy">启用后，只有模型在留出验证中 macro-F1 ≥0.5 且准确率 ≥60%，并且某一秒的 softmax 最高概率 ≥0.62、且与规则标签不同，才改写该秒标签；否则保留规则结果。概率未经外部校准，样本外指标只描述已录的那几段样本，不代表陌生夜晚或临床准确性。</p>
+    </div>
+    <div class="modal-section">
+      <h3>可信度：证据质量分，不是患病概率</h3>
+      <p class="modal-copy">四项相加为 0–100；≥80 为高，≥60 为中，否则为低。<br>
+      <b>数据完整度 30</b>：65% × 覆盖率 + 35% × 时长充足度（5 小时封顶）。<br>
+      <b>信号质量 15</b>：满分起扣；削波 −50%、几乎无声 −65%、环境过吵 −25%。<br>
+      <b>声音识别证据 25</b>：纯规则固定按 0.55 计；启用个人模型时，对模型实际改写的秒用其样本外 macro-F1，其余秒仍按 0.55 混合。<br>
+      <b>时序依据 30</b>：手表覆盖整晚时按时长覆盖率计；只重合一段时按重合录音覆盖率 ×0.65 计；无手表时纯声音最多按 0.40 × 覆盖率计，因为“安静地醒着”可能被误判为睡着。</p>
+      <p class="modal-note">可信度不改变睡眠参考分。它描述证据强弱，不是统计置信区间，也不是诊断概率。</p>
+    </div>
+    <div class="modal-section">
+      <h3>手表与手机的边界</h3>
+      <p class="modal-copy">手表只读 Mi Fitness 云端的睡眠分期、心率、血氧和呼吸；需要手表先同步。睡眠中时长、效率、夜醒和分期来自手表；打鼾、异响、体动来自麦克风。仅凭声音不能可靠区分 N1/N2/N3/REM，所以没有手表时不显示深睡比例，只给声音估算的睡/醒与连续性。两者都不是 PSG，不能诊断或筛查呼吸暂停。</p>
+      <p class="modal-note">如果打鼾伴随憋气、憋醒、晨起头痛或白天明显嗜睡，请到睡眠专科评估。</p>
     </div>
     <div class="modal-section">
       <h3>参考</h3>
-      <p class="tiny muted" style="line-height:1.9">
+      <p class="modal-note">
         AASM Sleep Scoring Manual（30 秒 epoch、WASO、觉醒定义）<br>
         WHO Environmental Noise Guidelines for the European Region (2018)<br>
         WHO Community Noise Guidelines (1999)：卧室 LAeq 30 dB / LAmax 45 dB<br>
-        Sleep Foundation：卧室温度 15.6–19.4°C、湿度 30–50%<br>
-        “End-to-End Sleep Staging Using Nocturnal Sounds from Microphone Chips for Mobile Devices”, Nature and Science of Sleep, 2022
+        Sleep Foundation：卧室温度、湿度区间；End-to-End Sleep Staging Using Nocturnal Sounds（2022）
       </p>
     </div>
     <div class="modal-actions"><button class="btn btn-primary" data-action="close-modal">知道了</button></div>
@@ -1410,25 +1755,22 @@ function openMethodology() {
 
 function openWatchHelp() {
   openModal(`
-    ${modalHead('手表授权 / 同步', '眠声通过本机 Node 桥只读 Mi Fitness 云端的睡眠记录；token 不进入浏览器。')}
+    ${modalHead('手表与智能音箱', '手表负责睡眠分期；麦克风只来自浏览器。')}
     <div class="modal-section">
-      <h3>先让手表同步</h3>
-      <p class="tiny muted" style="line-height:1.9">打开手机的「小米运动健康 / Mi Fitness」→ 设备 → 同步。手表不会实时上传睡眠，通常早上同步一次后，云端才有完整的一晚。<br>同步完成后回到这里点「刷新」。</p>
+      <h3>手表何时有数据</h3>
+      <p class="modal-copy">在手机「小米运动健康 / Mi Fitness」里同步后，眠声通过本机 Node 桥只读云端记录；token 不进入浏览器。通常早上同步一次，云端才有完整的一晚。同步后回来点「刷新」。</p>
     </div>
     <div class="modal-section">
-      <h3>如果显示未授权</h3>
-      <p class="tiny muted" style="line-height:1.9">token 过期时需要重新扫一次码。在电脑上运行：</p>
-      <pre class="code-block">cd D:\\zjc20\\Documents\\deepseek\\deskclock
-.\\venv\\Scripts\\python.exe tools\\watch_login.py</pre>
-      <p class="tiny muted" style="line-height:1.9">然后用米家/小米账号扫码。二维码会写到 <code>runtime\\watch-qr.png</code>，token 写到 <code>runtime\\watch-token.json</code>。眠声不会把 token 发给浏览器。</p>
+      <h3>自动记录的真实边界</h3>
+      <p class="modal-copy">打开「手表入睡后自动记录」后，页面在前台且麦克风已授权时，每 90 秒读一次云端；只有发现“正在进行且开始不超过 20 分钟”的睡眠记录，才开始录音。它不能绕过后台/锁屏限制，也不能补录已经过去的夜晚。若 Mi Fitness 到早上才同步，云端触发不会发生，需要手动按「开始今晚」。要稳定做到“手表一判睡就开录”，需要原生前台服务或带实时睡眠状态的设备接口，而不是当前云端桥。</p>
     </div>
     <div class="modal-section">
-      <h3>为什么要绕开亲友接口</h3>
-      <p class="tiny muted" style="line-height:1.9">公开的 mi-fitness SDK 只提供“亲友”数据路径，读自己的 UID 会报 FamilyMemberNotFound。这里直接调用 Mi Fitness App 使用的自身数据端点 <code>get_fitness_data_by_time</code>，只读 <code>key=sleep</code>，不写任何数据。</p>
+      <h3>为什么不用小爱音箱的麦克风</h3>
+      <p class="modal-copy">本机米家账号里有两台 Xiaomi 智能音箱 Pro，但公开 MIoT 规格只暴露扬声器音量、播放、麦克风静音（布尔）和语音指令等，没有原始音频流、实时声级或录音接口。眠声无法读取音箱麦克风；当前录音来自浏览器的手机/电脑麦克风。更好的选择是靠近床头的独立麦克风设备，或未来接入具备音频流的原生设备。</p>
     </div>
     <div class="modal-section">
-      <h3>隐私边界</h3>
-      <p class="tiny muted" style="line-height:1.9">手表记录只落在本机 IndexedDB 和这份 token 文件里。手机通过 Tailscale/HTTPS 访问时，数据走你指定的反代，不经过眠声的第三方服务器（也没有这样的服务器）。</p>
+      <h3>授权失效时</h3>
+      <p class="modal-copy">token 过期需要重新扫码。请在本机按 README 的“手表授权 / 同步说明”运行登录脚本；不要把 token 或二维码贴到聊天里。</p>
     </div>
     <div class="modal-actions"><button class="btn btn-primary" data-action="close-modal">知道了</button></div>
   `, { wide: true });
@@ -1439,20 +1781,69 @@ function openAbout() {
     ${modalHead('眠声使用说明', '一个本地优先的睡眠声音日记。')}
     <div class="modal-section">
       <h3>怎么用</h3>
-      <p class="tiny muted" style="line-height:1.9">睡前把手机插电，放在床头，麦克风不要被被子或枕头挡住；点「开始今晚」，允许麦克风，调低亮度再点「熄灯」。点右上角的全屏按钮（电脑也可以按 F）可以隐藏浏览器地址栏；iPhone 的 Safari 不支持网页全屏，把应用「添加到主屏幕」后从桌面打开才是全屏。早上点「结束」，回答一个晨起体感，就会生成报告。</p>
+      <p class="modal-copy">睡前把手机插电、放床头，麦克风不要被挡住；点「开始今晚」并允许麦克风，再点「熄灯」。守夜页右上角可全屏（电脑也可按 F）；iPhone 请先「添加到主屏幕」。早上点「结束」，补一句体感，就会生成报告，并可按设置自动发到微信。</p>
     </div>
     <div class="modal-section">
       <h3>它会记录什么</h3>
-      <p class="tiny muted" style="line-height:1.9">每 100 ms 的响度、低频/中频/高频能量、过零率与削波比例；每 30 秒汇总成片段。默认不保存整夜音频。打开「保留声音片段」后，只保存事件附近几秒的 8 kHz WAV，最多 8 段。</p>
+      <p class="modal-copy">每 100 ms 的响度、分频带能量、过零率与削波比例；每 30 秒汇总为片段。默认不保存原始音频。打开「保留声音片段」后，只保存事件附近几秒的 8 kHz WAV，最多 8 段，且只在本机。</p>
     </div>
     <div class="modal-section">
-      <h3>手机上的限制</h3>
-      <p class="tiny muted" style="line-height:1.9">浏览器不是原生录音机。锁屏、系统省电、其它应用抢占麦克风都可能让录音中断。请保持屏幕常亮并插电；iOS 的限制通常比 Android 更严格。若需要临床级记录，请使用经过验证的睡眠监测设备。</p>
+      <h3>边界</h3>
+      <p class="modal-copy">浏览器不是原生录音机：锁屏、省电、其它应用抢麦克风都可能让录音中断，请插电并保持屏幕常亮。本应用不是医疗设备，声音无法独立完成深浅睡/REM 分期；手表分期也是消费级算法。若打鼾伴憋气、晨起头痛或白天嗜睡，请就医。</p>
     </div>
     <div class="modal-section">
       <h3>隐私</h3>
-      <p class="tiny muted" style="line-height:1.9">没有账号和服务器。报告存在浏览器 IndexedDB。唯一的外部请求是你主动点「室外天气」时向 Open-Meteo 发送经纬度；不授权定位就不请求。导出 JSON 由你自己保存。</p>
+      <p class="modal-copy">没有账号和第三方后端。报告、声音特征和可选片段存在浏览器 IndexedDB。外部请求只有你主动点的 Open-Meteo 天气，以及本机 Node 桥只读米家 / Mi Fitness。微信报告由本机已登录的微信桥发送给已配对用户。点 <button class="text-link" data-action="privacy">隐私说明</button> 看明细。</p>
     </div>
+    <div class="modal-actions"><button class="btn btn-primary" data-action="close-modal">知道了</button></div>
+  `, { wide: true });
+}
+
+function openHelp(key) {
+  if (key === 'watch') return openWatchHelp();
+  if (key === 'score' || key === 'model') return openMethodology();
+  const content = {
+    confidence: {
+      title: '可信度怎么算',
+      sub: '证据质量分（0–100），不是患病概率。',
+      body: `<p class="modal-copy">四项权重相加，报告里的每项都能复算：</p>
+        <div class="formula-list">
+          <div><b>数据完整度 · 30</b><span>65% × 录入覆盖率 + 35% × 时长充足度（5 小时封顶）。</span></div>
+          <div><b>信号质量 · 15</b><span>满分起扣：削波 −50%、几乎无声 −65%、环境过吵 −25%。</span></div>
+          <div><b>声音识别证据 · 25</b><span>纯规则固定按 0.55 计；启用个人模型时，模型实际改写的那部分秒用样本外 macro-F1，其余仍按 0.55 混合。</span></div>
+          <div><b>时序依据 · 30</b><span>手表覆盖整晚时按覆盖率；只重合一段时按录音覆盖率 ×0.65；无手表时最多按 0.40 × 覆盖率——安静地醒着可能被误判为睡着。</span></div>
+        </div>
+        <p class="modal-copy">≥80 高，≥60 中，否则低。手表只提高睡眠时序的依据，不把打鼾/异响的识别概率变高。可信度不改变睡眠参考分。softmax 概率未经外部校准；它是证据强弱，不是统计置信区间或诊断结论。</p>`
+    },
+    noise: {
+      title: '打鼾与异响的口径',
+      sub: '只看入睡后到最终醒来之前。',
+      body: `<p class="modal-copy"><b>打鼾</b>：type=snore 的秒数累计，≥1 分钟才算“有”。<br><b>异常声响</b>：环境声（noise）或人声（voice）；体动和本人鼾声不算。<br><b>频繁</b>：整晚异响 ≥3 次，或累计 ≥10 分钟。<br>事件最短持续：鼾声 4 秒、环境声 4 秒、人声 1 秒、体动 1 秒。相隔 ≤20 秒的同类事件会合并。报告里的时段只是把相邻异响按间隔合并，便于回看。</p>
+        <p class="modal-note">鼾声不等于呼吸暂停；本应用不能诊断或筛查 OSA。伴侣、宠物与窗外的声音会混入，规则结果也可能误判，个人模型的样本外指标只描述已标注样本。</p>`
+    },
+    wechat: {
+      title: '微信睡眠报告',
+      sub: '一张 PNG 状态图 + 一段睡眠总结。',
+      body: `<p class="modal-copy">浏览器在本机把报告画成 PNG（整夜手表分期、声音状态、打鼾/异响时段、可信度），再交给本机眠声服务；服务校验尺寸与内容后，调用已登录的微信桥发给已配对用户。bot token 和收件人都留在本机，不进入页面。</p>
+        <p class="modal-copy">「报告完成后自动发微信」打开时，真实报告生成后会自动尝试发送；示例报告只支持手动发送，图片和摘要都会标明“示例 · 非真实记录”。发送失败会在页面提示。微信桥的 iLink 主动推送上下文会过期，需要先在微信里给桥接发一条消息或检查桥接状态。</p>
+        <p class="modal-note">报告是睡眠参考，不是医疗诊断。</p>`
+    },
+    schedule: {
+      title: '睡眠窗口',
+      sub: '只是一个温和的作息参考。',
+      body: '<p class="modal-copy">通常上床/起床时间只用于显示预计时长和安排今晚，不会限制录音，也不会触发提醒或自动唤醒。真正的开始仍由你点「开始今晚」，或在打开开关并满足前台/授权条件后由手表进行中记录触发。</p>'
+    },
+    privacy: {
+      title: '数据与隐私',
+      sub: '没有账号，没有第三方后端。',
+      body: `<p class="modal-copy">报告、设置、个人模型的逐秒特征与可选短音频保存在浏览器 IndexedDB；原始整夜录音默认不保存。米家与 Mi Fitness 由本机 Node 桥只读访问，token 仅在电脑本地文件。室外天气只在你点按钮并允许定位时发给 Open-Meteo。微信报告经本机已登录的微信桥发送；发送后的图片副本保存在本机 logs/wechat-outbox。</p>
+        <p class="modal-note">清除浏览器站点数据或卸载 PWA 可能删除报告。重要记录请到设置里导出 JSON。</p>`
+    }
+  }[key];
+  if (!content) return openAbout();
+  openModal(`
+    ${modalHead(content.title, content.sub)}
+    <div class="modal-section">${content.body}</div>
     <div class="modal-actions"><button class="btn btn-primary" data-action="close-modal">知道了</button></div>
   `, { wide: true });
 }
@@ -1550,11 +1941,8 @@ function drawSleepWave() {
     const norm = Math.max(0.05, Math.min(1, (v.dba - 22) / 45));
     const bh = 4 + norm * (ch - 16);
     const x = (offset + i) * (barW + gap);
-    const color = v.label === 'snore' ? '232,196,122' : v.label === 'movement' ? '155,140,240' : v.label === 'noise' ? '240,160,122' : '111,214,195';
-    const grad = ctx.createLinearGradient(0, ch - bh, 0, ch);
-    grad.addColorStop(0, `rgba(${color},.85)`);
-    grad.addColorStop(1, `rgba(${color},.08)`);
-    ctx.fillStyle = grad;
+    const color = v.label === 'snore' ? '198,165,107' : v.label === 'voice' ? '174,148,182' : v.label === 'movement' ? '129,146,169' : v.label === 'noise' ? '189,141,115' : '102,140,130';
+    ctx.fillStyle = `rgba(${color},.78)`;
     ctx.beginPath();
     const r = 1.3;
     const x0 = x, y0 = ch - bh, w0 = barW, h0 = bh;
@@ -1582,7 +1970,17 @@ window.__miansheng = {
   analyzeNight,
   sleepScore,
   buildAdvice,
-  store
+  store,
+  pushReportToWechat,
+  maybeAutoStartFromWatch,
+  renderReportPng,
+  buildWechatSummary,
+  trainSoundModel,
+  SoundModel,
+  openSoundModel,
+  openHelp,
+  captureTrainingSample,
+  trainPersonalModel
 };
 
 document.addEventListener('DOMContentLoaded', boot, { once: true });

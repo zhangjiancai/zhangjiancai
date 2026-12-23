@@ -5,16 +5,39 @@
  * 本模块只做纯计算，不访问网络；拿不到手表时返回 null，不伪造分期。
  */
 import { clamp } from './dsp.js';
+import { summarizeDisturbances } from './disturbance.js';
 
 export const WATCH_STAGES = {
-  deep: { name: '深睡', short: '深睡', color: '#6b8afd' },
-  light: { name: '浅睡', short: '浅睡', color: '#6fd6c3' },
-  rem: { name: 'REM', short: 'REM', color: '#c79bf2' },
-  awake: { name: '清醒', short: '清醒', color: '#ff8f9f' },
-  unknown: { name: '未知', short: '未知', color: '#3a4258' }
+  deep: { name: '深睡', short: '深睡', color: '#7085b3' },
+  light: { name: '浅睡', short: '浅睡', color: '#6e9c95' },
+  rem: { name: 'REM', short: 'REM', color: '#a58daf' },
+  awake: { name: '清醒', short: '清醒', color: '#b57d83' },
+  unknown: { name: '未知', short: '未知', color: '#34373c' }
 };
 
 const SLEEP_STAGES = new Set(['deep', 'light', 'rem']);
+
+/** 同一条手表记录的唯一键，用来避免“停止后又被自动拉起来”。 */
+export function watchRecordKey(record) {
+  if (!record) return '';
+  return `${record.sid || ''}|${record.bedtime || ''}|${record.wakeUp || ''}`;
+}
+
+/**
+ * 只有“云端已经能看到、且刚开始不久”的进行中睡眠记录才允许触发现有页面自动记录。
+ * Mi Fitness 的记录通常在手表同步后才出现；若晨间才同步，这里返回 null，不会伪造自动触发。
+ */
+export function findOngoingWatchSleep(records, nowMs = Date.now(), { maxStartAgeSec = 20 * 60, minDurationSec = 10 * 60 } = {}) {
+  const now = nowMs / 1000;
+  const list = (records || []).filter((rec) => {
+    if (!rec || !Number.isFinite(rec.bedtime) || !Number.isFinite(rec.wakeUp)) return false;
+    const age = now - rec.bedtime;
+    return rec.bedtime <= now && rec.wakeUp > now && age <= maxStartAgeSec
+      && (rec.wakeUp - rec.bedtime) >= minDurationSec;
+  });
+  list.sort((a, b) => b.bedtime - a.bedtime);
+  return list[0] || null;
+}
 
 export function matchWatchRecord(records, session, { minOverlapSec = 3 * 3600, minSessionRatio = 0.5 } = {}) {
   if (!records?.length) return null;
@@ -23,6 +46,7 @@ export function matchWatchRecord(records, session, { minOverlapSec = 3 * 3600, m
   if (!(end > start)) return null;
   let best = null;
   for (const rec of records) {
+    if (!rec || !Number.isFinite(rec.bedtime) || !Number.isFinite(rec.wakeUp) || rec.wakeUp <= rec.bedtime) continue;
     const a = Math.max(start, rec.bedtime);
     const b = Math.min(end, rec.wakeUp);
     const overlap = Math.max(0, b - a);
@@ -66,7 +90,10 @@ export function buildWatchTimeline(record, session) {
     if (b <= a) continue;
     const item = { start: a - start, end: b - start, stage: s.stage, minutes: (b - a) / 60 };
     const last = segs[segs.length - 1];
-    if (last && last.stage === item.stage) last.end = item.end;
+    if (last && last.stage === item.stage && Math.abs(last.end - item.start) < 0.01) {
+      last.end = item.end;
+      last.minutes = (last.end - last.start) / 60;
+    }
     else segs.push(item);
   }
   return segs;
@@ -124,9 +151,13 @@ export function fuseWatch(report, record, match = null) {
   const overlapMin = Math.max(0, (b - a) / 60);
   const sessionMin = Math.max(1, (sessionEnd - sessionStart) / 60);
   const watchMin = Math.max(1, (record.wakeUp - record.bedtime) / 60);
-  const watchCovered = overlapMin / watchMin >= 0.8;
-  const sessionCovered = overlapMin / sessionMin >= 0.5;
-  const full = watchCovered;
+  const watchCoverage = clamp(overlapMin / watchMin, 0, 1);
+  const sessionCoverage = clamp(overlapMin / sessionMin, 0, 1);
+  const watchCovered = watchCoverage >= 0.8;
+  const sessionCovered = sessionCoverage >= 0.5;
+  // 只有“录音基本覆盖手表整晚”且“手表基本覆盖这次录音”时，才整晚采用手表时长；
+  // 否则短手表落在长录音里会把没被手表覆盖的睡眠时段误丢掉。
+  const full = watchCovered && sessionCoverage >= 0.8;
 
   const stages = stageMinutesBetween(record, full ? record.bedtime : a, full ? record.wakeUp : b);
   const stageSleep = stages.deep + stages.light + stages.rem;
@@ -136,7 +167,17 @@ export function fuseWatch(report, record, match = null) {
   const efficiency = clamp(full ? record.efficiency / 100 : (tstMin / Math.max(1, overlapMin)), 0, 1);
 
   const audioMetrics = { ...report.metrics };
-  const snoreRatio = clamp((report.metrics.snoreMin || 0) / Math.max(1, tstMin), 0, 1);
+  const winStart = full ? record.bedtime : a;
+  const winEnd = full ? record.wakeUp : b;
+  const sessionStartAbs = report.startedAt / 1000;
+  let snoreSecInWindow = 0;
+  for (const e of report.epochs || []) {
+    const ea = sessionStartAbs + (Number(e.t) || 0);
+    const eb = ea + (Number(e.durationSec) || 30);
+    const overlap = Math.max(0, Math.min(winEnd, eb) - Math.max(winStart, ea));
+    if (overlap > 0) snoreSecInWindow += (Number(e.snoreSec) || 0) * (overlap / Math.max(1, Number(e.durationSec) || 30));
+  }
+  const snoreRatio = clamp(snoreSecInWindow / Math.max(1, tstMin * 60), 0, 1);
   const metrics = {
     ...report.metrics,
     tstMin,
@@ -145,6 +186,7 @@ export function fuseWatch(report, record, match = null) {
     awakenings,
     sleepLatencyMin: full ? record.latencyMin : report.metrics.sleepLatencyMin,
     snoreRatio: Math.round(snoreRatio * 1000) / 1000,
+    snoreMin: Math.round(snoreSecInWindow / 60),
     watchTstMin: record.durationMin,
     watchEfficiency: record.efficiency / 100,
     source: 'watch+audio'
@@ -152,6 +194,9 @@ export function fuseWatch(report, record, match = null) {
 
   const watchTimeline = buildWatchTimeline(record, { startedAt: report.startedAt, endedAt: report.endedAt });
   const stageSummary = audioByStage(report, record, { startedAt: report.startedAt, endedAt: report.endedAt });
+  const relStart = Math.max(0, winStart - sessionStartAbs);
+  const relEnd = Math.max(relStart + 1, Math.min((report.endedAt - report.startedAt) / 1000, winEnd - sessionStartAbs));
+  report.disturbances = summarizeDisturbances(report.events || [], { startSec: relStart, endSec: relEnd });
 
   report.audioMetrics = audioMetrics;
   report.metrics = metrics;
@@ -161,8 +206,8 @@ export function fuseWatch(report, record, match = null) {
   report.fusion = {
     mode: full ? 'watch' : 'overlap',
     overlapMin: Math.round(overlapMin),
-    sessionCovered: Math.round(sessionCovered * 100) / 100,
-    watchCovered: Math.round(watchCovered * 100) / 100,
+    sessionCovered: Math.round(sessionCoverage * 100) / 100,
+    watchCovered: Math.round(watchCoverage * 100) / 100,
     audioTstMin: audioMetrics.tstMin,
     watchTstMin: record.durationMin,
     tstDeltaMin: record.durationMin - audioMetrics.tstMin,

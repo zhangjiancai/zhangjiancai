@@ -4,6 +4,7 @@
 import { analyzeNight } from './analysis.js';
 import { buildAdvice, compareWithSubjective, sleepScore } from './scoring.js';
 import { fuseWatch } from './fusion.js';
+import { applyConfidence } from './confidence.js';
 
 const STEP = 30;
 
@@ -80,6 +81,8 @@ export function buildDemoReport() {
     if ((min >= 55 && min < 92) || (min >= 175 && min < 205) || (min >= 310 && min < 345) || (min >= 392 && min < 414)) kind = 'snore';
     // 一次车声/关门声
     if (min >= 222 && min < 228) kind = 'noise';
+    // 另外两次较短异响，方便演示“频繁异响”的口径（与上面合计 3 次）
+    if ((min >= 120 && min < 122) || (min >= 260 && min < 263)) kind = 'noise';
     // 零星的翻身
     if ((min >= 145 && min < 147) || (min >= 289 && min < 291) || (min >= 370 && min < 372)) kind = 'movement';
     epochs.push(makeEpoch(t, kind, i));
@@ -132,6 +135,7 @@ export function buildDemoReport() {
   report.score = sleepScore(report);
   report.advice = buildAdvice(report);
   report.comparison = compareWithSubjective(report, report.subjective);
+  applyConfidence(report, { modelActive: false });
   return report;
 }
 

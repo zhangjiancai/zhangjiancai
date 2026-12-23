@@ -42,7 +42,8 @@ const P = {
   phone: '<rect x="7" y="2.8" width="10" height="18.4" rx="2.4"/><path d="M10.6 5.4h2.8M11 18.2h2"/>',
   coffee: '<path d="M4.5 8.5h12v6.2a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5zM16.5 9.5h1.8a2.6 2.6 0 0 1 0 5.2h-1.8M7.5 5.2c0-1 1-1.2 1-2.2M11 5.2c0-1 1-1.2 1-2.2"/>',
   pauseCircle: '<circle cx="12" cy="12" r="8.6"/><path d="M9.8 9v6M14.2 9v6"/>',
-  spark: '<path d="m12 2.8 2 6.2 6.2 2-6.2 2-2 6.2-2-6.2-6.2-2 6.2-2Z"/>'
+  spark: '<path d="m12 2.8 2 6.2 6.2 2-6.2 2-2 6.2-2-6.2-6.2-2 6.2-2Z"/>',
+  send: '<path d="M21 3 10.5 13.5M21 3l-6.4 18-4.1-7.5L3 9.4Z"/>'
 };
 
 export function icon(name, className = '') {

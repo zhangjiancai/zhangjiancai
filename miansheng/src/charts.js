@@ -67,7 +67,7 @@ export function watchTimeline(segments, startedAt, durationSec) {
 }
 
 export function compositionBar(composition) {
-  const keys = ['quiet', 'snore', 'movement', 'noise'];
+  const keys = ['quiet', 'snore', 'movement', 'noise', 'voice'];
   const total = keys.reduce((a, k) => a + (composition[k] || 0), 0) || 1;
   const segs = keys.filter((k) => composition[k] > 0).map((k) => {
     const pct = composition[k] / total * 100;
@@ -95,23 +95,23 @@ export function noiseChart(slots, startedAt, durationSec) {
   const area = `${line} L${x(bins[bins.length - 1].t).toFixed(1)},${H - bottom} L${x(bins[0].t).toFixed(1)},${H - bottom} Z`;
   const grid = [30, 45, 60].map((v) => `
     <line x1="${left}" y1="${y(v)}" x2="${W - right}" y2="${y(v)}" stroke="rgba(255,255,255,.07)" stroke-dasharray="3 5"/>
-    <text x="${left - 7}" y="${y(v) + 4}" text-anchor="end" fill="#68738e" font-size="16">${v}</text>`).join('');
+    <text x="${left - 7}" y="${y(v) + 4}" text-anchor="end" fill="#8c8c89" font-size="20">${v}</text>`).join('');
   const ticks = [0, .33, .66, 1].map((p) => {
     const t = durationSec * p;
-    return `<text x="${x(t)}" y="${H - 6}" text-anchor="${p === 0 ? 'start' : p === 1 ? 'end' : 'middle'}" fill="#68738e" font-size="16">${fmtTime(startedAt + t * 1000)}</text>`;
+    return `<text x="${x(t)}" y="${H - 6}" text-anchor="${p === 0 ? 'start' : p === 1 ? 'end' : 'middle'}" fill="#8c8c89" font-size="20">${fmtTime(startedAt + t * 1000)}</text>`;
   }).join('');
   return `
   <div class="chart-wrap">
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="整夜声压变化">
       <defs>
         <linearGradient id="noiseFill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="#6fd6c3" stop-opacity=".28"/><stop offset="1" stop-color="#6fd6c3" stop-opacity="0"/>
+          <stop offset="0" stop-color="#7fa095" stop-opacity=".22"/><stop offset="1" stop-color="#7fa095" stop-opacity="0"/>
         </linearGradient>
       </defs>
       ${grid}
       <path d="${area}" fill="url(#noiseFill)"/>
-      <path d="${line}" fill="none" stroke="#6fd6c3" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
-      <circle cx="${x(bins[bins.length - 1].t).toFixed(1)}" cy="${y(bins[bins.length - 1].v).toFixed(1)}" r="3" fill="#e8c47a"/>
+      <path d="${line}" fill="none" stroke="#8aafa1" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+      <circle cx="${x(bins[bins.length - 1].t).toFixed(1)}" cy="${y(bins[bins.length - 1].v).toFixed(1)}" r="3" fill="#d6c6a8"/>
       ${ticks}
     </svg>
   </div>
@@ -129,21 +129,21 @@ export function historyChart(sessions) {
   const area = `${line} L${pts[pts.length - 1].x.toFixed(1)},${H - bottom} L${pts[0].x.toFixed(1)},${H - bottom} Z`;
   const grid = [40, 60, 80, 100].map((v) => `
     <line x1="${left}" y1="${y(v)}" x2="${W - right}" y2="${y(v)}" stroke="rgba(255,255,255,.055)" stroke-dasharray="3 5"/>
-    <text x="${left - 7}" y="${y(v) + 3}" text-anchor="end" fill="#68738e" font-size="16">${v}</text>`).join('');
+    <text x="${left - 7}" y="${y(v) + 3}" text-anchor="end" fill="#8c8c89" font-size="20">${v}</text>`).join('');
   const labels = pts.map((p, i) => {
     if (list.length > 7 && i % 2 === 0 && i !== list.length - 1) return '';
     const d = new Date(p.s.startedAt);
     const anchor = i === 0 ? 'start' : i === list.length - 1 ? 'end' : 'middle';
-    return `<text x="${p.x}" y="${H - 8}" text-anchor="${anchor}" fill="#68738e" font-size="16">${d.getMonth() + 1}/${d.getDate()}</text>`;
+    return `<text x="${p.x}" y="${H - 8}" text-anchor="${anchor}" fill="#8c8c89" font-size="20">${d.getMonth() + 1}/${d.getDate()}</text>`;
   }).join('');
-  const dots = pts.map((p) => `<circle cx="${p.x}" cy="${p.y}" r="3.2" fill="#e8c47a" stroke="#101729" stroke-width="2"/>`).join('');
+  const dots = pts.map((p) => `<circle cx="${p.x}" cy="${p.y}" r="3.2" fill="#d6c6a8" stroke="#131518" stroke-width="2"/>`).join('');
   return `
   <div class="chart-wrap">
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="近期睡眠分数趋势">
-      <defs><linearGradient id="histFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8c47a" stop-opacity=".2"/><stop offset="1" stop-color="#e8c47a" stop-opacity="0"/></linearGradient></defs>
+      <defs><linearGradient id="histFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d6c6a8" stop-opacity=".18"/><stop offset="1" stop-color="#d6c6a8" stop-opacity="0"/></linearGradient></defs>
       ${grid}
       <path d="${area}" fill="url(#histFill)"/>
-      <path d="${line}" fill="none" stroke="#e8c47a" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+      <path d="${line}" fill="none" stroke="#d6c6a8" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
       ${dots}${labels}
     </svg>
   </div>`;

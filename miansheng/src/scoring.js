@@ -15,8 +15,14 @@ export function sleepScore(report) {
   const m = report.metrics || {};
   const env = environmentScore(report.environment || {});
   const durationSec = Number.isFinite(m.durationSec) ? m.durationSec : 0;
-  if (!Number.isFinite(m.tstMin) || m.tstMin <= 0 || durationSec < 1800) {
+  if (durationSec < 1800) {
     return { total: null, grade: '记录太短', gradeTone: 'muted', parts: {}, env, summary: '至少记录 30 分钟才能给出参考分。' };
+  }
+  if (!Number.isFinite(m.tstMin) || m.tstMin <= 0) {
+    return {
+      total: null, grade: '未检测到睡眠', gradeTone: 'muted', parts: {}, env,
+      summary: '录音里没有检测到稳定睡眠片段，可能整夜清醒或声音持续干扰；这次不生成参考分。'
+    };
   }
 
   const tst = Number.isFinite(m.tstMin) ? m.tstMin : 0;
@@ -40,7 +46,8 @@ export function sleepScore(report) {
   const longest = longestEvent(report.events, 'snore');
   if (longest > 10 * 60) snore = Math.max(0, snore - 2);
 
-  const envPart = (env.score ?? 60) / 100 * ENV_MAX;
+  // 环境完全没测时不白送分；按 0 计入并明确标成缺失，避免“没记录反而更好看”。
+  const envPart = env.score === null || env.score === undefined ? 0 : env.score / 100 * ENV_MAX;
   let total = duration + efficiency + continuity + snore + envPart;
   total = Math.round(clamp(total, 1, 100));
 
@@ -49,7 +56,7 @@ export function sleepScore(report) {
     efficiency: round1(efficiency),
     continuity: round1(continuity),
     snore: round1(snore),
-    environment: round1(envPart)
+    environment: env.score === null || env.score === undefined ? null : round1(envPart)
   };
 
   const { grade, tone } = gradeFor(total);
@@ -240,15 +247,15 @@ export function buildAdvice(report) {
     add('info', '夜醒次数偏多', `夜里持续清醒 ${m.awakenings} 次。若白天困倦，建议连续记录两周看趋势。`);
   }
   if (m.snoreRatio > 0.25) {
-    add('warn', '打鼾占比高', `约 ${Math.round(m.snoreRatio * 100)}% 的睡眠时间在打鼾。若伴随憋气、晨起头痛或白天嗜睡，请到睡眠专科做 OSA 筛查。`);
+    add('warn', '疑似鼾声较多', `约 ${Math.round(m.snoreRatio * 100)}% 的睡眠时间被标为鼾声（规则/个人模型推断，不是临床确认）。若伴随憋气、晨起头痛或白天嗜睡，请到睡眠专科评估。`);
   } else if (m.snoreRatio > 0.1) {
-    add('info', '有打鼾', `打鼾约占 ${Math.round(m.snoreRatio * 100)}%。试试侧睡、抬高床头、睡前避免酒精。`);
+    add('info', '疑似有鼾声', `疑似鼾声约占 ${Math.round(m.snoreRatio * 100)}%。试试侧睡、抬高床头、睡前避免酒精，并观察白天精神。`);
   }
 
   if (comps.noise.score !== null && comps.noise.score < 55) {
-    add('warn', '夜里不够安静', `估算夜间平均 ${measured.leqDba} dB(A)，高于卧室建议的 30 dB(A)。关窗、耳塞或稳定的白噪音通常比“完全无声”更可行。`);
+    add('warn', '安静片段偏响（估算）', `安静片段平均估算声压 ${measured.leqDba} dB(A)。手机麦克风未经声级计校准，只能看自己的趋势；如果主观觉得吵，关窗、耳塞或稳定白噪音可能有用。`);
   } else if (comps.noise.score !== null && comps.noise.score < 80) {
-    add('info', '偶有声响', `夜间平均 ${measured.leqDba} dB(A)，峰值 ${measured.maxDba} dB(A)。突发的关门声、车声比持续底噪更容易打断浅睡。`);
+    add('info', '偶有声响', `安静片段平均估算 ${measured.leqDba} dB(A)，最大估算 ${measured.maxDba} dB(A)（未校准）。突发的关门声、车声可能打断浅睡。`);
   }
   if (comps.temp.score !== null && comps.temp.score < 70) {
     add('warn', '卧室温度不在舒适区', `记录 ${comps.temp.value}°C，建议 16–19°C。被子厚度比空调温度更值得先调。`);
@@ -263,7 +270,7 @@ export function buildAdvice(report) {
     add('info', '睡前光偏亮', `约 ${comps.light.value} lux。睡前一小时把主灯换成一盏低亮暖光，比“早点躺下”更容易让褪黑素上来。`);
   }
   if (comps.noise.score !== null && comps.noise.score >= 80 && m.durationSec >= 1800) {
-    add('good', '声环境安静', `夜间平均 ${measured.leqDba} dB(A)，在卧室建议范围内。`);
+    add('good', '安静片段较安静（估算）', `安静片段平均估算 ${measured.leqDba} dB(A)（手机麦克风未校准）；仅作与自己比较的趋势，不当作声级计读数。`);
   }
   if (!advice.length) {
     add('good', '今晚没什么大问题', '时长、连续性和环境都在合理区间。保持同一时间上床，比周末补觉更有用。');
@@ -282,5 +289,5 @@ export function compareWithSubjective(report, subjective) {
   const diff = total - subjectiveScore;
   if (diff >= 18) return { tone: 'info', text: '声音估算比你的体感好不少。安静不等于恢复充分——如果长期觉得没睡够，优先看白天困倦和作息，而不是这一晚的分数。' };
   if (diff <= -18) return { tone: 'info', text: '你感觉比声音记录更差。可能是环境里有麦克风没捕捉到的干扰（光线、温度、压力），也可能需要关注睡眠呼吸问题。' };
-  return { tone: 'good', text: '声音估算和你的体感基本一致，这份趋势可以放心参考。' };
+  return { tone: 'info', text: '声音估算和你的体感大致同向，可作为自我观察的线索；两者测的不是同一件事，不等于互相验证。' };
 }
