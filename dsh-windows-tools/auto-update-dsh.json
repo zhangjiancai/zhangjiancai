@@ -1,0 +1,9 @@
+{
+  "schedule": {
+    "frequency": "weekly",
+    "time": "10:30",
+    "daysOfWeek": [
+      "Monday"
+    ]
+  }
+}

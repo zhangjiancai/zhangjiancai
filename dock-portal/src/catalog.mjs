@@ -169,16 +169,16 @@ export const TOOLS = Object.freeze([
     category: 'system',
     icon: 'refresh',
     tone: 'slate',
-    description: '每周一自动升级 winget 应用，并看护 DSH 与系统维护任务的运行。',
+    description: '每周一自动升级 winget 应用并更新 DSH，共用一个总开关。',
     longDescription:
-      '这台电脑把例行维护交给计划任务：winget 自动更新已排除不方便静默升级的应用，DSH 也保留独立更新入口。是否执行、何时执行，都可以在服务页一眼看到。',
+      '这台电脑把例行维护交给同一组每周计划：周一早上先由 winget 升级应用，再错峰更新 DSH 的源码、依赖和构建，做冒烟测试后自动重启 Web GUI。DSH 更新无需守着微信确认，失败会回滚；本机的 CUA 无人值守批准、子智能体批量选择与 inspector 修复会随更新重放。',
     capabilities: [
       '每周一 09:30 自动检查并升级 winget 应用',
-      '自动跳过需要手动更新的应用并写入更新日志',
-      '集中查看所有维护计划、上次结果与下次运行时间',
+      '每周一 10:30 自动更新 DSH，编译、冒烟测试、重启并做 HTTP 验证',
+      '同一个开关管理两项更新；服务页与定时服务页都能看到上次结果和下次运行时间',
     ],
-    tags: ['winget', '周期任务', '维护日志'],
-    note: '更新任务会按计划自动运行；上次退出码为 1 通常表示个别应用未更新，并不等于整个任务失效。日志保存在 ~/.dsh/logs/winget-update-*.log。',
+    tags: ['winget', 'DSH', '周期任务', '维护日志'],
+    note: '关闭总开关会同时停用软件与 DSH 的每周任务，不会回滚版本。winget 上次退出码为 1 通常表示个别应用需要手动更新；DSH 更新失败时保持或回滚到旧版并通知微信。日志分别在 ~/.dsh/logs/winget-update-*.log 与 ~/.dsh/logs/auto-update.log。',
   },
 ]);
 

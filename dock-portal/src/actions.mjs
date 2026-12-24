@@ -580,10 +580,12 @@ async function powerSpectrum(on) {
 }
 
 async function powerUpdates(on) {
-  await enableTasks(['DSH-Winget-AutoUpdate'], on);
+  await enableTasks(['DSH-Winget-AutoUpdate', 'DSH-Auto-Update'], on);
   return {
-    message: on ? '自动更新计划已开启，将在下一个计划时间运行。' : '自动更新计划已关闭，不会自动运行升级。',
-    auditLabel: on ? '开启自动更新计划' : '关闭自动更新计划',
+    message: on
+      ? '自动更新计划已开启：每周一 09:30 更新应用，10:30 更新 DSH。'
+      : '自动更新计划已关闭：应用和 DSH 都不会按计划自动升级。',
+    auditLabel: on ? '开启应用与 DSH 自动更新计划' : '关闭应用与 DSH 自动更新计划',
   };
 }
 
@@ -1031,7 +1033,7 @@ const handlers = {
     }
 
     if (tool === 'updates') {
-      return { ok: true, message: '自动更新没有额外可保存选项，使用开关控制它的计划任务。', auditLabel: '保存自动更新设置（无变化）' };
+      return { ok: true, message: '自动更新没有额外可保存选项，使用总开关同时管理应用更新和 DSH 更新。', auditLabel: '保存自动更新设置（无变化）' };
     }
 
     if (tool === 'ups') {

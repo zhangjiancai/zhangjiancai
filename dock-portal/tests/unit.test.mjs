@@ -19,6 +19,7 @@ const scheduled = await import('../src/scheduled.mjs');
 const ups = await import('../src/ups.mjs');
 const secureContext = await import('../src/secure-context.mjs');
 const tools = await import('../src/tools.mjs');
+const services = await import('../src/services.mjs');
 
 test.after(() => {
   try {
@@ -177,7 +178,10 @@ test('power metadata covers every tool plus the LAN HTTPS entry', () => {
     dexcast: { running: true },
     sleep: { running: false },
     ups: { running: true },
-    taskByName: new Map([['DSH-Winget-AutoUpdate', { registered: true, enabled: true }]]),
+    taskByName: new Map([
+      ['DSH-Winget-AutoUpdate', { registered: true, enabled: true }],
+      ['DSH-Auto-Update', { registered: true, enabled: true }],
+    ]),
   };
   const options = toolOptions.normalizeToolOptions({ spectrum: { enabled: true } });
   const states = power.getPowerStates(runtime, options);
@@ -187,6 +191,9 @@ test('power metadata covers every tool plus the LAN HTTPS entry', () => {
   assert.equal(states.spectrum, true);
   assert.equal(states.updates, true);
   assert.equal(states.ups, true);
+  runtime.taskByName.get('DSH-Auto-Update').enabled = false;
+  assert.equal(power.getPowerStates(runtime, options).updates, false, 'either update task being off closes the shared tool');
+  runtime.taskByName.get('DSH-Auto-Update').enabled = true;
   const descriptor = power.buildPowerDescriptor('spectrum', runtime, toolOptions.normalizeToolOptions({ spectrum: { enabled: false } }));
   assert.equal(descriptor.on, false);
   assert.equal(descriptor.label, '已关闭');
@@ -270,7 +277,7 @@ test('scheduled catalogue covers all 25 custom tasks with safe control classes',
     controls[meta.control] = (controls[meta.control] || 0) + 1;
     groups[meta.group] = (groups[meta.group] || 0) + 1;
   }
-  assert.deepEqual(controls, { self: 1, tool: 9, service: 1, schedule: 9, readonly: 5 });
+  assert.deepEqual(controls, { self: 1, tool: 10, service: 1, schedule: 9, readonly: 4 });
   assert.deepEqual(groups, { core: 10, desktop: 3, maintenance: 6, startup: 6 });
   const runnable = scheduled.SCHEDULED_ORDER.filter((name) => scheduled.SCHEDULED_META[name].canRun);
   assert.equal(runnable.length, 9);
@@ -302,9 +309,10 @@ test('scheduled task normalization separates task state from live helper process
   assert.equal(watcherOff.statusKind, 'off-running');
   assert.equal(watcherOff.statusTone, 'warn');
 
-  const registration = normalized('DSH-Auto-Update', { enabled: true, state: 'Ready', lastRun: null, lastResult: 267011 });
-  assert.equal(registration.statusKind, 'manual');
-  assert.equal(registration.lastResultText, '尚未运行');
+  const dshWeekly = normalized('DSH-Auto-Update', { enabled: true, state: 'Ready', nextRun: future, lastRun: null, lastResult: 267011 });
+  assert.equal(dshWeekly.statusKind, 'scheduled');
+  assert.equal(dshWeekly.toolId, 'updates');
+  assert.equal(dshWeekly.lastResultText, '尚未运行');
   const oneShot = normalized('DSH-Auto-Update-Once', { enabled: true, state: 'Ready', lastRun: past, lastResult: 0 });
   assert.equal(oneShot.statusKind, 'expired');
   const unknown = normalized('DSH-Auto-Update-Once', { enabled: true, state: 'Ready' });
@@ -317,6 +325,26 @@ test('scheduled task normalization separates task state from live helper process
   assert.equal(scheduled.normalizeScheduledTask({ name: 'DSH-DeskClock', registered: true, enabled: true, state: 'Ready', lastResult: 0 }, [{ name: 'DeskClockHost.exe', cmd: '' }]).active, true);
   assert.equal(scheduled.SCHEDULED_META['DSH-UPS-Watcher'].toolId, 'ups');
   assert.equal(scheduled.taskHasLiveProcess('DSH-UPS-Watcher', [{ name: 'pwsh.exe', cmd: 'pwsh -File D:\\mijia\\ups\\ups-watcher.ps1' }]), true);
+});
+
+test('updates summary covers software and DSH together', () => {
+  const task = (overrides = {}) => ({
+    registered: true, enabled: true, nextRun: '2026-12-28T10:30:00+08:00', lastResultText: '成功', ...overrides,
+  });
+  const both = new Map([
+    ['DSH-Winget-AutoUpdate', task({ nextRun: '2026-12-28T09:30:00+08:00' })],
+    ['DSH-Auto-Update', task()],
+  ]);
+  const ready = services.buildUpdatesSummary(both);
+  assert.equal(ready.tone, 'ok');
+  assert.match(ready.detail, /应用更新/);
+  assert.match(ready.detail, /DSH 更新/);
+  both.get('DSH-Auto-Update').enabled = false;
+  assert.equal(services.buildUpdatesSummary(both).label, '计划不完整');
+  both.get('DSH-Auto-Update').enabled = true;
+  both.get('DSH-Auto-Update').registered = false;
+  assert.match(services.buildUpdatesSummary(both).detail, /DSH 更新未注册/);
+  assert.equal(services.buildUpdatesSummary(new Map()).tone, 'idle');
 });
 
 test('request context recognises only HTTPS, localhost and loopback as secure', () => {

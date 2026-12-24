@@ -12,7 +12,7 @@ index 014bf9b65f..0f0ccc45f3 100644
    /** Additional exact browser origins admitted to the Client ingest socket. */
    readonly clientOrigins?: readonly string[]
 diff --git a/packages/experimental/inspector/src/worker/bridge/endpoint.ts b/packages/experimental/inspector/src/worker/bridge/endpoint.ts
-index 430914292c..2901c8b378 100644
+index 2ac6514460..46d4ce8e3a 100644
 --- a/packages/experimental/inspector/src/worker/bridge/endpoint.ts
 +++ b/packages/experimental/inspector/src/worker/bridge/endpoint.ts
 @@ -52,8 +52,9 @@ export class InspectorEndpoint {
@@ -35,7 +35,7 @@ index 430914292c..2901c8b378 100644
          if (candidate === 65_535) {
            throw new Error(`inspector: no available port from ${String(this.config.startPort)} through 65535`, {
              cause: error,
-@@ -308,8 +309,18 @@ function listen(server: Server, port: number, host: string): Promise<AddressInfo
+@@ -310,8 +311,18 @@ function listen(server: Server, port: number, host: string): Promise<AddressInfo
    })
  }
  

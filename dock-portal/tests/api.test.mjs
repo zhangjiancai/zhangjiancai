@@ -127,6 +127,9 @@ test('portal API end-to-end (isolated instance)', { timeout: 90000 }, async (t) 
   assert.equal(scheduledByName.get('DSH-Web-LAN-TLS').control, 'service');
   assert.equal(scheduledByName.get('DSH-Prune-WslCrashes').control, 'schedule');
   assert.equal(scheduledByName.get('DSH-Auto-Update-Once').control, 'readonly');
+  assert.equal(scheduledByName.get('DSH-Auto-Update').control, 'tool');
+  assert.equal(scheduledByName.get('DSH-Auto-Update').toolId, 'updates');
+  assert.equal(scheduledByName.get('DSH-Auto-Update').triggerKind, 'weekly');
   assert.equal(scheduledByName.get('DSH-UPS-Watcher').control, 'tool');
   assert.equal(scheduledByName.get('DSH-UPS-Watcher').toolId, 'ups');
   for (const task of dashboard.tasks) {
@@ -216,6 +219,8 @@ test('portal API end-to-end (isolated instance)', { timeout: 90000 }, async (t) 
   assert.equal(r.res.status, 400);
   r = await json('/api/actions', { method: 'POST', cookie, csrf, body: { action: 'schedule.set', payload: { name: 'DSH-Auto-Update-Once', action: 'run' } } });
   assert.equal(r.res.status, 403, 'DSH auto-update tasks are deliberately read-only');
+  r = await json('/api/actions', { method: 'POST', cookie, csrf, body: { action: 'schedule.set', payload: { name: 'DSH-Auto-Update', action: 'disable' } } });
+  assert.equal(r.res.status, 409, 'weekly DSH updates are managed by the shared auto-update tool');
   r = await json('/api/actions', { method: 'POST', cookie, csrf, body: { action: 'schedule.set', payload: { name: 'DSH-Web-GUI', action: 'disable' } } });
   assert.equal(r.res.status, 409, 'tool-managed tasks cannot be disabled from the scheduled page');
   r = await json('/api/actions', { method: 'POST', cookie, csrf, body: { action: 'schedule.set', payload: { name: 'DSH-Personal-Portal', action: 'disable' } } });

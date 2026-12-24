@@ -13,7 +13,7 @@ export const SCHEDULED_GROUPS = Object.freeze({
   },
   maintenance: {
     label: '系统维护与更新',
-    description: '清理、体检与更新流程。更新 DSH 会重启 Web GUI，因此相关任务只做状态展示。',
+    description: '清理、体检与更新流程。每周的应用更新与 DSH 更新统一由“自动更新”工具的开关管理；DSH 更新会重启 Web GUI。',
   },
   startup: {
     label: '硬件与登录启动',
@@ -185,28 +185,28 @@ export const SCHEDULED_META = Object.freeze({
   },
   'DSH-Winget-AutoUpdate': {
     displayName: '应用自动更新（winget）',
-    description: '每周一 09:30 自动升级已安装应用。',
+    description: '每周一 09:30 自动升级已安装应用，与 DSH 更新共用开关。',
     longDescription:
-      '每周一 09:30 通过 winget 升级已安装应用并保存日志、通知微信。退出码 1 通常表示个别应用需要手动更新。由“自动更新”工具的开关管理。',
+      '每周一 09:30 通过 winget 升级已安装应用并保存日志、通知微信。退出码 1 通常表示个别应用需要手动更新。由“自动更新”工具的总开关管理；该开关同时控制每周 DSH 更新。',
     scheduleText: '每周一 09:30',
     group: 'maintenance', icon: 'refresh', tone: 'sky', control: 'tool', toolId: 'updates', triggerKind: 'weekly',
     logPath: '~/.dsh/logs/winget-update-*.log',
   },
   'DSH-Auto-Update': {
-    displayName: 'DSH 自动更新（登记任务）',
-    description: 'DSH 自动更新的登记任务，当前没有触发器。',
+    displayName: 'DSH 自动更新（每周）',
+    description: '每周一 10:30 自动更新、编译并重启 DSH。',
     longDescription:
-      'DSH 自动更新脚本负责检查上游、编译、重启 Web GUI 并验证；这个计划任务是它的登记 / 状态锚点。当前没有配置触发器，实际执行由一次性任务或手动运行脚本发起。',
-    scheduleText: '无触发器（仅登记）',
-    group: 'maintenance', icon: 'refresh', tone: 'slate', control: 'readonly', triggerKind: 'manual',
-    safety: '更新 DSH 会重启 Web GUI，可能中断当前会话并要求微信确认；渡口不提供从页面直接运行。',
+      '每周一 10:30 通过 auto-update-dsh.ps1 -Scheduled -NoConfirm 检查上游 master，自动安装依赖、编译、做新区启动冒烟测试，再重启 Web GUI 并验证 HTTP；失败会回滚到旧版本并通知微信。无需微信确认，本机 CUA 自动批准、子智能体批量选择和 inspector 补丁会按补丁文件重放。与 winget 更新共用“自动更新”工具的总开关。',
+    scheduleText: '每周一 10:30',
+    group: 'maintenance', icon: 'refresh', tone: 'sky', control: 'tool', toolId: 'updates', triggerKind: 'weekly',
+    safety: '更新 DSH 会重启 Web GUI，可能中断当前会话；请用“自动更新”工具的总开关启用或停用，不在定时服务页直接触发。',
     logPath: '~/.dsh/logs/auto-update.log',
   },
   'DSH-Auto-Update-Once': {
     displayName: 'DSH 自动更新（一次性）',
     description: '更新脚本按需重新注册的一次性更新任务。',
     longDescription:
-      'auto-update-dsh.ps1 -Schedule 会在 Web GUI 进程树之外注册这个一次性任务并执行更新、重启与验证；最近一次于 2026-11-26 完成。',
+      'auto-update-dsh.ps1 -Schedule 会在 Web GUI 进程树之外注册这个一次性任务并执行更新、重启与验证；最近一次于 2026-12-15 完成。它仍保留只读，避免在页面内误触更新而中断当前会话。',
     scheduleText: '一次性 · 由更新脚本按需重排',
     group: 'maintenance', icon: 'refresh', tone: 'slate', control: 'readonly', triggerKind: 'oneshot',
     safety:

@@ -2323,7 +2323,7 @@ function toolSettingsFieldsHTML(tool) {
       <small>UPS 放电时，剩余电量低于此值会发送一次“UPS 电量低”米家通知；10–90。保存时若守护正在运行会自动重启它。</small>
     </label>`;
   }
-  return `<div class="settings-readonly"><strong>${esc(tool.runtime.label)}</strong><p>${esc(tool.runtime.detail || '自动更新没有额外可保存选项。')}</p><p>使用上方的电源开关启用或停用每周自动更新计划；关闭不会执行或回滚任何升级。</p></div>`;
+  return `<div class="settings-readonly"><strong>${esc(tool.runtime.label)}</strong><p>${esc(tool.runtime.detail || '自动更新没有额外可保存选项。')}</p><p>使用上方的总开关同时启用或停用应用更新与 DSH 更新；关闭不会执行或回滚任何升级。</p></div>`;
 }
 
 const TOOL_SETTINGS_NOTES = {
@@ -2334,7 +2334,7 @@ const TOOL_SETTINGS_NOTES = {
   dexcast: '保存时如果守门服务正在运行，会自动重启它；进行中的投送会短暂中断，手机可重新连接。',
   wechat: '保存时如果桥接正在运行，会自动重启它；正在进行中的微信会话会短暂中断。',
   ups: '低电量阈值写入 mijia\\ups\\config.json；保存时若 UPS 守护正在运行会自动重启它以立即生效。',
-  updates: '自动更新的启用状态由上方电源开关控制。',
+  updates: '总开关同时控制每周的 winget 应用更新和 DSH 更新；DSH 更新前会先编译与冒烟测试，失败会回滚。',
 };
 
 function toolSettingsHTML(tool) {

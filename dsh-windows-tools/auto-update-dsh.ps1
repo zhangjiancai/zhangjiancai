@@ -67,8 +67,9 @@ $urlFile = Join-Path $logDir 'web-gui-url.txt'
 $historyFile = Join-Path $logDir 'web-url-history.log'
 $patchDir = Join-Path $PSScriptRoot 'patches'
 $managedPatch = Join-Path $patchDir '0001-inspector-windows-reserved-ports.patch'
+$customizationsPatch = Join-Path $patchDir '0002-local-customizations.patch'
 $managedCommitsFile = Join-Path $patchDir 'managed-commits.txt'
-$localCommitSubject = 'local: reapply inspector Windows-reserved ports fix (auto-update)'
+$localCommitSubject = 'local: reapply DSH local customizations (auto-update)'
 $taskName = 'DSH-Web-GUI'
 $bridgeTaskName = 'DSH-WeChat-Bridge'
 $oneShotTask = 'DSH-Auto-Update-Once'
@@ -1396,35 +1397,59 @@ try {
         $stash = Invoke-Git -Arguments @('stash', 'push', '-m', "auto-update backup $stamp", '--', 'package.json', 'pnpm-lock.yaml') -AllowFailure
         Write-Log ("已暂存本机 package.json/pnpm-lock.yaml 改动（stash）：" + $stash.Code)
       }
-      # 6) 快进/重置到上游，并重放本机 inspector 修复补丁。
+      # 6) 快进/重置到上游，并重放本机补丁。
+      # 0001 是可选的 inspector Windows 保留端口修复；0002 保存本机必需的 CUA 无人值守批准和子智能体批量选择，缺失或冲突时绝不静默丢弃。
       Write-Log ("更新源码：$headShort -> $targetShort（$incoming 个新提交）")
       Invoke-Git -Arguments @('reset', '--hard', $target) | Out-Null
       $patchApplied = $false
+      $customizationsApplied = $false
       if (Test-Path -LiteralPath $managedPatch) {
         $applyCheck = Invoke-Git -Arguments @('apply', '--check', $managedPatch) -AllowFailure
         if ($applyCheck.Code -eq 0) {
           Invoke-Git -Arguments @('apply', $managedPatch) | Out-Null
           $patchApplied = $true
         } else {
-          $applyCheck3 = Invoke-Git -Arguments @('apply', '--3way', '--check', $managedPatch) -AllowFailure
-          if ($applyCheck3.Code -eq 0) {
-            Invoke-Git -Arguments @('apply', '--3way', $managedPatch) | Out-Null
+          $apply3 = Invoke-Git -Arguments @('apply', '--3way', $managedPatch) -AllowFailure
+          $unmerged = @((Invoke-Git -Arguments @('diff', '--name-only', '--diff-filter=U') -AllowFailure).Text -split "`n" | Where-Object { $_.Trim() })
+          if ($apply3.Code -eq 0 -and $unmerged.Count -eq 0) {
             $patchApplied = $true
+            Write-Log '本机 inspector 补丁已用三方合并应用到新上游'
           } else {
+            Invoke-Git -Arguments @('reset', '--hard', $target) | Out-Null
             Write-Log ('本机 inspector 补丁无法应用到新上游，已跳过（可能上游已修复）：' + $applyCheck.Text) 'WARN'
           }
         }
       }
-      if ($patchApplied) {
+      if (-not (Test-Path -LiteralPath $customizationsPatch)) {
+        Invoke-Git -Arguments @('reset', '--hard', $head) | Out-Null
+        throw "缺少本机定制补丁：$customizationsPatch；已恢复旧版本源码，未编译。"
+      }
+      $customCheck = Invoke-Git -Arguments @('apply', '--check', $customizationsPatch) -AllowFailure
+      if ($customCheck.Code -eq 0) {
+        Invoke-Git -Arguments @('apply', $customizationsPatch) | Out-Null
+        $customizationsApplied = $true
+      } else {
+        Write-Log '本机定制补丁的上下文与上游不同，尝试三方合并'
+        $apply3 = Invoke-Git -Arguments @('apply', '--3way', $customizationsPatch) -AllowFailure
+        $unmerged = @((Invoke-Git -Arguments @('diff', '--name-only', '--diff-filter=U') -AllowFailure).Text -split "`n" | Where-Object { $_.Trim() })
+        if ($apply3.Code -eq 0 -and $unmerged.Count -eq 0) {
+          $customizationsApplied = $true
+          Write-Log '本机定制补丁已用三方合并应用到新上游'
+        } else {
+          Invoke-Git -Arguments @('reset', '--hard', $head) | Out-Null
+          throw ("本机定制补丁无法干净应用到 $targetShort，已恢复旧版本源码且未编译。冲突文件：$($unmerged -join '、')。请更新 $customizationsPatch 后重试。详情：" + $apply3.Text)
+        }
+      }
+      if ($patchApplied -or $customizationsApplied) {
         try {
           Invoke-Git -Arguments @('add', '-u') | Out-Null
           Invoke-Git -Arguments @('commit', '--no-verify', '-m', $localCommitSubject) | Out-Null
           $newHead = (Invoke-Git -Arguments @('rev-parse', 'HEAD')).Text
           $known = @(@($state.managedCommits) + @($newHead) + @($head) | Where-Object { $_ } | Select-Object -Unique)
           $state.managedCommits = $known
-          Write-Log ("本机 inspector 修复已重放为本地提交 " + $newHead.Substring(0, 7))
+          Write-Log ("本机定制补丁已重放为本地提交 " + $newHead.Substring(0, 7))
         } catch {
-          Write-Log ('提交重放的修复失败（继续更新）：' + $_.Exception.Message) 'WARN'
+          Write-Log ('提交重放的定制补丁失败（继续更新）：' + $_.Exception.Message) 'WARN'
         }
       }
       $state.lastRemoteSha = $target
@@ -1445,7 +1470,8 @@ try {
 
     # 7) 依赖 + 清理 + 编译。
     $stage = '安装依赖/清理/编译'
-    Notify ("DSH 自动更新：开始更新到 $targetShort（$incoming 个新提交），编译通常需要 10~40 分钟；编译完成后会在微信里请你确认是否重启。")
+    $restartNotice = if ($NoConfirm) { '编译和冒烟测试通过后会自动重启 Web GUI' } else { '编译完成后会在微信里请你确认是否重启' }
+    Notify ("DSH 自动更新：开始更新到 $targetShort（$incoming 个新提交），编译通常需要 10~40 分钟；$restartNotice。")
     if (-not (Invoke-BuildPipeline)) {
       throw "依赖安装或编译失败（详见 $logFile 和 $runLog）。Web GUI 未重启，旧进程仍在运行。"
     }
@@ -1488,8 +1514,13 @@ try {
 
   # 9) 重启 + 验证；失败自动回滚。
   $stage = '重启 Web GUI 并验证'
-  Write-Log '已获得微信确认，准备重启 Web GUI'
-  Notify ("DSH 自动更新：已确认，正在重启 Web GUI（约 30 秒），页面断开后刷新即可。")
+  if ($NoConfirm) {
+    Write-Log '无人值守模式：跳过确认，准备重启 Web GUI'
+    Notify ("DSH 自动更新：正在重启 Web GUI 到新版本（约 30 秒），页面断开后刷新即可。")
+  } else {
+    Write-Log '已获得微信确认，准备重启 Web GUI'
+    Notify ("DSH 自动更新：已确认，正在重启 Web GUI（约 30 秒），页面断开后刷新即可。")
+  }
   $restart = Restart-WebAndVerify -Label '更新后'
   $elapsed = [int]((Get-Date) - $startTime).TotalMinutes
   if ($restart.Ok) {
@@ -1557,10 +1588,6 @@ try {
     $mutex.Dispose()
   }
 }
-
-
-
-
 
 
 

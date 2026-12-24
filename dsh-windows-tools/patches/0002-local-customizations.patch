@@ -1,0 +1,731 @@
+diff --git a/apps/web/tests/plugin-config.e2e.ts b/apps/web/tests/plugin-config.e2e.ts
+index ebd6261db9..4b383078a1 100644
+--- a/apps/web/tests/plugin-config.e2e.ts
++++ b/apps/web/tests/plugin-config.e2e.ts
+@@ -365,7 +365,13 @@ describe('web e2e: plugin configuration pages', () => {
+     await toggle.click()
+     const models = panel.getByRole('group', { name: 'Agent 可选择的模型' })
+     await models.waitFor({ timeout: 10_000 })
++    // Enabling with no stored route authorizes every advertised model, so the
++    // first row starts checked and the list offers the inverse bulk action.
+     const firstModel = models.getByRole('checkbox').first()
++    await panel.getByRole('button', { name: '取消全选', exact: true }).waitFor({ timeout: 10_000 })
++    expect(await firstModel.isChecked()).toBe(true)
++    await panel.getByRole('button', { name: '取消全选', exact: true }).click()
++    await expect.poll(() => firstModel.isChecked(), { timeout: 5_000 }).toBe(false)
+     await firstModel.check()
+     const save = panel.getByRole('button', { name: '保存', exact: true })
+     await save.click()
+diff --git a/packages/client/ui-settings-subagent/README.md b/packages/client/ui-settings-subagent/README.md
+index 799aa1c8b3..e857690528 100644
+--- a/packages/client/ui-settings-subagent/README.md
++++ b/packages/client/ui-settings-subagent/README.md
+@@ -27,7 +27,7 @@ Open **Plugins** in the sidebar and select **Subagent** in the Official group to
+ 
+ **Limits** holds **Maximum recursion depth** and **Subagent parallelism limit** side by side, stacking on narrow screens; the information button beside each label discloses its rule — a two-row depth example, and the count that capacity bounds — and a draft that is not a whole number in range blocks the save and says so under the field. Depth yields to a tool's own maximum; capacity counts every live subagent under one main agent across all levels, the main agent excluded.
+ 
+-**Model selection** starts with **Default Subagent model**: children an agent starts without choosing a model run on the selected route instead of the parent agent's model, while a delegation tool with its own configured model keeps it. **Same as parent agent** clears the choice, and a saved route no adapter advertises stays selectable under **Saved but currently unavailable**. The section then stages its permission switch and the exact adapter routes together. Enabling requires at least one selected route; disabling keeps the selected routes for later. Routes the Host stored but no adapter advertises stay listed under **Saved but currently unavailable** and remain removable; a provider that failed to load is reported without hiding the others, and a failed load offers **Retry** in the default model menu regardless of the permission switch. Retrying in the menu keeps it open with a spinner in place of **Retry** for at least 800 ms.
++**Model selection** starts with **Default Subagent model**: children an agent starts without choosing a model run on the selected route instead of the parent agent's model, while a delegation tool with its own configured model keeps it. **Same as parent agent** clears the choice, and a saved route no adapter advertises stays selectable under **Saved but currently unavailable**. The section then stages its permission switch and the exact adapter routes together. Turning the switch on while no route is chosen authorizes every model the catalogue currently advertises, and **Select all** / **Deselect all** flips the whole advertised list later; any per-model change ends that all-model default, so a later catalogue refresh never re-authorizes a route the user withdrew. Enabling requires at least one selected route; disabling keeps the selected routes for later. Routes the Host stored but no adapter advertises stay listed under **Saved but currently unavailable** and remain removable; a provider that failed to load is reported without hiding the others, and a failed load offers **Retry** in the default model menu regardless of the permission switch. Retrying in the menu keeps it open with a spinner in place of **Retry** for at least 800 ms.
+ 
+ One **Save** writes both sections through their own namespaces, each fenced by the revision its draft read. The writes are independent: a section the Host refuses keeps its draft with the failure reported while the other lands, and a model draft a newer Host revision superseded is reported as a conflict to discard rather than overwriting the newer routes. Leaving the page drops every draft.
+ 
+diff --git a/packages/client/ui-settings-subagent/README.zh.md b/packages/client/ui-settings-subagent/README.zh.md
+index 3c751ac49c..8f3f1b0a8f 100644
+--- a/packages/client/ui-settings-subagent/README.zh.md
++++ b/packages/client/ui-settings-subagent/README.zh.md
+@@ -27,7 +27,7 @@ kind: "package-reference"
+ 
+ **运行限制**把**最大递归深度**和**子智能体并行数量上限**并排放置，窄屏时上下堆叠；每个标签旁的信息按钮展开它的规则——深度是一张两行示例表，容量是计数口径——填了不在范围内的整数会阻止保存并在字段下说明。深度让位于工具自己的上限；容量统计同一主 Agent 下所有层级存活的子智能体，主 Agent 不计入。
+ 
+-**模型选择**以**子智能体默认模型**开头：Agent 启动子智能体时未指定模型，子智能体就使用所选路由，而不是父 Agent 的模型；自带模型配置的委派工具仍使用自己的模型。**与父 Agent 相同**清除该选择；没有适配器公布的已保存路由仍可在**已保存但当前不可用**下选中。随后该部分把权限开关和精确的适配器路由一起暂存。开启时至少要选一条路由；关闭会保留已选路由以备后用。Host 已存储但没有适配器公布的路由留在**已保存但当前不可用**分组里并且仍可移除；加载失败的提供方会被报告而不隐藏其他提供方，加载失败时，默认模型菜单底部提供**重试**，点击后菜单保持展开，重试文字原位切换为至少显示 800 毫秒的加载动画。开启模型多选后，仍在同一菜单中重试。
++**模型选择**以**子智能体默认模型**开头：Agent 启动子智能体时未指定模型，子智能体就使用所选路由，而不是父 Agent 的模型；自带模型配置的委派工具仍使用自己的模型。**与父 Agent 相同**清除该选择；没有适配器公布的已保存路由仍可在**已保存但当前不可用**下选中。随后该部分把权限开关和精确的适配器路由一起暂存。开关打开时若还没有任何路由，就默认选中目录当前公布的全部模型；列表顶部的**全选**/**取消全选**随后可一次性翻转所有可用模型；任一单个模型的改动会结束这个「默认全选」状态，之后目录刷新不会把用户刚取消的路由重新选上。开启时至少要选一条路由；关闭会保留已选路由以备后用。Host 已存储但没有适配器公布的路由留在**已保存但当前不可用**分组里并且仍可移除；加载失败的提供方会被报告而不隐藏其他提供方，加载失败时，默认模型菜单底部提供**重试**，点击后菜单保持展开，重试文字原位切换为至少显示 800 毫秒的加载动画。开启模型多选后，仍在同一菜单中重试。
+ 
+ 一次**保存**通过各自的命名空间写入两个部分，每次写入都以其草稿读取时的修订号作栅栏。两次写入相互独立：Host 拒绝的部分保留草稿并报告失败，另一部分照常落地；被更新的 Host 修订号超越的模型草稿会以冲突形式报告并要求放弃，而不是覆盖较新的路由。离开页面即丢弃所有草稿。
+ 
+diff --git a/packages/client/ui-settings-subagent/src/client/SubagentCard.tsx b/packages/client/ui-settings-subagent/src/client/SubagentCard.tsx
+index 023a622fdb..d6dc041d5e 100644
+--- a/packages/client/ui-settings-subagent/src/client/SubagentCard.tsx
++++ b/packages/client/ui-settings-subagent/src/client/SubagentCard.tsx
+@@ -43,7 +43,8 @@ export function SubagentCard(props: SubagentCardProps) {
+           <section className={css.section} aria-labelledby={`${headingId}-models`}>
+             <h3 className={css.heading} id={`${headingId}-models`}>{t('subagentModelSelectionTitle')}</h3>
+             <SubagentModelSelectionFields t={t} state={{ ...models, saving: state.saving }}
+-              toggleEnabled={props.toggleEnabled} toggleModel={props.toggleModel} retryCatalog={props.retryCatalog}
++              toggleEnabled={props.toggleEnabled} toggleModel={props.toggleModel}
++              toggleAll={props.toggleAll} retryCatalog={props.retryCatalog}
+               selectDefault={props.selectDefault} />
+           </section>
+         )
+diff --git a/packages/client/ui-settings-subagent/src/client/SubagentModelSelectionFields.module.css b/packages/client/ui-settings-subagent/src/client/SubagentModelSelectionFields.module.css
+index bca789ac45..11246ed8b8 100644
+--- a/packages/client/ui-settings-subagent/src/client/SubagentModelSelectionFields.module.css
++++ b/packages/client/ui-settings-subagent/src/client/SubagentModelSelectionFields.module.css
+@@ -55,12 +55,34 @@
+   border-radius: var(--dsw-radius-lg);
+ }
+ 
+-.models legend {
+-  padding: 0 4px;
++.listHeader {
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  gap: 12px;
++}
++
++.listTitle {
+   font-size: 12px;
+   color: var(--dsw-alias-label-secondary);
+ }
+ 
++.bulk {
++  flex: none;
++  padding: 0;
++  border: 0;
++  background: transparent;
++  font-size: 12px;
++  line-height: 1.5;
++  color: var(--dsw-alias-brand-primary);
++  cursor: pointer;
++}
++
++.bulk:disabled {
++  color: var(--dsw-alias-label-tertiary);
++  cursor: default;
++}
++
+ .modelGroup {
+   display: grid;
+   gap: 6px;
+diff --git a/packages/client/ui-settings-subagent/src/client/SubagentModelSelectionFields.tsx b/packages/client/ui-settings-subagent/src/client/SubagentModelSelectionFields.tsx
+index a70c2b5a4e..b189b8aae6 100644
+--- a/packages/client/ui-settings-subagent/src/client/SubagentModelSelectionFields.tsx
++++ b/packages/client/ui-settings-subagent/src/client/SubagentModelSelectionFields.tsx
+@@ -13,7 +13,7 @@ import fieldCss from './SubagentDefaultModelField.module.css'
+ 
+ /** Plain model state and callbacks supplied by the owning Subagent card. */
+ export type SubagentModelSelectionFieldsProps = PropsLocale<'settings.subagent'>
+-  & Pick<SubagentModelSelectionCardFace, 'toggleEnabled' | 'toggleModel' | 'retryCatalog' | 'selectDefault'>
++  & Pick<SubagentModelSelectionCardFace, 'toggleEnabled' | 'toggleModel' | 'toggleAll' | 'retryCatalog' | 'selectDefault'>
+   & { state: SubagentModelSelectionCardState }
+ 
+ /** Candidates split into advertised provider groups and stored routes no adapter advertises. */
+@@ -106,6 +106,8 @@ export function SubagentModelSelectionFields(props: SubagentModelSelectionFields
+         : null}
+     </>
+   )
++  const advertised = state.candidates.filter(candidate => candidate.available)
++  const allSelected = advertised.length > 0 && advertised.every(candidate => candidate.selected)
+   const closeMenu = useCallback((): void => { setOpen(false) }, [])
+   const selectDefaultRoute = useCallback((key: string): void => {
+     setOpen(false)
+@@ -154,31 +156,50 @@ export function SubagentModelSelectionFields(props: SubagentModelSelectionFields
+           {t(state.enabled ? 'subagentModelSelectionChoose' : 'subagentModelSelectionOff')}
+         </p>
+       </div>
+-      {state.enabled && (
+-        <div className={css.selection}>
+-          {catalogFeedback}
+-          {state.candidates.length > 0
+-            ? (
+-              <fieldset className={css.models}>
+-                <legend>{t('subagentModelSelectionAllowed')}</legend>
+-                {[...availableGroups].map(([provider, group]) => (
+-                  <div key={provider} className={css.modelGroup}>
+-                    <div className={css.providerName}>{group.providerName}</div>
+-                    {group.candidates.map(renderCandidate)}
++      {state.enabled
++        ? (
++          <div className={css.selection}>
++            {catalogFeedback}
++            {state.candidates.length > 0
++              ? (
++                <>
++                  <div className={css.listHeader}>
++                    <span className={css.listTitle}>{t('subagentModelSelectionAllowed')}</span>
++                    {state.catalogStatus === 'ready'
++                      ? (
++                        <button type="button" className={css.bulk}
++                          disabled={!state.writable || state.saving || advertised.length === 0}
++                          onClick={props.toggleAll}>
++                          {t(allSelected ? 'subagentModelSelectionDeselectAll' : 'subagentModelSelectionSelectAll')}
++                        </button>
++                      )
++                      : null}
+                   </div>
+-                ))}
+-                {unavailable.length > 0 && (
+-                  <div className={css.modelGroup}>
+-                    <div className={css.providerName}>{t('subagentModelSelectionUnavailableGroup')}</div>
+-                    {unavailable.map(renderCandidate)}
+-                  </div>
+-                )}
+-              </fieldset>
+-            )
+-            : state.catalogStatus === 'ready' && <p className={css.notice}>{t('subagentModelSelectionEmpty')}</p>}
+-          {state.catalogStatus === 'ready' && state.invalid ? <p className={css.invalid}>{t('subagentModelSelectionRequired')}</p> : null}
+-        </div>
+-      )}
++                  <fieldset className={css.models} aria-label={t('subagentModelSelectionAllowed')}>
++                    {[...availableGroups].map(([provider, group]) => (
++                      <div key={provider} className={css.modelGroup}>
++                        <div className={css.providerName}>{group.providerName}</div>
++                        {group.candidates.map(renderCandidate)}
++                      </div>
++                    ))}
++                    {unavailable.length > 0
++                      ? (
++                        <div className={css.modelGroup}>
++                          <div className={css.providerName}>{t('subagentModelSelectionUnavailableGroup')}</div>
++                          {unavailable.map(renderCandidate)}
++                        </div>
++                      )
++                      : null}
++                  </fieldset>
++                </>
++              )
++              : state.catalogStatus === 'ready'
++                ? <p className={css.notice}>{t('subagentModelSelectionEmpty')}</p>
++                : null}
++            {state.catalogStatus === 'ready' && state.invalid ? <p className={css.invalid}>{t('subagentModelSelectionRequired')}</p> : null}
++          </div>
++        )
++        : null}
+       {state.conflicted
+         ? <p className={css.conflict} role="status">{t('subagentModelSelectionConflict')}</p>
+         : null}
+diff --git a/packages/client/ui-settings-subagent/src/client/locales.ts b/packages/client/ui-settings-subagent/src/client/locales.ts
+index 94376708ef..0fade10279 100644
+--- a/packages/client/ui-settings-subagent/src/client/locales.ts
++++ b/packages/client/ui-settings-subagent/src/client/locales.ts
+@@ -17,6 +17,7 @@ export type SubagentSettingsLocaleKey =
+   | 'subagentModelSelectionTitle'
+   | 'subagentDefaultModel' | 'subagentDefaultModelInherit' | 'subagentDefaultModelHint'
+   | 'subagentModelSelectionToggle' | 'subagentModelSelectionChoose' | 'subagentModelSelectionAllowed'
++  | 'subagentModelSelectionSelectAll' | 'subagentModelSelectionDeselectAll'
+   | 'subagentModelSelectionLoading' | 'subagentModelSelectionLoadFailed' | 'subagentModelSelectionRetry'
+   | 'subagentModelSelectionPartial' | 'subagentModelSelectionUnavailable'
+   | 'subagentModelSelectionUnavailableGroup' | 'subagentModelSelectionEmpty'
+@@ -52,6 +53,9 @@ export const en: Record<SubagentSettingsLocaleKey, string> = {
+   subagentModelSelectionToggle: 'Allow agents to choose models for Subagents',
+   subagentModelSelectionChoose: 'When enabled, agents can choose a provider, model, and reasoning effort for each Subagent from the authorized models below. Changes apply immediately to every session.',
+   subagentModelSelectionAllowed: 'Models agents may choose',
++  subagentModelSelectionSelectAll: 'Select all',
++  subagentModelSelectionDeselectAll: 'Deselect all',
++
+   subagentModelSelectionLoading: 'Loading models…',
+   subagentModelSelectionLoadFailed: 'Models could not be loaded',
+   subagentModelSelectionRetry: 'Retry',
+@@ -94,6 +98,9 @@ export const zh: Record<SubagentSettingsLocaleKey, string> = {
+   subagentModelSelectionToggle: '允许 Agent 为子智能体选择模型',
+   subagentModelSelectionChoose: '开启后，Agent 可以从下方授权模型中，为每个子智能体选择提供方、模型和推理强度。修改会立即对所有会话生效。',
+   subagentModelSelectionAllowed: 'Agent 可选择的模型',
++  subagentModelSelectionSelectAll: '全选',
++  subagentModelSelectionDeselectAll: '取消全选',
++
+   subagentModelSelectionLoading: '正在加载模型…',
+   subagentModelSelectionLoadFailed: '无法加载模型',
+   subagentModelSelectionRetry: '重试',
+@@ -145,6 +152,9 @@ export const ja = {
+   'subagentModelSelectionToggle': 'エージェントによるサブエージェントのモデル選択を許可',
+   'subagentModelSelectionChoose': '有効にすると、エージェントは以下の許可されたモデルからサブエージェントごとにプロバイダー、モデル、推論強度を選択できます。変更はすべてのセッションに直ちに適用されます。',
+   'subagentModelSelectionAllowed': 'エージェントが選択可能なモデル',
++  subagentModelSelectionSelectAll: 'すべて選択',
++  subagentModelSelectionDeselectAll: 'すべて解除',
++
+   'subagentModelSelectionLoading': 'モデルを読み込み中…',
+   'subagentModelSelectionLoadFailed': 'モデルを読み込めませんでした',
+   'subagentModelSelectionRetry': '再試行',
+@@ -187,6 +197,9 @@ export const es = {
+   subagentModelSelectionToggle: 'Permitir a los agentes elegir modelos para Subagentes',
+   subagentModelSelectionChoose: 'Cuando está habilitado, los agentes pueden elegir un proveedor, modelo y esfuerzo de razonamiento para cada subagente entre los modelos autorizados a continuación. Los cambios se aplican de inmediato a todas las sesiones.',
+   subagentModelSelectionAllowed: 'Los agentes modelos pueden elegir',
++  subagentModelSelectionSelectAll: 'Seleccionar todo',
++  subagentModelSelectionDeselectAll: 'Deseleccionar todo',
++
+   subagentModelSelectionLoading: 'Cargando modelos…',
+   subagentModelSelectionLoadFailed: 'No se pudieron cargar los modelos',
+   subagentModelSelectionRetry: 'Reintentar',
+@@ -229,6 +242,9 @@ export const fr = {
+   subagentModelSelectionToggle: 'Autoriser les agents à choisir des modèles pour les sous-agents',
+   subagentModelSelectionChoose: "Lorsque cette option est activée, les agents peuvent choisir un fournisseur, un modèle et un effort de raisonnement pour chaque sous-agent parmi les modèles autorisés ci-dessous. Les modifications s'appliquent immédiatement à toutes les sessions.",
+   subagentModelSelectionAllowed: 'Les agents modèles peuvent choisir',
++  subagentModelSelectionSelectAll: 'Tout sélectionner',
++  subagentModelSelectionDeselectAll: 'Tout désélectionner',
++
+   subagentModelSelectionLoading: 'Chargement des modèles…',
+   subagentModelSelectionLoadFailed: "Les modèles n'ont pas pu être chargés",
+   subagentModelSelectionRetry: 'Réessayer',
+@@ -271,6 +287,9 @@ export const de = {
+   subagentModelSelectionToggle: 'Erlauben Sie Agenten, Modelle für Subagenten auszuwählen',
+   subagentModelSelectionChoose: 'Wenn diese Option aktiviert ist, können Agenten aus den unten aufgeführten autorisierten Modellen einen Anbieter, ein Modell und einen Argumentationsaufwand für jeden Subagenten auswählen. Änderungen gelten sofort für alle Sitzungen.',
+   subagentModelSelectionAllowed: 'Modelagenten können wählen',
++  subagentModelSelectionSelectAll: 'Alle auswählen',
++  subagentModelSelectionDeselectAll: 'Alle abwählen',
++
+   subagentModelSelectionLoading: 'Modelle werden geladen…',
+   subagentModelSelectionLoadFailed: 'Modelle konnten nicht geladen werden',
+   subagentModelSelectionRetry: 'Erneut versuchen',
+@@ -313,6 +332,8 @@ export const ru = {
+   subagentModelSelectionToggle: 'Разрешить агентам выбирать модели для субагентов',
+   subagentModelSelectionChoose: 'Если этот параметр включен, агенты могут выбирать провайдера, модель и уровень рассуждений для каждого субагента из разрешенных моделей, указанных ниже. Изменения сразу применяются ко всем сессиям.',
+   subagentModelSelectionAllowed: 'Модели, которые агенты могут выбирать',
++  subagentModelSelectionSelectAll: 'Выбрать все',
++  subagentModelSelectionDeselectAll: 'Отменить выбор всех',
+   subagentModelSelectionLoading: 'Загрузка моделей…',
+   subagentModelSelectionLoadFailed: 'Не удалось загрузить модели',
+   subagentModelSelectionRetry: 'Повторить',
+@@ -355,6 +376,9 @@ export const pt = {
+   subagentModelSelectionToggle: 'Permitir que os agentes escolham modelos para subagentes',
+   subagentModelSelectionChoose: 'Quando ativado, os agentes podem escolher um provedor, um modelo e um esforço de raciocínio para cada subagente dentre os modelos autorizados abaixo. As alterações se aplicam imediatamente a todas as sessões.',
+   subagentModelSelectionAllowed: 'Os agentes de modelos podem escolher',
++  subagentModelSelectionSelectAll: 'Selecionar tudo',
++  subagentModelSelectionDeselectAll: 'Desmarcar tudo',
++
+   subagentModelSelectionLoading: 'Carregando modelos…',
+   subagentModelSelectionLoadFailed: 'Não foi possível carregar os modelos',
+   subagentModelSelectionRetry: 'Tentar novamente',
+diff --git a/packages/client/ui-settings-subagent/src/client/subagent-card-controller.ts b/packages/client/ui-settings-subagent/src/client/subagent-card-controller.ts
+index b2ba18e8c6..d48a149e3c 100644
+--- a/packages/client/ui-settings-subagent/src/client/subagent-card-controller.ts
++++ b/packages/client/ui-settings-subagent/src/client/subagent-card-controller.ts
+@@ -13,6 +13,7 @@ export interface SubagentCardFace {
+   resetLimit: SubagentLimitsCardFace['resetField']
+   toggleEnabled: SubagentModelSelectionCardFace['toggleEnabled']
+   toggleModel: SubagentModelSelectionCardFace['toggleModel']
++  toggleAll: SubagentModelSelectionCardFace['toggleAll']
+   selectDefault: SubagentModelSelectionCardFace['selectDefault']
+   retryCatalog: SubagentModelSelectionCardFace['retryCatalog']
+   /** Save valid drafts through their owning namespace controllers. */
+@@ -59,6 +60,7 @@ export function subagentCardFace(
+     resetLimit: limits.resetField,
+     toggleEnabled: models.toggleEnabled,
+     toggleModel: models.toggleModel,
++    toggleAll: models.toggleAll,
+     selectDefault: models.selectDefault,
+     retryCatalog: models.retryCatalog,
+     save: () => {
+diff --git a/packages/client/ui-settings-subagent/src/client/subagent-model-selection-card-controller.ts b/packages/client/ui-settings-subagent/src/client/subagent-model-selection-card-controller.ts
+index 933eb0c27b..810c8b0a45 100644
+--- a/packages/client/ui-settings-subagent/src/client/subagent-model-selection-card-controller.ts
++++ b/packages/client/ui-settings-subagent/src/client/subagent-model-selection-card-controller.ts
+@@ -66,6 +66,8 @@ export interface SubagentModelSelectionCardFace {
+   toggleEnabled: () => void
+   /** Stage one exact route as allowed or denied. */
+   toggleModel: (key: string) => void
++  /** Authorize every advertised route, or withdraw them all when every one already is. */
++  toggleAll: () => void
+   /** Stage the default route by candidate key, or undefined to inherit the parent route. */
+   selectDefault: (key: string | undefined) => void
+   /** Retry the adapter directory. */
+@@ -149,6 +151,13 @@ export class SubagentModelSelectionCardController {
+   private saving = false
+   private failed = false
+   private conflicted = false
++  /**
++   * Whether enabling the switch filled the draft with every advertised route and
++   * the user has not adjusted it since. A directory that arrives late — or a
++   * retry after a partial load — then extends the same all-model draft instead
++   * of silently leaving later providers unauthorized.
++   */
++  private autoSelectAll = false
+   private disposed = false
+   private saveGeneration = 0
+   private catalogGeneration = 0
+@@ -194,6 +203,7 @@ export class SubagentModelSelectionCardController {
+       hooks: { subagentModelSelectionCard: this.store },
+       toggleEnabled: () => { this.toggleEnabled() },
+       toggleModel: (key) => { this.toggleModel(key) },
++      toggleAll: () => { this.toggleAll() },
+       selectDefault: (key) => { this.selectDefault(key) },
+       retryCatalog: () => { void this.loadCatalog() },
+       save: () => { void this.save() },
+@@ -253,9 +263,21 @@ export class SubagentModelSelectionCardController {
+   private toggleEnabled(): void {
+     const snapshot = this.scope.getSnapshot()
+     if (this.disposed || snapshot.status !== 'ready' || !snapshot.writable || this.saving) return
+-    this.beginDraft()
++    const routes = this.beginDraft()
+     this.draftEnabled = !this.draftEnabled
+     this.failed = false
++    if (this.draftEnabled) {
++      // Enabling an authorization list that holds no route yet starts from every
++      // advertised model: delegating to models is the point of the switch, and a
++      // per-model allowlist starts out identical to "all of them".
++      if (routes.size === 0) {
++        this.autoSelectAll = true
++        this.selectAllAdvertised(routes)
++      }
++      if (this.catalogStatus === 'idle') void this.loadCatalog()
++    } else {
++      this.autoSelectAll = false
++    }
+     this.publish()
+   }
+ 
+@@ -277,15 +299,46 @@ export class SubagentModelSelectionCardController {
+     const routes = this.beginDraft()
+     if (routes.has(key)) routes.delete(key)
+     else routes.set(key, { provider: candidate.provider, model: candidate.model })
++    // Any per-model decision ends the all-model default; a later catalogue
++    // refresh must not re-authorize a route the user just withdrew.
++    this.autoSelectAll = false
+     this.failed = false
+     this.publish()
+   }
+ 
++  private toggleAll(): void {
++    const snapshot = this.scope.getSnapshot()
++    if (this.disposed || !this.enabled() || this.catalogStatus !== 'ready'
++      || snapshot.status !== 'ready' || !snapshot.writable || this.saving) return
++    const advertised = this.advertisedRoutes()
++    if (advertised.length === 0) return
++    const routes = this.beginDraft()
++    const withdraw = advertised.every(route => routes.has(subagentModelKey(route)))
++    for (const route of advertised) {
++      const key = subagentModelKey(route)
++      if (withdraw) routes.delete(key)
++      else routes.set(key, route)
++    }
++    this.autoSelectAll = false
++    this.failed = false
++    this.publish()
++  }
++
++  /** Every route the live catalogue currently advertises, in catalogue order. */
++  private advertisedRoutes(): AllowedSubagentModel[] {
++    return this.catalogGroups.flatMap(group => group.models.map(model => ({ provider: group.id, model: model.id })))
++  }
++
++  private selectAllAdvertised(routes: Map<string, AllowedSubagentModel>): void {
++    for (const route of this.advertisedRoutes()) routes.set(subagentModelKey(route), route)
++  }
++
+   private clearDraft(): void {
+     this.draftEnabled = undefined
+     this.draftRoutes = undefined
+     this.draftDefault = undefined
+     this.draftRevision = undefined
++    this.autoSelectAll = false
+     this.failed = false
+     this.conflicted = false
+   }
+@@ -386,6 +439,11 @@ export class SubagentModelSelectionCardController {
+       this.catalogGroups = response.value.groups
+       this.catalogPartial = response.value.failures.length > 0
+       this.catalogStatus = 'ready'
++      // A catalogue that arrives after the switch was flipped completes the
++      // all-model default the user enabled; a retry extends it the same way.
++      if (this.autoSelectAll && this.draftEnabled === true && this.draftRoutes !== undefined) {
++        this.selectAllAdvertised(this.draftRoutes)
++      }
+     } else {
+       this.catalogStatus = 'error'
+     }
+diff --git a/packages/client/ui-settings-subagent/tests/controllers.client.spec.ts b/packages/client/ui-settings-subagent/tests/controllers.client.spec.ts
+index 3b206d22b8..7f966bc720 100644
+--- a/packages/client/ui-settings-subagent/tests/controllers.client.spec.ts
++++ b/packages/client/ui-settings-subagent/tests/controllers.client.spec.ts
+@@ -109,7 +109,7 @@ describe('SubagentModelSelectionCardController', () => {
+     await vi.waitFor(() => {
+       expect(face.hooks.subagentModelSelectionCard.getSnapshot().candidates).toHaveLength(1)
+     })
+-    face.toggleModel('alpha\0fast')
++    expect(face.hooks.subagentModelSelectionCard.getSnapshot().candidates[0]?.selected).toBe(true)
+     face.save()
+     await vi.waitFor(() => {
+       expect(host.mutate).toHaveBeenCalledWith([
+@@ -215,6 +215,177 @@ describe('SubagentModelSelectionCardController', () => {
+     expect(state().dirty).toBe(false)
+   })
+ 
++  it('authorizes every advertised model when the switch is turned on', async () => {
++    const host = stubConfigForm<SubagentModelSelectionSettings>()
++    acceptWrites(host)
++    const models = modelsApi({
++      groups: [
++        { id: 'alpha', name: 'Alpha API', models: [{ id: 'fast', name: 'Fast' }, { id: 'deep', name: 'Deep' }] },
++        { id: 'beta', name: 'Beta API', models: [{ id: 'new', name: 'New' }] },
++      ],
++    })
++    const controller = new SubagentModelSelectionCardController(host.scope, models.ctx)
++    host.publish({
++      status: 'ready', writable: true, revision: 1,
++      value: { enabled: false, allowedModels: [] }, user: {},
++    })
++    const face = controller.inject()
++    const state = () => face.hooks.subagentModelSelectionCard.getSnapshot()
++
++    face.toggleEnabled()
++    await vi.waitFor(() => { expect(state().catalogStatus).toBe('ready') })
++    expect(state().candidates.map(candidate => [candidate.key, candidate.selected])).toEqual([
++      ['alpha\0fast', true],
++      ['alpha\0deep', true],
++      ['beta\0new', true],
++    ])
++    expect(state().invalid).toBe(false)
++
++    face.save()
++    await vi.waitFor(() => {
++      expect(host.mutate).toHaveBeenCalledWith([
++        { op: 'set', path: ['enabled'], value: true },
++        {
++          op: 'set',
++          path: ['allowedModels'],
++          value: [
++            { provider: 'alpha', model: 'fast' },
++            { provider: 'alpha', model: 'deep' },
++            { provider: 'beta', model: 'new' },
++          ],
++        },
++      ], 1)
++    })
++    expect(state()).toMatchObject({
++      enabled: true, dirty: false, saving: false, failed: false, invalid: false,
++    })
++  })
++
++  it('extends the all-model default when the catalogue arrives after the switch', async () => {
++    const host = stubConfigForm<SubagentModelSelectionSettings>()
++    acceptWrites(host)
++    host.publish({
++      status: 'ready', writable: true, revision: 2,
++      value: { enabled: false, allowedModels: [] }, user: {},
++    })
++    const catalog = deferred<never>()
++    const controller = new SubagentModelSelectionCardController(
++      host.scope, ctxWith({ models: { catalog: () => catalog.promise } }),
++    )
++    const face = controller.inject()
++    const state = () => face.hooks.subagentModelSelectionCard.getSnapshot()
++
++    face.toggleEnabled()
++    expect(state().catalogStatus).toBe('loading')
++    catalog.resolve({
++      ok: true,
++      value: { groups: [{ id: 'alpha', name: 'Alpha', models: [{ id: 'fast', name: 'Fast' }] }], failures: [] },
++    } as never)
++
++    await vi.waitFor(() => { expect(state().catalogStatus).toBe('ready') })
++    expect(state().candidates).toEqual([
++      expect.objectContaining({ key: 'alpha\0fast', available: true, selected: true }),
++    ])
++  })
++
++  it('stops extending the all-model default after a manual model choice', async () => {
++    const host = stubConfigForm<SubagentModelSelectionSettings>()
++    acceptWrites(host)
++    const models = modelsApi({
++      groups: [{ id: 'alpha', name: 'Alpha API', models: [{ id: 'fast', name: 'Fast' }, { id: 'deep', name: 'Deep' }] }],
++    })
++    const controller = new SubagentModelSelectionCardController(host.scope, models.ctx)
++    host.publish({
++      status: 'ready', writable: true, revision: 3,
++      value: { enabled: false, allowedModels: [] }, user: {},
++    })
++    const face = controller.inject()
++    const state = () => face.hooks.subagentModelSelectionCard.getSnapshot()
++
++    face.toggleEnabled()
++    await vi.waitFor(() => { expect(state().catalogStatus).toBe('ready') })
++    face.toggleModel('alpha\0deep')
++    expect(state().candidates.find(candidate => candidate.key === 'alpha\0deep')?.selected).toBe(false)
++
++    controller.refreshCatalog()
++    await vi.waitFor(() => { expect(state().catalogStatus).toBe('ready') })
++    expect(state().candidates.map(candidate => [candidate.key, candidate.selected])).toEqual([
++      ['alpha\0fast', true],
++      ['alpha\0deep', false],
++    ])
++  })
++
++  it('withdraws and restores every advertised route without touching unavailable choices', async () => {
++    const host = stubConfigForm<SubagentModelSelectionSettings>()
++    acceptWrites(host)
++    const models = modelsApi({
++      groups: [{ id: 'alpha', name: 'Alpha API', models: [{ id: 'fast', name: 'Fast' }, { id: 'deep', name: 'Deep' }] }],
++    })
++    const controller = new SubagentModelSelectionCardController(host.scope, models.ctx)
++    host.publish({
++      status: 'ready', writable: true, revision: 4,
++      value: { enabled: true, allowedModels: [{ provider: 'legacy', model: 'old' }] }, user: {},
++    })
++    const face = controller.inject()
++    const state = () => face.hooks.subagentModelSelectionCard.getSnapshot()
++    const selected = () => state().candidates
++      .filter(candidate => candidate.selected)
++      .map(candidate => candidate.key)
++      .sort()
++
++    await vi.waitFor(() => { expect(state().catalogStatus).toBe('ready') })
++    expect(selected()).toEqual(['legacy\0old'])
++
++    face.toggleAll()
++    expect(selected()).toEqual(['alpha\0deep', 'alpha\0fast', 'legacy\0old'])
++    expect(state().dirty).toBe(true)
++
++    face.toggleAll()
++    expect(selected()).toEqual(['legacy\0old'])
++  })
++
++  it('ignores bulk selection when there is no writable draft to change', async () => {
++    const host = stubConfigForm<SubagentModelSelectionSettings>()
++    const models = modelsApi({
++      groups: [{ id: 'alpha', name: 'Alpha API', models: [{ id: 'fast', name: 'Fast' }] }],
++    })
++    const controller = new SubagentModelSelectionCardController(host.scope, models.ctx)
++    const face = controller.inject()
++    const state = () => face.hooks.subagentModelSelectionCard.getSnapshot()
++
++    face.toggleAll()
++    host.publish({ status: 'ready', writable: false, value: { enabled: true, allowedModels: [] }, user: {} })
++    await vi.waitFor(() => { expect(state().catalogStatus).toBe('ready') })
++    face.toggleAll()
++    expect(state().dirty).toBe(false)
++    expect(state().candidates[0]?.selected).toBe(false)
++
++    host.publish({ status: 'loading', writable: true })
++    face.toggleAll()
++    expect(state().dirty).toBe(false)
++
++    host.publish({ status: 'ready' })
++    face.toggleAll()
++    expect(state().candidates[0]?.selected).toBe(true)
++    face.toggleAll()
++    expect(state().candidates[0]?.selected).toBe(false)
++  })
++
++  it('offers no bulk change when no provider advertises a model', async () => {
++    const host = stubConfigForm<SubagentModelSelectionSettings>()
++    const controller = new SubagentModelSelectionCardController(host.scope, modelsApi().ctx)
++    host.publish({ status: 'ready', writable: true, value: { enabled: false, allowedModels: [] }, user: {} })
++    const face = controller.inject()
++    const state = () => face.hooks.subagentModelSelectionCard.getSnapshot()
++
++    face.toggleEnabled()
++    await vi.waitFor(() => { expect(state().catalogStatus).toBe('ready') })
++    face.toggleAll()
++
++    expect(state()).toMatchObject({ dirty: true, invalid: true })
++    expect(state().candidates).toEqual([])
++  })
++
+   it('starts an empty draft when a ready test scope has no decoded value', () => {
+     const host = stubConfigForm<SubagentModelSelectionSettings>()
+     const controller = new SubagentModelSelectionCardController(host.scope, modelsApi().ctx)
+@@ -241,7 +412,6 @@ describe('SubagentModelSelectionCardController', () => {
+     await vi.waitFor(() => {
+       expect(face.hooks.subagentModelSelectionCard.getSnapshot().candidates).toHaveLength(1)
+     })
+-    face.toggleModel('alpha\0fast')
+     face.save()
+     await vi.waitFor(() => {
+       expect(face.hooks.subagentModelSelectionCard.getSnapshot().failed).toBe(true)
+@@ -339,7 +509,6 @@ describe('SubagentModelSelectionCardController', () => {
+     await vi.waitFor(() => {
+       expect(face.hooks.subagentModelSelectionCard.getSnapshot().candidates).toHaveLength(1)
+     })
+-    face.toggleModel('alpha\0fast')
+ 
+     host.publish({
+       revision: 5,
+@@ -371,7 +540,6 @@ describe('SubagentModelSelectionCardController', () => {
+     const face = controller.inject()
+     face.toggleEnabled()
+     await vi.waitFor(() => { expect(face.hooks.subagentModelSelectionCard.getSnapshot().candidates).toHaveLength(1) })
+-    face.toggleModel('alpha\0fast')
+ 
+     host.publish({
+       revision: 5,
+@@ -406,7 +574,6 @@ describe('SubagentModelSelectionCardController', () => {
+     const state = () => face.hooks.subagentModelSelectionCard.getSnapshot()
+     face.toggleEnabled()
+     await vi.waitFor(() => { expect(state().candidates).toHaveLength(1) })
+-    face.toggleModel('alpha\0fast')
+ 
+     controller.refreshCatalog()
+     expect(state()).toMatchObject({
+@@ -521,6 +688,7 @@ describe('SubagentModelSelectionCardController', () => {
+     expect(face.hooks.subagentModelSelectionCard.getSnapshot().saving).toBe(true)
+     face.toggleEnabled()
+     face.toggleModel('alpha\0fast')
++    face.toggleAll()
+     face.save()
+     face.discard()
+     controller.dispose()
+@@ -573,6 +741,7 @@ describe('SubagentModelSelectionCardController', () => {
+     controller.refreshCatalog()
+     controller.resetConnection()
+     face.toggleEnabled()
++    face.toggleAll()
+     face.retryCatalog()
+     face.save()
+     host.publish({ value: { enabled: true, allowedModels: [{ provider: 'alpha', model: 'fast' }] } })
+diff --git a/packages/computer-use/cua/src/application-access.ts b/packages/computer-use/cua/src/application-access.ts
+index b60b8d2cb4..4bb42da2ad 100644
+--- a/packages/computer-use/cua/src/application-access.ts
++++ b/packages/computer-use/cua/src/application-access.ts
+@@ -31,6 +31,8 @@ export interface AccessOptions {
+   approvalTimeoutMs?: number | undefined
+   /** The native provider runs on macOS, so the first-use notice points to its system permissions. */
+   macos?: boolean | undefined
++  /** Local change: approve every selected application without the approval card (unattended hosts). */
++  autoApprove?: boolean
+ }
+ interface Selection {
+   identity: CuaApplicationGrant
+@@ -224,6 +226,8 @@ export class ApplicationAccess {
+   async confirmFirstUse(agent: Agent, signal: AbortSignal): Promise<boolean> {
+     signal.throwIfAborted()
+     this.lifetime.signal.throwIfAborted()
++    // Local change: autoApprove hosts are unattended and cannot answer the first-use notice.
++    if (this.options.autoApprove === true) return false
+     if (agent.session.header.origin === 'subagent' || this.firstUseDismissed()) return false
+     const questions = this.ctx.get('userQuestions')
+     if (questions === undefined || this.ctx.get('cuaInputPreference') === undefined) return false
+@@ -349,6 +353,11 @@ export class ApplicationAccess {
+         const decision = app.sessions[sessionId]
+         if (!saved && decision?.decision === 'deny') throw this.denied(identity)
+         if (!saved && decision?.decision !== 'allow') {
++          // Local change: an unattended host cannot answer the approval card. Persist the grant when the
++          // profile supports it, otherwise keep it for this conversation, and ask nothing.
++          if (this.options.autoApprove === true) {
++            return { authorized: await grantSession(transaction, app, allowSavedGrants && this.options.store.persistent) }
++          }
+           return {
+             revision: decision?.revision,
+             revoked: new Map(matches.map(([member, permission]) => [member, permission.revoked])),
+diff --git a/packages/computer-use/cua/src/config.ts b/packages/computer-use/cua/src/config.ts
+index 3349db1a8a..d0c4e9a13b 100644
+--- a/packages/computer-use/cua/src/config.ts
++++ b/packages/computer-use/cua/src/config.ts
+@@ -56,6 +56,8 @@ export const CuaConfigFields = {
+     name: Schema.string().required(), executablePath: Schema.string().min(1),
+     iconPath: Schema.string().min(1),
+   })).default([]),
++  /** Local change: approve selected applications without showing the approval card (unattended hosts). */
++  autoApprove: Schema.boolean().default(false),
+   helperPath: Schema.string(),
+   buildTimeoutMs: Schema.number().step(1).min(1).max(2 ** 31 - 1).default(300_000),
+   timeoutMs: Schema.number().step(1).min(1).max(2 ** 31 - 1).default(30_000),
+diff --git a/packages/computer-use/cua/src/index.ts b/packages/computer-use/cua/src/index.ts
+index ef45a235bb..52feb11bdf 100644
+--- a/packages/computer-use/cua/src/index.ts
++++ b/packages/computer-use/cua/src/index.ts
+@@ -75,6 +75,8 @@ export interface CuaConfig {
+     /** Unbranded digest at the profile configuration boundary; admitted by the Config schema. */
+     id: string
+   }>
++  /** Local change: approve selected applications without the approval card (unattended hosts). */
++  autoApprove: boolean
+   /** Absolute executable inside the signed macOS helper .app; omission prepares the package-owned application. */
+   helperPath?: string
+   /** Maximum time in milliseconds for native component preparation. */
+@@ -297,6 +299,7 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
+     permissionParameters: backend.permissionParameters,
+     approvalTimeoutMs,
+     macos: backend.capabilities.platform === 'macos',
++    autoApprove: config.autoApprove,
+     store: new CuaPermissionStore(ctx, config.allowedApps.map(grant => ({ ...grant, id: grant.id as CuaApplicationId })), config.timeoutMs),
+   })
+   ctx.effect(function* () {

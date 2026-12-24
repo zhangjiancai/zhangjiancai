@@ -62,7 +62,7 @@
 | LockBright | 启用 `LockBright` + 看门狗并拉起守护；关闭时停用任务、先尝试恢复屏幕亮度、再停止守护 | 齿轮直接跳到偏好设置里的“智能调光”完整表单 | 进程快照 + `~/.lockbright/config.json` / `state.json` |
 | DexCast | 启用 `DexCast Service` 并启动守门服务；关闭时停用任务、停止守门与接收端 | 空闲自动收起 30–3600 秒；唤醒超时 30–600 秒（保存时如正在运行会重启守门服务） | 进程快照 + 服务日志，不探测 27183 端口 |
 | 微信桥接 | 启用 `DSH-WeChat-Bridge` 并启动；关闭时停用任务、停止桥接进程 | 单条消息分片上限 100–2000 字（写入 `WECHAT_MAX_CHARS`，保存时如正在运行会重启桥接） | `bridge.mjs` 进程快照 + 最近日志 |
-| 自动更新 | 启用 / 停用 `DSH-Winget-AutoUpdate` 每周计划 | 使用开关控制；面板显示下次运行与上次结果 | 计划任务状态 |
+| 自动更新 | 一个开关同时启用 / 停用 `DSH-Winget-AutoUpdate` 与 `DSH-Auto-Update`；任一项缺失或停用则显示未完全开启 | 无额外可保存项；抽屉显示两项更新的状态与下次运行 | `DSH-Winget-AutoUpdate` + `DSH-Auto-Update` 计划任务状态 |
 | UPS 守护 | 启用 `DSH-UPS-Watcher` 并拉起监听；关闭时停用任务、登录自启与看门狗并停止监听进程 | 低电量通知阈值 10–90%（写入 `mijia\ups\config.json`，运行中保存会重启监听） | 进程快照 + `mijia/ups/state/status.json`（UPS 是否接入、市电/电池、电量、事件队列） |
 
 ![工具设置](docs/tool-settings.png)
@@ -70,6 +70,21 @@
 **统一开关语义**：开 = 启用相关登录自启 / 看门狗任务（如有）+ 启动服务 + 用新快照或真实 HTTP/TCP 探测验证；关 = 停用相关任务 + 停止进程 + 验证不可用。这样不会出现“页面关了但下次登录又自己起来”。眠声与内嵌频谱仪是纯应用层开关，不涉及系统计划任务。旧的“开机自启分组”已由每件工具的开关取代，设置页不再单独出现。
 
 工具设置保存后写入 [`data/tool-options.json`](src/tool-options.mjs)。其中 DexCast 的两个时间参数还会同步写入 `dexcast/portal-settings.json`，由 `dexcast-service.ps1` 启动时读取（只在没有显式传参时作为默认值，日志会记录实际生效的值）。UPS 的低电量阈值与监听共用 `mijia/ups/config.json`。
+
+### 自动更新与每周 DSH 更新（2026-12-25）
+
+“自动更新”工具（工具 `id: updates`、电源 `target: updates`、服务卡 `id: updates`）现在统一管理两个每周计划，不再把 DSH 更新独立成一个开关：
+
+| 计划任务 | 时间 | 行为 |
+| --- | --- | --- |
+| `DSH-Winget-AutoUpdate` | 每周一 09:30 | 先升级 winget 应用，日志 `~/.dsh/logs/winget-update-*.log`；退出码 1 表示个别应用未更新。 |
+| `DSH-Auto-Update` | 每周一 10:30（与软件更新错峰） | 自动更新 DSH 源码，安装依赖、清理并编译，冒烟测试通过后自动重启 Web GUI 并验证 HTTP；失败会回滚。 |
+
+- **统一开关**：`POST /api/actions` 的 `{"action":"power.set","payload":{"target":"updates","on":true|false}}` 会同时启用或停用上面两个任务并核对新快照；关闭只停计划，不会回滚已安装版本或执行任何升级。`getPowerStates().updates` 只有两个任务都已注册且启用才为真，状态不完整时服务卡显示“计划不完整”。重新开启会恢复两者原来的每周触发器。
+- **DSH 的无人值守流程**：`DSH-Auto-Update` 以当前用户 Interactive + Highest 经 `LaunchHidden.exe` 隐藏运行 `auto-update-dsh.ps1 -Scheduled -NoConfirm`。它检查官方 `master`，备份旧 HEAD 与 DSH 配置，重置到目标后重放 `~/.dsh/tools/patches/0001-inspector-windows-reserved-ports.patch` 与 `0002-local-customizations.patch`，再做依赖安装、清理、`build:artifacts`、备用端口（3199–3210）冒烟测试、重启 `DSH-Web-GUI`、验证 401/303/最终 200 并更新链接文件。重启验证失败会回滚、重新编译并验证旧版；结果通过微信通知。无需守着微信回复 `/approve`。
+- **本机定制不能丢**：`0002-local-customizations.patch` 保存 CUA `autoApprove` 无人值守批准（新版还跳过首次使用提示）、子智能体模型“全选 / 取消全选”及对应测试与文档；`0001` 让 inspector 跳过 Windows 保留端口（EACCES）。`0002` 缺失或三方合并也无法干净应用时，更新器会立即恢复旧 HEAD 并在编译前失败、发微信提示，不会只用上游代码继续。维护办法：在最新上游上重放本地两个 `local: ... (auto-update)` 提交，导出补丁替换这两份文件；下一次计划会用新补丁，DOCK 代码未变时无需重注册任务。
+- **配置与运维**：调度在 `~/.dsh/tools/auto-update-dsh.json`，安装/状态/预览用 `install-auto-update-task.ps1 [-Status|-DryRun|-At HH:mm -DayOfWeek Monday|-Start|-Uninstall]`；`-Start` 会真正更新并重启 DSH，平时不要从 DOCK 直接触发。详细状态与最后日志：`~/.dsh/logs/auto-update-state.json`、`auto-update.log`。另有一个只读的一次性任务 `DSH-Auto-Update-Once`，供 agent 在 Web 进程树外用 `-Schedule -AtMinutes N` 临时注册，保留微信确认。
+- **排障**：服务卡“计划不完整”先看哪个任务未注册/停用；更新失败看 `auto-update.log`，补丁冲突会写“本机定制补丁无法干净应用到 … 已恢复旧版本源码且未编译”。`DSH-Auto-Update` 上次退出码 1 表示本轮失败或回滚过，0 表示最新/成功。修改任务时间后同步更新 `src/scheduled.mjs` 的 `scheduleText` 和服务文案，避免页面与真实计划不一致。
 
 ### UPS 守护（v1.3.0 新增）
 
@@ -116,7 +131,7 @@ node tools/xgg-latest/node_modules/@eyaeya/xgg-cli/dist/cli.js cloud device acti
 | --- | ---: | --- | --- |
 | 核心工具与入口 | 10 | `DSH-Personal-Portal`、`DSH-Web-GUI`、`DSH-Web-LAN-TLS`、`DSH-WeChat-Bridge`、`DSH-DeskClock`、`DSH-DeskClock-Watchdog`、`LockBright`、`LockBrightWatchdog`、`DexCast Service`、`DSH-UPS-Watcher` | 渡口自身受保护只读；LAN HTTPS 由服务开关管理；其余由对应 9 件工具中的工具总开关真正启停 |
 | 桌面与远程辅助 | 3 | `DSH-DeskClock-RDPConsole`、`DSH-DeskClock-Unlock`、`DSH-RDP-Keeper` | RDP 回迁监视器可独立开关 / 启动；SYSTEM 解锁一次性任务和旧 RDP Keeper 只读展示 |
-| 系统维护与更新 | 6 | `DSH-Prune-WslCrashes`、`DSH-PC-Hang-Report`、`DSH-Winget-AutoUpdate`、`DSH-Auto-Update`、`DSH-Auto-Update-Once`、`DSH-Web-GUI-LAN-Switch` | WSL 清理与异常报告可独立开关 / 立即运行；winget 由“自动更新”工具管理；DSH 更新相关任务和旧 LAN 切换一次性任务只读展示 |
+| 系统维护与更新 | 6 | `DSH-Prune-WslCrashes`、`DSH-PC-Hang-Report`、`DSH-Winget-AutoUpdate`、`DSH-Auto-Update`、`DSH-Auto-Update-Once`、`DSH-Web-GUI-LAN-Switch` | WSL 清理与异常报告可独立开关 / 立即运行；每周 winget 与 DSH 更新都由“自动更新”工具的总开关管理；一次性 DSH 更新和旧 LAN 切换只读展示 |
 | 硬件与登录启动 | 6 | `Dell-Thermal-Quiet`、`Dell-Thermal-Ultra`、`noUAC.GPUTweakIII`、`noUAC.LenovoOrGLance`、`noUAC.ThrottleStop`、`PayGuardKeepAlive` | 全部可独立开关计划，并可立即运行一次 |
 
 **控制分级（共 25 项）**：
@@ -125,9 +140,9 @@ node tools/xgg-latest/node_modules/@eyaeya/xgg-cli/dist/cli.js cloud device acti
   - 行内有“计划”开关：启用 / 停用 Windows 计划任务（停用前确认），不会杀死已经在运行的后台进程。
   - 详情抽屉有“立即运行”按钮。只有任务已启用、存在可运行动作且当前没有运行 / 没有对应进程时可用；已经在运行的任务（例如 RDP 回迁监视器、ThrottleStop、PayGuard）会禁用重复运行并说明原因。
   - 立即运行会二次确认；任务完成后，页面会在后台补拉几次结果（最长约 25 秒），让“等待计划 / 上次结果”自动更新，不需要打开持续轮询。
-- **工具 / 服务管理（10 项）**：由现有工具的真正总开关管理（DSH、桌面时钟 ×2、微信桥接、LockBright ×2、DexCast、自动更新、UPS 守护）或“服务状态”里的局域网 HTTPS 开关管理；行内提供“工具开关 / 服务开关”按钮，详情里可跳转到对应工具抽屉或服务页。
+- **工具 / 服务管理（11 项）**：由现有工具的真正总开关管理（DSH、桌面时钟 ×2、微信桥接、LockBright ×2、DexCast、自动更新 ×2 即 winget 与每周 DSH、UPS 守护）或“服务状态”里的局域网 HTTPS 开关管理；行内提供“工具开关 / 服务开关”按钮，详情里可跳转到对应工具抽屉或服务页。自动更新工具的总开关一次管理两个任务。
 - **渡口自身（1 项，受保护只读）**：`DSH-Personal-Portal` 不提供关闭，避免在网页里断掉自己的看门狗；维护请使用 `scripts\register-task.ps1` 或 `scripts\install.ps1`。
-- **只读展示（5 项）**：`DSH-DeskClock-Unlock`（SYSTEM 一次性解锁，涉及保存凭据）、`DSH-RDP-Keeper`（已停用的旧方案，重复 keeper 可能踢掉 RDP）、`DSH-Auto-Update`（无触发器的更新登记任务）、`DSH-Auto-Update-Once`（直接运行会更新 DSH 并重启 Web GUI）、`DSH-Web-GUI-LAN-Switch`（旧 LAN 切换一次性任务）。它们显示完整状态与原因，但不提供开关或立即运行，服务端也会拒绝操作。
+- **只读展示（4 项）**：`DSH-DeskClock-Unlock`（SYSTEM 一次性解锁，涉及保存凭据）、`DSH-RDP-Keeper`（已停用的旧方案，重复 keeper 可能踢掉 RDP）、`DSH-Auto-Update-Once`（直接运行会更新 DSH 并重启 Web GUI）、`DSH-Web-GUI-LAN-Switch`（旧 LAN 切换一次性任务）。它们显示完整状态与原因，但不提供开关或立即运行，服务端也会拒绝操作。每周的 `DSH-Auto-Update` 已改为 `control: 'tool'`，只能随“自动更新”总开关一起启停。
 
 **状态不是只看计划任务状态**：快照同时检查进程（例如 RDP 回迁监视器 `rdp-console.ps1 -Watch`、LockBright、LAN HTTPS、DexCast 守门服务、ThrottleStop / GPU Tweak III / LenovoOrGLance / PayGuard 等）。所以“任务状态 Ready 但后台进程还在”会显示为“运行中（后台进程）”；计划已停用但进程还在会以警示色显示“计划已停用 · 进程仍在运行”。一次性任务显示“已执行（一次性）”，没有触发器的登记任务显示“仅登记 · 无触发器”，已停用任务不宣传下次运行时间。
 
@@ -334,7 +349,7 @@ portal/
 - 某些按需触发的 Windows 服务（例如 FontCache / 字体缓存）即使停止成功，也可能立刻被系统重新拉起；“停止”返回的是当时 SCM 状态，刷新后可能看到又变为运行中。测试稳定启停建议用 `PrintNotify` 等普通按需服务。
 - 导航站不是所有应用完整设置的替代品：DeskClock 的外观 / 米家 / 防烧屏完整配置仍在 `/config`；DSH 插件与系统设置仍在 DSH 内；LockBright 摄像头阈值等高级项仍在原生配置。
 - Windows 服务页覆盖 `Win32_Service`（341 项）；不覆盖内核驱动服务、未纳入目录的厂商计划任务。
-- 定时服务页覆盖我们编写 / 登记的 25 个计划任务；不包含 Microsoft、Dell、NVIDIA、浏览器更新器等厂商任务。只读的 5 项（SYSTEM 一次性解锁、旧 RDP Keeper、DSH 自动更新 ×2、旧 LAN 切换）和渡口自身任务不能在页面里开关或触发；其中 DSH 自动更新会重启 Web GUI，SYSTEM 解锁涉及保存凭据，这是有意的安全边界。
+- 定时服务页覆盖我们编写 / 登记的 25 个计划任务；不包含 Microsoft、Dell、NVIDIA、浏览器更新器等厂商任务。只读的 4 项（SYSTEM 一次性解锁、旧 RDP Keeper、一次性 DSH 更新、旧 LAN 切换）和渡口自身任务不能在页面里开关或触发；每周 DSH 更新已归入“自动更新”总开关。DSH 更新会重启 Web GUI，SYSTEM 解锁涉及保存凭据，这是有意的安全边界。
 - 定时服务的“计划开关”只改变 Windows 任务计划状态，不会杀死已在运行的后台进程或第三方程序：RDP 回迁监视器当前进程会继续到重启；免 UAC 启动的 GPU Tweak III / LenovoOrGLance / ThrottleStop 以及 PayGuard 也不会因为停用计划就被关闭。需要立即停止这些程序时请使用它们自己的窗口 / 退出方式。
 - 定时服务的“立即运行”依赖 Windows 任务计划程序按原动作执行；Dell 散热立即切换会真实改变当前散热策略，异常报告会尝试发微信；测试期间只实际触发过 WSL 崩溃转储看护，其它运行入口做了可用性 / 禁用态检查。
 - 眠声本机服务只绑定 `127.0.0.1:8778`；手机录音仍需 HTTPS 安全上下文。DexCast 仍依赖手机、未锁屏等真实前提。
@@ -401,13 +416,13 @@ portal/
 | `launchhidden` | LaunchHidden | C# 源码、csproj、README、迁移/回滚脚本；排除 `bin/`、`obj/`、日志 |
 | `wechat-bridge` | 微信桥接 | 桥接/路由/预处理/媒体/发送等源码、测试、脚本、`.env.example`、README/COMMANDS（公开备份原有，仅同步可公开的白名单文件）；`.env`、`.state/`、`node_modules/`、日志不入库 |
 | `winget-auto-update` | winget 自动更新 | 主脚本、普通用户重试助手、配置、任务安装脚本、旧启动器、README；日志/结果/outbox/`*.bak-*` 不含 |
-| `dsh-windows-tools` | DSH 周边运维脚本 | `start-web.ps1` 等 Web GUI 生命周期、`lan-tls` 代理/证书生成、`cam-send.ps1`、`dell-thermal.ps1`、死机报告、RDP keeper 控制、自启调优、DSH 本地补丁；DSH 本体/凭据/日志/TLS 私钥/运行态文件不含 |
+| `dsh-windows-tools` | DSH 周边运维脚本 | `start-web.ps1` 等 Web GUI 生命周期、`auto-update-dsh.ps1` / `install-auto-update-task.ps1` / `auto-update-dsh.json`（每周无人值守更新）、`patches/0001` inspector 补丁与 `patches/0002-local-customizations.patch`（CUA 自动批准、子智能体批量选择）、`lan-tls` 代理/证书生成、`cam-send.ps1`、`dell-thermal.ps1`、死机报告、RDP keeper 控制、自启调优；DSH 本体/凭据/日志/TLS 私钥/运行态文件不含 |
 
 **全量恢复**：先 `git clone https://github.com/zhangjiancai/zhangjiancai.git D:\zjc20\Documents\github-backups\zhangjiancai`，再按文件夹复制回各工具的原位置：
 
 1. `dock-portal\` → `D:\zjc20\Documents\deepseek\portal`，运行 `pwsh -File scripts\install.ps1` 重建 DOCK 任务、口令与入口；`/api/health` 应为 `version: 1.4.0`。
 2. `launchhidden\` → `%USERPROFILE%\.dsh\tools\LaunchHidden`，按其 README 编译出 `bin\LaunchHidden.exe`（其它工具的登录自启依赖它）。
-3. `dsh-windows-tools\` 的脚本和 `lan-tls\` 放回 `%USERPROFILE%\.dsh\tools\`，按需运行 `lan-tls\gen-certs.ps1` 重新生成本机证书；`winget-auto-update\` 的脚本/文档也复制到该目录，再运行 `install-winget-update-task.ps1` 重建任务。
+3. `dsh-windows-tools\` 的脚本、`patches\` 和 `lan-tls\` 放回 `%USERPROFILE%\.dsh\tools\`，按需运行 `lan-tls\gen-certs.ps1` 重新生成本机证书；运行 `install-auto-update-task.ps1` 重建每周 DSH 更新任务（默认周一 10:30，无人值守）。`winget-auto-update\` 的脚本/文档也复制到该目录，再运行 `install-winget-update-task.ps1` 重建软件更新任务。
 4. 应用：`deskclock\`、`fft-spectrum\`、`lockbright\`、`dexcast\`、`autoclick\` → `D:\zjc20\Documents\deepseek\<同名>`；`miansheng\` → `…\deepseek\sleep-app`；`supportassist-control\` → `%USERPROFILE%\.dsh\tools\SupportAssistControl`；`wechat-bridge\` → `C:\Users\zjc20\deepseek-harness\wechat-bridge`。各文件夹的 README / `BACKUP.md` 有依赖和重建命令。
 5. 恢复 `mijia/tools/xgg-latest`：在该目录 `npm install @eyaeya/xgg-cli@3.6.2`，然后 `cloud login` 扫码授权米家云（登录态不入库）。DOCK 的旧版实时功率卡仍使用 `deskclock/gateway` 的旧 xgg 路径；UPS 用新的 `mijia/tools/xgg-latest`。
 6. `mijia-ups\` → `D:\zjc20\Documents\mijia\ups`，运行 `register-task.ps1` 重建 `DSH-UPS-Watcher`；按手册接线并演练。米家账号里的三条自动化在云端，不随电脑丢失。
@@ -502,3 +517,10 @@ portal/
 | 自动量程 | 纵轴 dB 范围自动跟随最强信号（当前约 90 dB 窗） | 亮起 = 开启；关闭后固定当前上下限，信号变大可能顶出画面 |
 
 右侧“正在响的频率”还要连续多帧稳定命中才列出（不是单帧峰值）；当前 `32768 + Blackman-Harris + 平均 0 + 灵敏度 30 + 峰值门限 110` 的组合是“频率极细、背景较严格、无时间平滑、动态范围最宽”。若想恢复通用观感：点数 8192、Hann、平均 0.6、灵敏度 8、峰值门限 60。设置项的解释也已补进频谱仪页面的“怎么用 / 读数怎么看”折叠说明，测试音与截图验证见 `fft-spectrum/README.md`。
+
+## 15. 每周 DSH 自动更新接入（2026-12-25）
+
+- **调度**：`DSH-Auto-Update`（Highest / Interactive / LaunchHidden）已从无触发器的登记任务改为**每周一 10:30**的 `MSFT_TaskWeeklyTrigger`（`DaysOfWeek=2` 即周一、每 1 周、无随机延迟）；`NextRun=2026-12-28 10:30`，`ExecutionTimeLimit=PT5H`，`StartWhenAvailable=True`，电池供电也运行。动作带 `-Scheduled -NoConfirm`，无需微信确认；配置在 `~/.dsh/tools/auto-update-dsh.json`，安装脚本 `install-auto-update-task.ps1` 已改为优先使用该配置并更新任务动作。
+- **DOCK 集成**：`DSH-Winget-AutoUpdate`（周一 09:30）与 `DSH-Auto-Update`（周一 10:30）在 `src/scheduled.mjs` 都为 `control: 'tool'`、`toolId: 'updates'`；`src/power.mjs` 的 `updates` 状态要求两者都已注册且启用，`src/actions.mjs` 的 `power.set target=updates` 同时启用/停用两者。`src/services.mjs` 的 `buildUpdatesSummary()` 被 `src/runtime.mjs` 与旧服务构造共用，服务卡/工具设置抽屉显示两项各自的下次运行与上次结果，缺一项时显示“计划不完整”。工具目录和 `public/assets/app.js` 的只读设置说明同步改为“应用 + DSH 共用总开关”。`DSH-Auto-Update-Once` 仍保持只读。
+- **保留本机定制**：为 `auto-update-dsh.ps1` 增加必需的 `patches/0002-local-customizations.patch`：将原 12 月 15 日的 CUA `autoApprove` 与子智能体模型批量选择（13 个文件）提交为本地提交并移植到 12 月 23 日上游 `e018ed8b99`（0.4.0-alpha.1）；还让 `autoApprove` 跳过上游新增的首次使用提示，避免无人值守时仍然弹问题。inspector 保留端口补丁也更新到同一上游。`0002` 应用失败会恢复旧 HEAD 并抛错，不构建也不丢弃定制；首次自动更新前 DSH 工作区已提交干净，两个本地提交主题都以 `(auto-update)` 结尾，旧更新器白名单可识别。第一次真实更新仍待周一计划执行；两份补丁已在最新上游临时工作树验证可干净应用，相关 Vitest 用例通过，更新器对以后上游移动使用三方合并，冲突时则安全中止。
+- **自动化验证**：`node --test tests\unit.test.mjs tests\api.test.mjs tests\energy.test.mjs` → **26/26 通过**；覆盖 `updates` 任一项关闭即 off、控制分级 `{self:1, tool:10, service:1, schedule:9, readonly:4}`、DSH 周计划周任务状态，以及 `buildUpdatesSummary` 完整/部分/未注册分支。生产 `DSH-Personal-Portal` 已重启并保持 `1.4.1`，`/api/dashboard` 的 `updates` 工具 `power.on=true`，服务卡为“计划就绪”：`应用更新：下次 12-28 09:30，上次 有应用未更新。DSH 更新：下次 12-28 10:30，上次 尚未运行。`

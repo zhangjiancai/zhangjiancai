@@ -5,7 +5,7 @@ import {
   findProc,
   parseDexcastLog,
   normalizeLockConfig,
-  formatShort,
+  buildUpdatesSummary,
 } from './services.mjs';
 import { SCHEDULED_ORDER, normalizeScheduledTask } from './scheduled.mjs';
 import { loadToolOptions } from './tool-options.mjs';
@@ -111,7 +111,12 @@ export async function collectRuntime() {
   };
 
   const updaterTask = taskByName.get('DSH-Winget-AutoUpdate') || null;
-  const winget = { task: updaterTask, running: Boolean(updaterTask?.enabled) };
+  const dshUpdaterTask = taskByName.get('DSH-Auto-Update') || null;
+  const winget = {
+    task: updaterTask,
+    dshTask: dshUpdaterTask,
+    running: Boolean(updaterTask?.registered && updaterTask?.enabled && dshUpdaterTask?.registered && dshUpdaterTask?.enabled),
+  };
   const upsProc = findProc(procs, /\bups-watcher\.ps1\b/i, /powershell|pwsh/i);
   const ups = {
     running: Boolean(upsProc),
@@ -173,7 +178,7 @@ function urlForClock(runtime, suffix = '/') {
 
 export function buildServices(runtime, options = loadToolOptions()) {
   const services = [];
-  const { clock, lock, dexcast, wechat, winget, sleep, dsh, lanTls, ups } = runtime;
+  const { clock, lock, dexcast, wechat, sleep, dsh, lanTls, ups } = runtime;
   const power = (id) => buildPowerDescriptor(id, runtime, options);
   const taskOf = (name) => runtime.taskByName.get(name);
   const tasksDisabled = (names) => {
@@ -417,31 +422,18 @@ export function buildServices(runtime, options = loadToolOptions()) {
 
   // Auto updates (scheduled)
   {
-    const updater = winget.task;
+    const updater = buildUpdatesSummary(runtime.taskByName);
     const service = {
       id: 'updates',
       name: '自动更新',
       kind: '系统维护',
       icon: 'refresh',
-      tone: 'ok',
-      label: '计划就绪',
-      detail: '',
+      tone: updater.tone,
+      label: updater.label,
+      detail: updater.detail,
       attention: false,
       actions: [{ kind: 'tool', toolId: 'updates', label: '查看计划', style: 'ghost' }],
     };
-    if (!updater || !updater.registered) {
-      service.label = '未注册';
-      service.tone = 'idle';
-      service.detail = '计划任务 DSH-Winget-AutoUpdate 尚未注册。';
-    } else if (!updater.enabled) {
-      service.label = '已关闭';
-      service.tone = 'idle';
-      service.detail = `自动更新计划已停用。${updater.scheduleText}`;
-    } else {
-      service.detail = updater.nextRun
-        ? `下次自动更新：${formatShort(updater.nextRun)}。上次结果：${updater.lastResultText}。`
-        : `计划：${updater.scheduleText}。${updater.lastResultText === '尚未运行' ? '还没有执行记录。' : `上次结果：${updater.lastResultText}。`}`;
-    }
     service.power = power('updates');
     services.push(service);
   }

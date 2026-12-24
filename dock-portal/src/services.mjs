@@ -77,8 +77,8 @@ export const TASK_META = Object.freeze({
   },
   'DSH-Auto-Update': {
     displayName: 'DSH 自动更新',
-    description: '按需触发或由计划安排的 DSH 更新',
-    scheduleText: '按计划 / 手动触发',
+    description: '每周一自动更新 DSH 并重启 Web GUI',
+    scheduleText: '每周一 10:30',
     group: 'system',
   },
 });
@@ -94,6 +94,41 @@ export function formatShort(iso) {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '';
   return `${pad2(date.getMonth() + 1)}-${pad2(date.getDate())} ${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
+}
+
+const UPDATE_TASKS = Object.freeze([
+  { name: 'DSH-Winget-AutoUpdate', label: '应用更新', schedule: '每周一 09:30' },
+  { name: 'DSH-Auto-Update', label: 'DSH 更新', schedule: '每周一 10:30' },
+]);
+
+/** 汇总“自动更新”工具统一管理的两个计划任务。 */
+export function buildUpdatesSummary(taskByName) {
+  const rows = UPDATE_TASKS.map((item) => ({ ...item, task: taskByName?.get?.(item.name) || null }));
+  const ready = rows.filter((row) => row.task?.registered && row.task?.enabled);
+  if (ready.length === 0) {
+    return {
+      tone: 'idle',
+      label: '已停用',
+      detail: `自动更新计划已停用。${rows.map((row) => `${row.label} ${row.schedule}`).join('；')}。`,
+    };
+  }
+  if (ready.length !== rows.length) {
+    const missing = rows.filter((row) => !row.task?.registered).map((row) => row.label);
+    const disabled = rows.filter((row) => row.task?.registered && !row.task?.enabled).map((row) => row.label);
+    const parts = [];
+    if (missing.length) parts.push(`${missing.join('、')}未注册`);
+    if (disabled.length) parts.push(`${disabled.join('、')}已停用`);
+    return {
+      tone: 'warn',
+      label: '计划不完整',
+      detail: `自动更新计划不完整：${parts.join('，')}。请用“自动更新”工具的总开关重新开启。`,
+    };
+  }
+  const parts = rows.map((row) => {
+    const next = row.task.nextRun ? formatShort(row.task.nextRun) : '等待计划';
+    return `${row.label}：下次 ${next}，上次 ${row.task.lastResultText || '—'}`;
+  });
+  return { tone: 'ok', label: '计划就绪', detail: `${parts.join('。')}。` };
 }
 
 function lastResultText(task) {
@@ -440,31 +475,15 @@ export function buildServices(runtime) {
       : [{ kind: 'action', id: 'sleep.start', label: '启动服务', style: 'primary' }],
   });
 
-  const updater = winget.task;
-  let updaterLabel = '计划就绪';
-  let updaterTone = 'ok';
-  let updaterDetail = '';
-  if (!updater || !updater.registered) {
-    updaterLabel = '未注册';
-    updaterTone = 'idle';
-    updaterDetail = '计划任务 DSH-Winget-AutoUpdate 尚未注册。';
-  } else if (!updater.enabled) {
-    updaterLabel = '已停用';
-    updaterTone = 'idle';
-    updaterDetail = `计划任务当前已禁用。${updater.scheduleText}`;
-  } else {
-    updaterDetail = updater.nextRun
-      ? `下次自动更新：${formatShort(updater.nextRun)}。上次结果：${updater.lastResultText}。`
-      : `计划：${updater.scheduleText}。${updater.lastResultText === '尚未运行' ? '还没有执行记录。' : `上次结果：${updater.lastResultText}。`}`;
-  }
+  const updater = buildUpdatesSummary(runtime.taskByName);
   services.push({
     id: 'updates',
     name: '自动更新',
     kind: '系统维护',
     icon: 'refresh',
-    tone: updaterTone,
-    label: updaterLabel,
-    detail: updaterDetail,
+    tone: updater.tone,
+    label: updater.label,
+    detail: updater.detail,
     attention: false,
     actions: [{ kind: 'tool', toolId: 'updates', label: '查看计划', style: 'ghost' }],
   });

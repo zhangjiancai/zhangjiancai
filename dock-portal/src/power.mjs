@@ -34,7 +34,7 @@ export const POWER_META = Object.freeze({
   },
   updates: {
     label: '自动更新',
-    offConfirm: '关闭后，每周自动更新应用的计划任务会被停用；不会执行任何升级操作。',
+    offConfirm: '关闭后，每周自动更新应用和 DSH 的两个计划任务都会停用；不会执行任何升级操作，DSH 保持当前版本运行。',
   },
   ups: {
     label: 'UPS 守护',
@@ -45,7 +45,8 @@ export const POWER_META = Object.freeze({
 export const POWER_TARGETS = Object.freeze(Object.keys(POWER_META));
 
 export function getPowerStates(runtime, options) {
-  const updater = runtime.taskByName?.get('DSH-Winget-AutoUpdate');
+  const winget = runtime.taskByName?.get('DSH-Winget-AutoUpdate');
+  const dshUpdate = runtime.taskByName?.get('DSH-Auto-Update');
   return {
     dsh: Boolean(runtime.dsh?.running),
     'lan-tls': Boolean(runtime.lanTls?.running),
@@ -55,7 +56,7 @@ export function getPowerStates(runtime, options) {
     dexcast: Boolean(runtime.dexcast?.running),
     sleep: Boolean(runtime.sleep?.running),
     spectrum: options?.spectrum?.enabled !== false,
-    updates: Boolean(updater?.registered && updater?.enabled),
+    updates: Boolean(winget?.registered && winget?.enabled && dshUpdate?.registered && dshUpdate?.enabled),
     ups: Boolean(runtime.ups?.running),
   };
 }
