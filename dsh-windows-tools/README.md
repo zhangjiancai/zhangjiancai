@@ -28,3 +28,7 @@
 3. 从同仓库的 `launchhidden/` 文件夹恢复 `LaunchHidden` 并编译到 `~\.dsh\tools\LaunchHidden\bin\LaunchHidden.exe`，再运行 `install-web-task.ps1` 或 `install-auto-update-task.ps1` 等注册任务。计划任务的动作里可能写有原用户名路径，换用户名/路径后需用安装脚本重建。
 4. `patches\` 必须与脚本一起恢复（尤其 `0002-local-customizations.patch`）；DSH 仓库正由脚本更新时不要把补丁移到别处。运行 `pwsh -File install-auto-update-task.ps1 -DryRun` 可预览下一次时间，`-Status` 查看注册结果；不要随意 `-Start`，它会真正更新并重启 DSH。上游改动碰到本地补丁时应重放并重新导出补丁（DOCK README“自动更新与每周 DSH 更新”节）。
 5. 这些工具的操作入口、状态口径与开关以渡口 DOCK 的 README 为准；修改脚本后请同步本备份。
+
+## 0.4.0-alpha.1 迁移备注（2026-12-25）
+
+- `~/.dsh/profiles/web/cordis.patch.yml` 里的 `cot-translation.config.provider` 原本是 `deepseek-account`，新版按 `auxiliary-models` 升级指南改为 `llm`；更早的 profile 备份在 `~/.dsh/backup/pre-weekly-update-20261225-0025/`。此变更只影响可选“思考过程翻译”插件；新版临时实例在 3199 端口已实测无告警并可正常返回首页。以后从旧版回滚到 0.3.0-rc.2 时如继续使用翻译，需要把这一项改回 `deepseek-account`。
