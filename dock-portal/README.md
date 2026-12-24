@@ -4,7 +4,7 @@
 
 渡口 DOCK 是一个在本机独立运行的个人工具箱与系统控制台：集中导航现有功能，读取真实的进程、接口和 Windows 服务状态，并让每一件工具都能在页面上开启、关闭和调整常用选项。它不依赖 DSH 的网页进程。
 
-当前版本 **v1.4.0**（2026-12-22 晚：修复侧边栏分类与底部看板重叠，界面改为素净简洁风格；同日稍早 v1.3.0 新增「UPS 守护」工具与 GitHub 备份规范；v1.2 接入全部自建定时服务与实时功率；v1.1 起具备全量启停、Windows 服务与性能优化）。
+当前版本 **v1.4.1**（2026-12-24 晚：修复实时频谱仪麦克风不可用，导航站新增局域网 HTTPS 入口 `3444` 与登录衔接；2026-12-22 晚 v1.4.0 重写简洁界面并修复侧边栏重叠；同日稍早 v1.3.0 新增「UPS 守护」工具与 GitHub 备份规范；v1.2 接入全部自建定时服务与实时功率；v1.1 起具备全量启停、Windows 服务与性能优化）。
 
 ![总览](docs/overview.png)
 
@@ -14,12 +14,13 @@
 | --- | --- | --- |
 | 桌面 / 开始菜单快捷方式 | 双击 **渡口 DOCK** | 最方便；快捷方式已内嵌访问口令 |
 | 局域网 HTTP | `http://192.168.31.22:3090/` | 同一 Wi‑Fi 下的电脑和手机；首次需输入口令 |
+| 局域网 HTTPS | `https://192.168.31.22:3444/` | 同一 Wi‑Fi；自签 CA（与 DSH 3443 同一张证书）；安全上下文，可用麦克风 |
 | Tailscale HTTPS | `https://zjc20250914.tail92dd7d.ts.net:8443/` | 已加入 tailnet 的设备；安全上下文，手机可用麦克风 |
 
 - 访问口令在 [`data/access-key.txt`](data/access-key.txt)。带口令的完整链接写在 `data/access-links.txt`（均只保存在本机，别转发给他人）。
 - 快捷方式位于真实桌面 `D:\OneDrive_Personal\OneDrive\Desktop\渡口 DOCK.url` 和开始菜单程序目录，搜索“渡口”也能打开。
 - 服务只面向本机 / 局域网 / tailnet，没有公网端口。
-- 升级后旧页面请刷新一次；新版本为 **v1.4.0**。
+- 升级后旧页面请刷新一次；新版本为 **v1.4.1**。直接用局域网 HTTP 打开频谱仪时，卡片会显示“需 HTTPS”，点“用 HTTPS 打开”会自动衔接登录并跳到安全入口；详见第 14 节。
 
 ## 2. 里面有什么
 
@@ -464,3 +465,25 @@ portal/
 - 眠声 HTTPS 手机入口仍未运行（443 由 DSH 使用）；手机录音需另给眠声配安全上下文。不要把 8778 暴露到公网。
 
 **1.2.1 使用提醒**：要省心，睡前先点一次「开始今晚」完成麦克风授权，之后保持眠声页面打开；到通常上床时间后自动开始。页面不可见、关页、锁屏或未授权时不会触发；起床后仍需手动点「结束」。
+
+## 14. 实时频谱仪麦克风修复（v1.4.1，2026-12-24 晚）
+
+**问题**：从导航站常用的局域网 HTTP（`http://192.168.31.22:3090/`）点开实时频谱仪，卡片写着“内嵌可用 · 麦克风在 localhost 或 HTTPS 下可用”，实际却用不了。原因有三处：① `3090` 是普通 HTTP，不是浏览器安全上下文，`navigator.mediaDevices` 不存在；② FFT 旧代码直接调用 `getUserMedia` 抛出 TypeError，而 `.catch` 里的报错又被回退用的 `setSource('demo')` 清空，既不提示也不出画面；③ 导航站状态没按当前连接判断，且本机 HTTPS 代理只有 `3443 → DSH 3080`，没有导航站的 HTTPS 入口。
+
+**修复**：
+
+- `~\.dsh\tools\lan-tls\proxy.mjs`（统一仓库 `dsh-windows-tools/lan-tls/` 有同步副本）同一进程现在监听两个 HTTPS 入口：**3443 → 127.0.0.1:3080（DSH）**、**3444 → 127.0.0.1:3090（渡口 DOCK）**，沿用同一张自签证书（SAN 已包含局域网 IP 与 localhost）。两者由计划任务 `DSH-Web-LAN-TLS` / “服务状态 → 局域网 HTTPS”开关统一管理；对 DOCK 上游会带上 `X-Forwarded-Proto: https`。`src/runtime.mjs` 与 `src/actions.mjs` 的健康探测要求 3443 和 3444 都在监听，半启动状态在重新开启开关时会先清理旧代理再启动。
+- `src/secure-context.mjs` + `src/tools.mjs` 的 `buildSpectrumView`：按 Host 与 `socket.encrypted` / `X-Forwarded-Proto` 判断安全上下文（`localhost`、`127.x`、`::1` 也算安全）。安全连接下频谱仪卡片仍为“内嵌可用”，直接打开；局域网 HTTP 下改为 **“需 HTTPS”**，主按钮为 **“用 HTTPS 打开”**（`/go/secure?to=...`），同时提供“演示模式打开”，不再错误地宣称麦克风可用。
+- `server.mjs` + `src/auth.mjs` 的登录衔接：`/go/secure?to=<仅限 /apps/spectrum/...>` 只对已登录 HTTP 会话签发 HMAC-SHA256 票据；票据绑定会话 sid、目标路径，有效期 300 秒。新标签页到 `https://192.168.31.22:3444/__dock_handoff?ticket=...` 验签成功即建立 HTTPS 入口会话并 302 到频谱仪，**无需再次输入口令**。非法目标返回 400，未登录/篡改/过期票据回到登录页。
+- **Cookie 隔离**：Cookie 只按主机名、不按端口区分；如果 3444 也用 `dock_session` 且带 Secure，就会覆盖同主机的 HTTP 会话。现在 3444 入口使用独立的 `dock_session_tls`（Secure、HttpOnly、SameSite=Lax），HTTP 与 Tailscale 仍用 `dock_session`，两边可同时保持登录。在 3444 登出时会同时清除两个 Cookie。
+- `src/dashboard.mjs`：入口与网络补上“局域网 HTTPS = `https://192.168.31.22:3444/`”；服务卡详情同时显示 3443（DSH）与 3444（导航站）状态。
+- `D:\zjc20\Documents\deepseek\fft-spectrum\index.html`：音源启动前先检查 `window.isSecureContext` 与 `navigator.mediaDevices`。HTTP 下不再抛异常，而是明确提示“当前是普通 HTTP 连接，浏览器不允许使用麦克风…”，给出直达 HTTPS 的链接，并自动回退 **演示信号** 保持画面与 FPS；权限拒绝、无设备、设备被占用、未勾选共享音频分别有中文提示。修复错误被回退清空的问题，并处理快速切换音源时旧请求晚到的竞态（停掉过期音轨）。
+
+**验证（2026-12-24 20:20 左右）**：
+
+- `node --test tests\unit.test.mjs tests\api.test.mjs tests\energy.test.mjs` → **25/25 通过**（新增请求安全上下文、票据有效期/防篡改、频谱卡状态、Cookie 隔离用例）；`fft-spectrum\tests\dsp.test.js` 69/69；FFT 内联脚本 `node --check` 通过。
+- 生产环境重启 `DSH-Web-LAN-TLS` 后 3443、3444 均由新代理监听；`DSH-Personal-Portal` 重启后 `/api/health` 返回 `1.4.1`；`https://192.168.31.22:3444/` 返回 200，3443 仍正常指向 DSH。HTTP dashboard 的 spectrum 为 `warn / 需 HTTPS`，primary 为 `/go/secure?to=%2Fapps%2Fspectrum%2F%3Fsrc%3Dmic`；HTTPS dashboard 为 `ok / 内嵌可用`，primary `/apps/spectrum/?src=mic`。
+- Headless Chrome 159 + `--use-fake-device-for-media-stream` + `tests/test-audio.wav` 全流程：HTTP 登录导航站 → 工具卡显示“需 HTTPS / 用 HTTPS 打开” → 跟 `go/secure` 跳转 → HTTPS 频谱页 `isSecureContext=true`、`state.src='mic'`、无报错，稳定读出 **300.1 / 1199.9 / 3500.1 Hz**（−12.9 / −17.3 / −22.7 dBFS）；刷新后仍保持登录并自动进麦克风。截图见 [`docs/spectrum-https.png`](docs/spectrum-https.png)（假麦克风的三个测试音）。
+- 同一浏览器随后再开 HTTP 频谱页：安全上下文为 false、无 `mediaDevices` 异常，自动回退 `demo`（FPS > 0），`errBox` 显示 HTTP 说明与 `https://192.168.31.22:3444/apps/spectrum/?src=mic` 直达链接；原 HTTP 会话在切换 HTTPS 后仍保留，无需重新登录。
+
+**怎么用 / 排障**：从局域网 HTTP 的 DOCK 点实时频谱仪卡片或抽屉里的 **“用 HTTPS 打开”**，新标签页会进入 `https://192.168.31.22:3444/apps/spectrum/?src=mic` 并弹出麦克风授权，允许后即可。首次访问 HTTPS 入口时需信任本机 CA（`~\.dsh\tools\lan-tls\ca.cer`，与 DSH 3443 共用），没装可点浏览器的“继续访问”；已加入 tailnet 的设备也可直接用 Tailscale HTTPS 8443。运行导航站这台电脑也可打开 `http://localhost:3090/`，localhost 本身是安全上下文。若没有“用 HTTPS 打开”按钮，去“服务状态 → 局域网 HTTPS”确认 3443、3444 都在监听。直接停留在 HTTP 频谱页只会进演示模式，这是浏览器的安全限制，不是设备或代码故障。

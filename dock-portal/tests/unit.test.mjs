@@ -17,6 +17,8 @@ const power = await import('../src/power.mjs');
 const toolOptions = await import('../src/tool-options.mjs');
 const scheduled = await import('../src/scheduled.mjs');
 const ups = await import('../src/ups.mjs');
+const secureContext = await import('../src/secure-context.mjs');
+const tools = await import('../src/tools.mjs');
 
 test.after(() => {
   try {
@@ -90,6 +92,26 @@ test('cookie parsing and CSRF verification behave as expected', () => {
   assert.equal(auth.verifyCsrf(req, parsed), true);
   assert.equal(auth.verifyCsrf({ headers: { cookie: req.headers.cookie, 'x-dock-csrf': 'wrong' } }, parsed), false);
   assert.equal(auth.verifyCsrf({ headers: { cookie: req.headers.cookie } }, parsed), false);
+});
+
+test('LAN TLS portal uses an isolated Secure cookie so LAN HTTP and HTTPS sessions coexist', () => {
+  const session = auth.createSession();
+  const cookie = `${auth.COOKIE_NAME}=${session.cookieValue}`;
+  const httpReq = { headers: { host: '192.168.31.22:3090', cookie } };
+  const tlsReq = { headers: { host: '192.168.31.22:3444', cookie } };
+  const tailReq = { headers: { host: 'zjc20250914.tail92dd7d.ts.net:8443', cookie } };
+  assert.equal(auth.sessionCookieName(httpReq), auth.COOKIE_NAME);
+  assert.equal(auth.sessionCookieName(tailReq), auth.COOKIE_NAME);
+  assert.equal(auth.sessionCookieName(tlsReq), auth.LAN_TLS_COOKIE_NAME);
+  assert.ok(auth.getSessionFromRequest(httpReq));
+  assert.ok(auth.getSessionFromRequest(tailReq));
+  assert.equal(auth.getSessionFromRequest(tlsReq), null, 'the base HTTP cookie is not reused by the LAN TLS entry');
+  const tlsHeader = auth.sessionCookieHeader(session.cookieValue, { secure: true, name: auth.LAN_TLS_COOKIE_NAME });
+  assert.match(tlsHeader, /^dock_session_tls=/);
+  assert.match(tlsHeader, /HttpOnly/);
+  assert.match(tlsHeader, /Secure/);
+  const both = { headers: { host: '192.168.31.22:3444', cookie: `${auth.COOKIE_NAME}=junk; ${auth.LAN_TLS_COOKIE_NAME}=${session.cookieValue}` } };
+  assert.ok(auth.getSessionFromRequest(both), 'the isolated TLS cookie authenticates the HTTPS portal');
 });
 
 test('login limiter blocks repeated failures and allows recovery after the block expires', async () => {
@@ -295,4 +317,68 @@ test('scheduled task normalization separates task state from live helper process
   assert.equal(scheduled.normalizeScheduledTask({ name: 'DSH-DeskClock', registered: true, enabled: true, state: 'Ready', lastResult: 0 }, [{ name: 'DeskClockHost.exe', cmd: '' }]).active, true);
   assert.equal(scheduled.SCHEDULED_META['DSH-UPS-Watcher'].toolId, 'ups');
   assert.equal(scheduled.taskHasLiveProcess('DSH-UPS-Watcher', [{ name: 'pwsh.exe', cmd: 'pwsh -File D:\\mijia\\ups\\ups-watcher.ps1' }]), true);
+});
+
+test('request context recognises only HTTPS, localhost and loopback as secure', () => {
+  const req = (host, headers = {}, encrypted = false) => ({ headers: { host, ...headers }, socket: { encrypted } });
+  assert.equal(secureContext.requestContext(req('127.0.0.1:3090')).secureContext, true);
+  assert.equal(secureContext.requestContext(req('127.0.0.2:3090')).secureContext, true);
+  assert.equal(secureContext.requestContext(req('localhost:3090')).secureContext, true);
+  assert.equal(secureContext.requestContext(req('dock.localhost:3090')).secureContext, true);
+  assert.equal(secureContext.requestContext(req('[::1]:3090')).secureContext, true);
+  assert.equal(secureContext.requestContext(req('192.168.31.22:3090')).secureContext, false);
+  assert.equal(secureContext.requestContext(req('localhost.example.com:3090')).secureContext, false);
+  const proxied = req('192.168.31.22:3444', { 'x-forwarded-proto': 'https' });
+  assert.deepEqual(secureContext.requestContext(proxied), { secureContext: true, https: true, loopback: false, hostname: '192.168.31.22' });
+  assert.equal(secureContext.requestContext(req('192.168.31.22:3443', {}, true)).https, true);
+});
+
+test('secure-entry handoff tickets are signed, short-lived and bound to session and destination', () => {
+  const session = auth.verifySessionCookie(auth.createSession(1_700_000_000).cookieValue, 1_700_000_000);
+  assert.ok(session?.sid);
+  const next = '/apps/spectrum/?src=mic';
+  const ticket = auth.createHandoffTicket(session, next, 1_700_000_000, auth.HANDOFF_TTL_SECONDS);
+  assert.equal(auth.HANDOFF_TTL_SECONDS, 300);
+  const verified = auth.verifyHandoffTicket(ticket, 1_700_000_120);
+  assert.equal(verified.sid, session.sid);
+  assert.equal(verified.next, next);
+  assert.equal(verified.exp, 1_700_000_300);
+  assert.equal(auth.verifyHandoffTicket(ticket, 1_700_000_300), null, 'expired ticket rejected');
+  assert.equal(auth.verifyHandoffTicket(`${ticket}x`, 1_700_000_120), null, 'tampered signature rejected');
+  const [payload, signature] = ticket.split('.');
+  const forged = Buffer.from(JSON.stringify({ sid: 'other', next: '/apps/spectrum/?src=system', exp: 1_700_000_300 }), 'utf8').toString('base64url');
+  assert.equal(auth.verifyHandoffTicket(`${forged}.${signature}`, 1_700_000_120), null, 'tampered payload rejected');
+  assert.ok(payload && signature);
+});
+
+test('spectrum availability follows the current secure context and offers a signed-in HTTPS handoff', () => {
+  const options = { spectrum: { enabled: true, defaultSource: 'mic' } };
+  const runtime = { lanTls: { portalRunning: true, portalUrl: 'https://192.168.31.22:3444/' } };
+
+  const secure = tools.buildSpectrumView(runtime, options, { secureContext: true });
+  assert.equal(secure.runtime.tone, 'ok');
+  assert.equal(secure.runtime.label, '内嵌可用');
+  assert.equal(secure.primary.url, '/apps/spectrum/?src=mic');
+  assert.match(secure.runtime.detail, /安全连接/);
+  assert.equal(tools.buildSpectrumView(runtime, options, null).primary.url, '/apps/spectrum/?src=mic', 'no request context keeps the legacy safe default');
+
+  const insecure = tools.buildSpectrumView(runtime, options, { secureContext: false });
+  assert.equal(insecure.runtime.tone, 'warn');
+  assert.equal(insecure.runtime.label, '需 HTTPS');
+  assert.match(insecure.primary.url, /^\/go\/secure\?to=/);
+  assert.equal(decodeURIComponent(insecure.primary.url.split('?to=')[1]), '/apps/spectrum/?src=mic');
+  assert.equal(insecure.entries[0].url, insecure.primary.url);
+  assert.equal(insecure.entries[0].recommended, true);
+  assert.ok(insecure.entries.some((entry) => entry.url === '/apps/spectrum/?src=demo'), 'demo stays reachable over HTTP');
+
+  const tlsOff = tools.buildSpectrumView({ lanTls: { portalRunning: false } }, options, { secureContext: false });
+  assert.equal(tlsOff.primary.url, '/apps/spectrum/?src=demo');
+  assert.match(tlsOff.runtime.detail, /局域网 HTTPS/);
+  assert.equal(tlsOff.entries.some((entry) => entry.url.startsWith('/go/secure')), false, 'never offer a dead handoff link');
+  assert.equal(tlsOff.primary.url.startsWith('/go/secure'), false);
+
+  const disabled = tools.buildSpectrumView(runtime, { spectrum: { enabled: false, defaultSource: 'mic' } }, { secureContext: true });
+  assert.equal(disabled.runtime.label, '已关闭');
+  assert.equal(disabled.primary, null);
+  assert.deepEqual(disabled.entries, []);
 });

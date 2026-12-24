@@ -1,6 +1,6 @@
 {
   "name": "dock-personal-portal",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "private": true,
   "type": "module",
   "description": "渡口 DOCK — 本机个人工具箱导航与设置中心",

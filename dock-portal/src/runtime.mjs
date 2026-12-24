@@ -1,4 +1,4 @@
-import { PATHS } from './config.mjs';
+import { PATHS, LAN_TLS_DSH_PORT, LAN_TLS_DOCK_PORT } from './config.mjs';
 import { getSnapshot, parseDshLinks, readTaskList, getNetworkInfo } from './system.mjs';
 import { httpJson, httpStatus, parseClockFile, readJson, tcpReachable, tailLines } from './util.mjs';
 import {
@@ -38,14 +38,16 @@ export async function collectRuntime() {
   const clockStatePromise = clockPort ? httpJson(`http://127.0.0.1:${clockPort}/api/state`, { timeoutMs: 900 }).catch(() => null) : Promise.resolve(null);
   const sleepHealthPromise = httpJson('http://127.0.0.1:8778/api/health', { timeoutMs: 700 }).catch(() => null);
   const dshStatusPromise = httpStatus(dshProbeUrl(dshLinks), { timeoutMs: 1200 });
-  const lanTlsOpenPromise = lanIp ? tcpReachable(lanIp, 3443, 500) : Promise.resolve(false);
+  const lanTlsDshPromise = lanIp ? tcpReachable(lanIp, LAN_TLS_DSH_PORT, 500) : Promise.resolve(false);
+  const lanTlsPortalPromise = lanIp ? tcpReachable(lanIp, LAN_TLS_DOCK_PORT, 500) : Promise.resolve(false);
 
-  const [clockHealth, rawClockState, sleepHealth, dshStatus, lanTlsOpen] = await Promise.all([
+  const [clockHealth, rawClockState, sleepHealth, dshStatus, lanTlsDshOpen, lanTlsPortalOpen] = await Promise.all([
     clockHealthPromise,
     clockStatePromise,
     sleepHealthPromise,
     dshStatusPromise,
-    lanTlsOpenPromise,
+    lanTlsDshPromise,
+    lanTlsPortalPromise,
   ]);
 
   const clockHostProc = findProc(procs, /DeskClockHost\.exe/i);
@@ -74,7 +76,7 @@ export async function collectRuntime() {
 
   const sleepOk = Boolean(sleepHealth?.ok && sleepHealth?.app === 'miansheng');
   const dshRunning = DSH_ALIVE_STATUS.has(dshStatus);
-  const lanTlsRunning = Boolean(lanTlsOpen);
+  const lanTlsRunning = Boolean(lanTlsDshOpen && lanTlsPortalOpen);
 
   const wechatProc = findProc(procs, /\bbridge\.mjs\b/i);
   const lockConfigRaw = readJson(PATHS.lockbrightConfig, {});
@@ -116,7 +118,15 @@ export async function collectRuntime() {
     pid: upsProc?.id || null,
     status: readUpsStatus(),
   };
-  const lantern = { running: lanTlsRunning, port: 3443, url: lanIp ? `https://${lanIp}:3443/` : '' };
+  const lantern = {
+    running: lanTlsRunning,
+    dshRunning: Boolean(lanTlsDshOpen),
+    portalRunning: Boolean(lanTlsPortalOpen),
+    port: LAN_TLS_DSH_PORT,
+    url: lanIp ? `https://${lanIp}:${LAN_TLS_DSH_PORT}/` : '',
+    portalPort: LAN_TLS_DOCK_PORT,
+    portalUrl: lanIp ? `https://${lanIp}:${LAN_TLS_DOCK_PORT}/` : '',
+  };
 
   return {
     now: Date.now(),
@@ -220,7 +230,9 @@ export function buildServices(runtime, options = loadToolOptions()) {
       icon: 'shield',
       tone: lanTls.running ? 'ok' : 'warn',
       label: lanTls.running ? '运行中' : '未运行',
-      detail: lanTls.running ? `${lanTls.url} 为手机和同一 Wi-Fi 设备提供 HTTPS 安全上下文。` : '3443 端口未监听；手机语音输入等功能会受限。',
+      detail: lanTls.running
+        ? `DeepSeek Harness：${lanTls.url} · 渡口导航站：${lanTls.portalUrl}；为同一 Wi‑Fi 下的设备提供 HTTPS 安全上下文。`
+        : `3443（DSH）${lanTls.dshRunning ? '正常' : '未监听'} · 3444（导航站）${lanTls.portalRunning ? '正常' : '未监听'}；依赖安全上下文的麦克风、语音输入等功能会受限。`,
       attention: !lanTls.running,
       actions: [],
     };
@@ -228,7 +240,7 @@ export function buildServices(runtime, options = loadToolOptions()) {
       if (tasksDisabled(['DSH-Web-LAN-TLS'])) {
         service.tone = 'idle';
         service.label = '已关闭';
-        service.detail = '局域网 HTTPS 入口已关闭；依赖 3443 端口的手机安全上下文功能暂时不可用。';
+        service.detail = '局域网 HTTPS 入口已关闭；依赖 3443（DSH）或 3444（导航站）安全入口的麦克风、语音输入等功能暂时不可用。';
         service.attention = false;
       } else if (!helperKnown) {
         unknownState(service);

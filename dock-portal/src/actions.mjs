@@ -4,6 +4,8 @@ import { spawn } from 'node:child_process';
 import {
   BACKUP_DIR,
   DATA_DIR,
+  LAN_TLS_DSH_PORT,
+  LAN_TLS_DOCK_PORT,
   PATHS,
   WINDOWS_POWERSHELL,
 } from './config.mjs';
@@ -285,7 +287,22 @@ async function probeDsh() {
 
 async function probeLanTls() {
   const ip = parseDshLinks()?.lanIp || '';
-  return Boolean(ip) && (await tcpReachable(ip, 3443, 600));
+  if (!ip) return false;
+  const [dsh, dock] = await Promise.all([
+    tcpReachable(ip, LAN_TLS_DSH_PORT, 600),
+    tcpReachable(ip, LAN_TLS_DOCK_PORT, 600),
+  ]);
+  return Boolean(dsh && dock);
+}
+
+async function probeLanTlsAny() {
+  const ip = parseDshLinks()?.lanIp || '';
+  if (!ip) return false;
+  const [dsh, dock] = await Promise.all([
+    tcpReachable(ip, LAN_TLS_DSH_PORT, 600),
+    tcpReachable(ip, LAN_TLS_DOCK_PORT, 600),
+  ]);
+  return Boolean(dsh || dock);
 }
 
 // Run reset-clock.ps1 WITHOUT -Detached: that entry path uses Start-Process to
@@ -353,6 +370,11 @@ async function powerLanTls(on) {
   if (on) {
     await enableTasks([task], true);
     if (await probeLanTls()) return { message: '局域网 HTTPS 入口已经在运行。', auditLabel: '开启局域网 HTTPS（已在运行）' };
+    // Recover from an older or half-started proxy that only holds one port.
+    const before = await freshUntil(Date.now());
+    const stale = procsOf(before, isLanProxyProc);
+    for (const proc of stale) await killTree(proc.id);
+    if (stale.length) await sleep(600);
     await runTaskAction(task, 'start', { timeoutMs: 20000 });
     let up = await waitUntil(probeLanTls, 12000, 500);
     if (!up) {
@@ -363,14 +385,14 @@ async function powerLanTls(on) {
       }
       up = await waitUntil(probeLanTls, 12000, 500);
     }
-    if (!up) throw new ActionError('局域网 HTTPS 入口没有在预期时间内监听 3443。请查看 lan-tls 的 LaunchHidden 日志。', 504);
+    if (!up) throw new ActionError('局域网 HTTPS 入口没有在预期时间内监听 3443（DSH）和 3444（导航站）。请查看 lan-tls 的 LaunchHidden 日志。', 504);
     return { message: '局域网 HTTPS 入口已开启。', auditLabel: '开启局域网 HTTPS' };
   }
   const startedAt = Date.now();
   await enableTasks([task], false);
   const snapshot = await freshUntil(startedAt);
   for (const proc of procsOf(snapshot, isLanProxyProc)) await killTree(proc.id);
-  if (!(await waitUntil(async () => !(await probeLanTls()), 10000, 450))) {
+  if (!(await waitUntil(async () => !(await probeLanTlsAny()), 10000, 450))) {
     throw new ActionError('局域网 HTTPS 入口仍在响应，未能确认关闭。请稍后刷新重试。', 502);
   }
   return { message: '局域网 HTTPS 入口已关闭。', auditLabel: '关闭局域网 HTTPS' };

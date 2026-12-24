@@ -17,7 +17,10 @@ export const FFT_DIR = path.join(WORKSPACE, 'fft-spectrum');
 
 export const PORT = Number(process.env.DOCK_PORT || 3090);
 export const HOST = process.env.DOCK_HOST || '0.0.0.0';
-export const VERSION = '1.4.0';
+export const VERSION = '1.4.1';
+// The LAN TLS proxy (tools\lan-tls\proxy.mjs) terminates both safe-context entries.
+export const LAN_TLS_DSH_PORT = 3443;
+export const LAN_TLS_DOCK_PORT = 3444;
 export const BRAND = Object.freeze({
   name: '渡口',
   nameEn: 'DOCK',

@@ -1,8 +1,16 @@
 import crypto from 'node:crypto';
 import { getAccessKey, normalizeKey, getSessionSecret } from './store.mjs';
+import { LAN_TLS_DOCK_PORT } from './config.mjs';
 
 export const COOKIE_NAME = 'dock_session';
+// Cookies are scoped by host, not by port or scheme. LAN HTTP (3090) and the
+// LAN HTTPS portal entry (3444) share the same host, so the TLS entry uses its
+// own Secure cookie instead of overwriting the HTTP session with a cookie the
+// HTTP tab can never send back. Tailscale uses another hostname and keeps the
+// original cookie name.
+export const LAN_TLS_COOKIE_NAME = 'dock_session_tls';
 export const SESSION_SECONDS = 180 * 24 * 60 * 60;
+export const HANDOFF_TTL_SECONDS = 300;
 
 function sha256(value) {
   return crypto.createHash('sha256').update(value).digest();
@@ -73,9 +81,19 @@ export function parseCookies(header) {
   return result;
 }
 
+export function sessionCookieName(req) {
+  let port = '';
+  try {
+    port = new URL(`http://${String(req.headers?.host || '')}`).port;
+  } catch {
+    /* malformed Host header: use the ordinary cookie name */
+  }
+  return port === String(LAN_TLS_DOCK_PORT) ? LAN_TLS_COOKIE_NAME : COOKIE_NAME;
+}
+
 export function getSessionFromRequest(req) {
   const cookies = parseCookies(req.headers.cookie);
-  return verifySessionCookie(cookies[COOKIE_NAME]);
+  return verifySessionCookie(cookies[sessionCookieName(req)]);
 }
 
 export function verifyCsrf(req, session) {
@@ -83,9 +101,9 @@ export function verifyCsrf(req, session) {
   return Boolean(session?.csrf) && safeEqualStrings(header, session.csrf);
 }
 
-export function sessionCookieHeader(value, { secure = false, maxAge = SESSION_SECONDS } = {}) {
+export function sessionCookieHeader(value, { secure = false, maxAge = SESSION_SECONDS, name = COOKIE_NAME } = {}) {
   const parts = [
-    `${COOKIE_NAME}=${value}`,
+    `${name}=${value}`,
     'Path=/',
     'HttpOnly',
     'SameSite=Lax',
@@ -96,8 +114,40 @@ export function sessionCookieHeader(value, { secure = false, maxAge = SESSION_SE
   return parts.join('; ');
 }
 
-export function clearSessionCookieHeader({ secure = false } = {}) {
-  return sessionCookieHeader('', { secure, maxAge: 0 });
+export function clearSessionCookieHeader({ secure = false, name = COOKIE_NAME } = {}) {
+  return sessionCookieHeader('', { secure, maxAge: 0, name });
+}
+
+// A short-lived, signed ticket lets an already authenticated LAN HTTP session
+// move to the HTTPS portal entry (same server, different authority) without
+// asking for the access key again. Only the server can mint one, and it is
+// bound to the authenticated session, the destination and a short expiry.
+function handoffSignature(payload) {
+  return sign(`handoff:${payload}`);
+}
+
+export function createHandoffTicket(session, next, nowSeconds = Math.floor(Date.now() / 1000), ttlSeconds = HANDOFF_TTL_SECONDS) {
+  if (!session?.sid || typeof next !== 'string' || !next) throw new Error('handoff ticket requires a session and destination');
+  const payload = Buffer.from(JSON.stringify({ sid: session.sid, next, exp: nowSeconds + ttlSeconds }), 'utf8').toString('base64url');
+  return `${payload}.${handoffSignature(payload)}`;
+}
+
+export function verifyHandoffTicket(ticket, nowSeconds = Math.floor(Date.now() / 1000)) {
+  if (typeof ticket !== 'string') return null;
+  const dot = ticket.indexOf('.');
+  if (dot <= 0 || dot === ticket.length - 1) return null;
+  const payload = ticket.slice(0, dot);
+  const signature = ticket.slice(dot + 1);
+  if (!safeEqualStrings(signature, handoffSignature(payload))) return null;
+  let data;
+  try {
+    data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+  } catch {
+    return null;
+  }
+  if (!data || typeof data.exp !== 'number' || data.exp <= nowSeconds) return null;
+  if (typeof data.sid !== 'string' || !data.sid || typeof data.next !== 'string' || !data.next) return null;
+  return { sid: data.sid, next: data.next, exp: data.exp };
 }
 
 export function isSecureRequest(req) {

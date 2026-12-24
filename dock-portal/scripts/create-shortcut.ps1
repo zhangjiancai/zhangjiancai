@@ -25,6 +25,7 @@ if (Test-Path -LiteralPath $urlFile) {
 }
 
 $lanBase = 'http://' + $lanIp + ':3090/'
+$lanHttpsBase = 'https://' + $lanIp + ':3444/'
 $localBase = 'http://127.0.0.1:3090/'
 $tailBase = ''
 $infoFile = Join-Path $dataDir 'access-info.json'
@@ -36,15 +37,18 @@ if (Test-Path -LiteralPath $infoFile) {
 }
 
 $lanLink = $lanBase + '#key=' + $key
+$lanHttpsLink = $lanHttpsBase + '#key=' + $key
 $localLink = $localBase + '#key=' + $key
 $tailLink = if ($tailBase) { $tailBase + '#key=' + $key } else { '' }
 
 $links = @(
   'DOCK access links (local only; contains your access key; do not share)',
   ('LAN        : ' + $lanLink),
+  ('LAN HTTPS  : ' + $lanHttpsLink + '  (self-signed CA; microphone works; needs DSH-Web-LAN-TLS)'),
   ('Local      : ' + $localLink),
   ('Tailscale  : ' + $(if ($tailLink) { $tailLink } else { '(not configured)' })),
-  ('Bare LAN   : ' + $lanBase + '  (asks for the access key stored in data\access-key.txt)')
+  ('Bare LAN   : ' + $lanBase + '  (asks for the access key stored in data\access-key.txt)'),
+  ('Bare HTTPS : ' + $lanHttpsBase + '  (asks for the access key; trust ca.cer or continue past the warning)')
 )
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText((Join-Path $dataDir 'access-links.txt'), (($links -join "`r`n") + "`r`n"), $utf8)
@@ -70,6 +74,7 @@ if (-not $NoStartMenu) {
 }
 
 Write-Output ('lan entry : ' + $lanBase + '  (access key is embedded in shortcut; not printed here)')
+Write-Output ('lan https : ' + $lanHttpsBase + '  (link with key is in data\access-links.txt)')
 if ($tailLink) { Write-Output ('tail entry: ' + $tailBase) }
 Write-Output ('links file: ' + (Join-Path $dataDir 'access-links.txt'))
 foreach ($p in $written) { Write-Output ('shortcut  : ' + $p) }

@@ -7,30 +7,37 @@ import {
   DATA_DIR,
   FFT_DIR,
   HOST,
+  LAN_TLS_DOCK_PORT,
   PORT,
   PUBLIC_DIR,
   VERSION,
   ensureDataDirs,
 } from './src/config.mjs';
 import {
+  COOKIE_NAME,
+  LAN_TLS_COOKIE_NAME,
   LoginLimiter,
   clearSessionCookieHeader,
   clientIp,
+  createHandoffTicket,
   createSession,
   getSessionFromRequest,
   isSecureRequest,
   sessionCookieHeader,
+  sessionCookieName,
   verifyAccessKey,
   verifyCsrf,
+  verifyHandoffTicket,
 } from './src/auth.mjs';
 import { getAccessKey, getSessionSecret, loadSettings, saveSettings, ensureRuntime } from './src/store.mjs';
 import { validatePreferencePatch, PreferenceError } from './src/preferences.mjs';
 import { buildDashboard } from './src/dashboard.mjs';
 import { getEnergySnapshot } from './src/energy.mjs';
 import { ActionError, maybeAutoStartTools, performAction } from './src/actions.mjs';
-import { getHostError, getWindowsServices, initHost, parseDshLinks, shutdownHost } from './src/system.mjs';
+import { getHostError, getNetworkInfo, getWindowsServices, initHost, parseDshLinks, shutdownHost } from './src/system.mjs';
 import { loadToolOptions } from './src/tool-options.mjs';
 import { decorateWindowsServices } from './src/win-services.mjs';
+import { requestContext } from './src/secure-context.mjs';
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_ROOT = path.resolve(PUBLIC_DIR);
@@ -90,6 +97,15 @@ class HttpError extends Error {
     super(message);
     this.status = status;
   }
+}
+
+// Only the embedded spectrum page may be the destination of the secure-entry
+// handoff. Refuse absolute URLs, backslashes, control characters and lookalikes.
+function safeSpectrumPath(raw) {
+  if (typeof raw !== 'string' || raw.length > 200) return '';
+  if (!raw.startsWith('/apps/spectrum/')) return '';
+  if (raw.startsWith('//') || raw.includes('\\') || /[\u0000-\u001f\u007f]/.test(raw)) return '';
+  return raw;
 }
 
 function logInfo(message) {
@@ -286,7 +302,11 @@ async function handleApi(req, res, url) {
     }
     limiter.success(ip);
     const session = createSession();
-    res.setHeader('Set-Cookie', sessionCookieHeader(session.cookieValue, { secure: isSecureRequest(req), maxAge: session.maxAge }));
+    res.setHeader('Set-Cookie', sessionCookieHeader(session.cookieValue, {
+      secure: isSecureRequest(req),
+      maxAge: session.maxAge,
+      name: sessionCookieName(req),
+    }));
     return sendJson(res, 200, { ok: true, csrf: session.csrf, brand: BRAND });
   }
 
@@ -295,7 +315,13 @@ async function handleApi(req, res, url) {
     const session = requireSession(req, res);
     if (!session) return;
     if (!requireCsrf(req, res, session)) return;
-    res.setHeader('Set-Cookie', clearSessionCookieHeader({ secure: isSecureRequest(req) }));
+    const name = sessionCookieName(req);
+    const cleared = [clearSessionCookieHeader({ secure: isSecureRequest(req), name })];
+    if (name === LAN_TLS_COOKIE_NAME) {
+      // The HTTPS tab also reached the HTTP portal session on this host; end both.
+      cleared.push(clearSessionCookieHeader({ secure: false, name: COOKIE_NAME }));
+    }
+    res.setHeader('Set-Cookie', cleared);
     return sendJson(res, 200, { ok: true });
   }
 
@@ -303,7 +329,7 @@ async function handleApi(req, res, url) {
     if (!allowedMethods(req, res, ['GET'])) return;
     const session = requireSession(req, res);
     if (!session) return;
-    const dashboard = await buildDashboard({ session });
+    const dashboard = await buildDashboard({ session, context: requestContext(req) });
     return sendJson(res, 200, dashboard);
   }
 
@@ -394,6 +420,34 @@ async function handleRequest(req, res) {
     const destination = targets[via] || links?.httpUrl || links?.httpsUrl || '';
     if (!destination) return sendText(res, 503, 'DSH 入口尚未就绪，请稍后再试。');
     return redirect(res, destination);
+  }
+
+  // The spectrum tool needs a secure context for microphone access. A browser
+  // on LAN HTTP cannot simply be "upgraded" in place, so mint a short-lived
+  // ticket and continue on the HTTPS entry. The ticket expires after five
+  // minutes, is bound to the authenticated session and carries one destination.
+  if (pathname === '/go/secure') {
+    const session = getSessionFromRequest(req);
+    const destination = safeSpectrumPath(url.searchParams.get('to'));
+    if (!destination) return sendText(res, 400, '入口参数无效。');
+    if (!session) return redirect(res, `/?next=${encodeURIComponent(destination)}`);
+    const lanIp = getNetworkInfo().lanIp || parseDshLinks()?.lanIp || '';
+    if (!lanIp) return sendText(res, 503, '局域网安全入口尚未就绪，请稍后再试。');
+    const ticket = createHandoffTicket(session, destination);
+    return redirect(res, `https://${lanIp}:${LAN_TLS_DOCK_PORT}/__dock_handoff?ticket=${encodeURIComponent(ticket)}`);
+  }
+
+  if (pathname === '/__dock_handoff') {
+    const handoff = verifyHandoffTicket(url.searchParams.get('ticket') || '');
+    const next = safeSpectrumPath(handoff?.next);
+    if (!handoff || !next) return redirect(res, `/?next=${encodeURIComponent('/apps/spectrum/')}`);
+    const session = createSession();
+    res.setHeader('Set-Cookie', sessionCookieHeader(session.cookieValue, {
+      secure: isSecureRequest(req),
+      maxAge: session.maxAge,
+      name: sessionCookieName(req),
+    }));
+    return redirect(res, next);
   }
 
   if (pathname === '/apps/spectrum' || pathname === '/apps/spectrum/') {

@@ -33,7 +33,72 @@ function dshEntries(runtime, preferred) {
   return entries;
 }
 
-export function buildTools(runtime, preferences, services = null) {
+// The spectrum page lives on the same origin as the portal. Plain LAN HTTP is
+// not a browser secure context, so getUserMedia is unavailable there even
+// though the embedded tool itself is healthy. In that case offer the signed-in
+// HTTPS handoff (and an always-available demo mode) instead of a dead end.
+export function buildSpectrumView(runtime, options, context = null) {
+  const enabled = options?.spectrum?.enabled !== false;
+  const source = options?.spectrum?.defaultSource || 'mic';
+  if (!enabled) {
+    return {
+      runtime: { tone: 'idle', label: '已关闭', detail: '内嵌频谱仪已关闭；打开右侧开关即可恢复' },
+      entries: [],
+      primary: null,
+    };
+  }
+
+  const url = `/apps/spectrum/?src=${encodeURIComponent(source)}`;
+  const secureContext = context == null ? true : Boolean(context.secureContext);
+  if (!secureContext) {
+    const canHandoff = Boolean(runtime?.lanTls?.portalRunning);
+    const handoffUrl = `/go/secure?to=${encodeURIComponent(url)}`;
+    const entries = [];
+    if (canHandoff) {
+      entries.push({
+        label: '用 HTTPS 打开频谱仪',
+        note: '自动切换到局域网 HTTPS 并保持登录；首次需信任本机 CA',
+        url: handoffUrl,
+        kind: 'url',
+        recommended: true,
+      });
+    }
+    entries.push({
+      label: '演示模式打开',
+      note: '当前 HTTP 连接不能使用麦克风；演示信号不需要权限',
+      url: '/apps/spectrum/?src=demo',
+      kind: 'url',
+      recommended: !canHandoff,
+    });
+    return {
+      runtime: {
+        tone: 'warn',
+        label: '需 HTTPS',
+        detail: canHandoff
+          ? '当前是 HTTP 连接，浏览器禁止使用麦克风。点“用 HTTPS 打开”即可继续，首次可能需信任本机 CA。'
+          : '当前是 HTTP 连接，浏览器禁止使用麦克风。请在“服务状态”开启局域网 HTTPS 后重试，或在这台电脑上用 localhost 打开。',
+      },
+      entries,
+      primary: canHandoff
+        ? { kind: 'url', label: '用 HTTPS 打开', url: handoffUrl }
+        : { kind: 'url', label: '演示模式打开', url: '/apps/spectrum/?src=demo' },
+    };
+  }
+
+  return {
+    runtime: {
+      tone: 'ok',
+      label: '内嵌可用',
+      detail: context == null
+        ? '已随导航站提供 · 麦克风在 localhost 或 HTTPS 下可用'
+        : '已随导航站提供 · 当前是安全连接，可使用麦克风',
+    },
+    entries: [{ label: '打开频谱仪', note: '同一站内直接打开；无需单独启动服务', url, kind: 'url', recommended: true }],
+    primary: { kind: 'url', label: '打开频谱仪', url },
+  };
+}
+
+export function buildTools(runtime, preferences, services = null, context = null) {
   const options = loadToolOptions();
   const settingsMap = buildToolSettings(runtime);
   const powerStates = getPowerStates(runtime, options);
@@ -132,19 +197,7 @@ export function buildTools(runtime, preferences, services = null) {
     }
 
     if (base.id === 'spectrum') {
-      const enabled = options.spectrum.enabled !== false;
-      const source = options.spectrum.defaultSource;
-      const url = `/apps/spectrum/?src=${encodeURIComponent(source)}`;
-      return {
-        ...common,
-        runtime: enabled
-          ? { tone: 'ok', label: '内嵌可用', detail: '已随导航站提供 · 麦克风在 localhost 或 HTTPS 下可用' }
-          : { tone: 'idle', label: '已关闭', detail: '内嵌频谱仪已关闭；打开右侧开关即可恢复' },
-        entries: enabled
-          ? [{ label: '打开频谱仪', note: '同一站内直接打开；无需单独启动服务', url, kind: 'url', recommended: true }]
-          : [],
-        primary: enabled ? { kind: 'url', label: '打开频谱仪', url } : null,
-      };
+      return { ...common, ...buildSpectrumView(runtime, options, context) };
     }
 
     if (base.id === 'lockbright') {

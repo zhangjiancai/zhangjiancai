@@ -768,7 +768,56 @@
     audio.mute.connect(ctx.destination);
   }
 
+  var sourceSeq = 0;
+  function sourceUnavailableMessage(kind) {
+    var what = kind === 'mic' ? '麦克风' : '系统/标签页音频';
+    if (window.isSecureContext === false) {
+      return '当前是普通 HTTP 连接，浏览器不允许使用' + what + '。请改用导航站的 HTTPS 安全入口；在这台电脑上也可以用 http://localhost:3090/ 打开频谱仪。';
+    }
+    return '当前浏览器不提供' + what + '采集接口。请换用最新版 Chrome / Edge，并通过 HTTPS 或 localhost 打开。';
+  }
+  function sourceErrorMessage(kind, e) {
+    var name = e && e.name ? e.name : '';
+    var raw = e && e.message ? e.message : String(e || '');
+    if (raw.indexOf('没有抓到音频') === 0) return raw;
+    if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
+      if (kind === 'system') return '没有完成屏幕或标签页共享。重新点“系统/标签页音频”，在弹窗里选择标签页并勾选“分享标签页音频 / 系统音频”；也可以直接选“麦克风”。';
+      return '没有获得麦克风权限。请点地址栏左侧的站点权限图标，允许麦克风后重试。';
+    }
+    if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+      return kind === 'mic' ? '没有找到可用的麦克风设备。请确认麦克风已接好并被系统识别。' : '没有可共享的屏幕或标签页。';
+    }
+    if (name === 'NotReadableError' || name === 'TrackStartError') {
+      return (kind === 'mic' ? '麦克风' : '共享的音频') + '暂时无法读取，可能被其他程序占用，或系统隐私设置没有允许浏览器使用它。';
+    }
+    return '音源启动失败：' + raw + (name ? '（' + name + '）' : '');
+  }
+  function showSourceError(message) {
+    var box = el('errBox');
+    box.textContent = message;
+    // The same page works under the DOCK HTTPS entry and localhost. Offer that
+    // way out only when it was opened under the portal over plain HTTP.
+    if (window.isSecureContext === false && location.protocol === 'http:' && /^\/apps\/spectrum\//.test(location.pathname)) {
+      var host = location.hostname || '';
+      if (host && host !== 'localhost' && host !== '[::1]' && !/^127\./.test(host)) {
+        var link = document.createElement('a');
+        link.href = 'https://' + host + ':3444' + location.pathname + location.search;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = '用 HTTPS 打开（首次需信任本机 CA 并输入访问口令）';
+        box.appendChild(document.createTextNode(' '));
+        box.appendChild(link);
+      }
+    }
+  }
+  function sourceFailed(seq, kind, e) {
+    if (seq !== sourceSeq) return;
+    var message = sourceErrorMessage(kind, e);
+    setSource('demo');
+    showSourceError(message);
+  }
   function setSource(kind) {
+    var seq = ++sourceSeq;
     el('errBox').textContent = '';
     stopAudio();
     tracker.reset(); averager.reset(); hold = new Float32Array(W).fill(-999);
@@ -782,20 +831,40 @@
       demo = new DemoSynth(analyzer.sampleRate);
       return Promise.resolve();
     }
-    var media = kind === 'mic'
-      ? navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } })
-      : navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
-    return media.then(function (stream) {
+    var start = null;
+    if (navigator.mediaDevices) {
+      start = kind === 'mic' ? navigator.mediaDevices.getUserMedia : navigator.mediaDevices.getDisplayMedia;
+    }
+    if (typeof start !== 'function') {
+      var unavailable = sourceUnavailableMessage(kind);
+      setSource('demo');                 // keep a live picture instead of a blank page
+      showSourceError(unavailable);      // setSource('demo') clears the error box first
+      return Promise.resolve();
+    }
+    var request;
+    try {
+      request = kind === 'mic'
+        ? start.call(navigator.mediaDevices, { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } })
+        : start.call(navigator.mediaDevices, { video: true, audio: true });
+    } catch (e) {
+      sourceFailed(seq, kind, e);
+      return Promise.resolve();
+    }
+    return Promise.resolve(request).then(function (stream) {
+      if (seq !== sourceSeq) {            // a newer source choice superseded this request
+        if (stream && stream.getTracks) stream.getTracks().forEach(function (tr) { tr.stop(); });
+        return;
+      }
       audio.stream = stream;
       if (kind === 'system' && stream.getAudioTracks().length === 0) {
+        audio.stream = null;
+        stream.getTracks().forEach(function (tr) { tr.stop(); });
         throw new Error('没有抓到音频。重新选择时请勾选“分享标签页音频 / 系统音频”。');
       }
       wireInput(stream);
       return audio.ctx.resume();
     }).catch(function (e) {
-      el('errBox').innerHTML = '音源启动失败：' + (e && e.message ? e.message : e) +
-        '<br>提示：麦克风需要安全上下文。用 <code>start-spectrum.cmd</code> 通过 http://127.0.0.1:8777 打开最稳。';
-      setSource('demo');
+      sourceFailed(seq, kind, e);
     });
   }
 

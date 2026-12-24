@@ -22,6 +22,14 @@ export function buildAccessLinks(runtime) {
     url: `http://127.0.0.1:${PORT}/`,
     hint: '只在这台电脑的浏览器上有效',
   });
+  if (runtime.lanTls?.portalRunning && runtime.lanTls?.portalUrl) {
+    links.push({
+      id: 'lanhttps',
+      label: '局域网 HTTPS',
+      url: runtime.lanTls.portalUrl,
+      hint: '同一 Wi‑Fi；首次需信任本机 CA；麦克风等安全上下文功能可用',
+    });
+  }
   const tailscaleUrl = typeof info.tailscaleUrl === 'string' && /^https:\/\//.test(info.tailscaleUrl) ? info.tailscaleUrl : '';
   if (tailscaleUrl) {
     links.push({
@@ -34,11 +42,11 @@ export function buildAccessLinks(runtime) {
   return { links, tailscaleHttps: Boolean(tailscaleUrl) };
 }
 
-export async function buildDashboard({ session }) {
+export async function buildDashboard({ session, context = null }) {
   const runtime = await collectRuntime();
   const preferences = loadSettings();
   const built = buildServices(runtime);
-  const tools = buildTools(runtime, preferences, built);
+  const tools = buildTools(runtime, preferences, built, context);
   const summary = summarizeTools(tools, summarize(runtime, built.services));
 
   const host = getHostProfile(getSnapshotSync());

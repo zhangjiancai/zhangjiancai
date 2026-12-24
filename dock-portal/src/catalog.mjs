@@ -83,7 +83,7 @@ export const TOOLS = Object.freeze([
       '演示信号、麦克风、系统音频和内置测试音',
     ],
     tags: ['实时 FFT', '测音高', '瀑布图'],
-    note: '已直接内嵌在导航站，不需要单独启动服务。麦克风只在 localhost 或 HTTPS 安全上下文中可用。',
+    note: '已直接内嵌在导航站，不需要单独启动服务。麦克风只在 localhost 或 HTTPS 安全上下文中可用；从局域网 HTTP 入口打开时，点卡片上的“用 HTTPS 打开”会自动切换并保持登录。',
   },
   {
     id: 'lockbright',
