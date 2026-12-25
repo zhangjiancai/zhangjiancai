@@ -154,7 +154,7 @@
         <div class="row"><label>频率</label><input type="range" id="rngToneF" min="0" max="1000" step="1" value="500"><span class="val" id="valToneF">440 Hz</span></div>
         <div class="row"><label>电平</label><input type="range" id="rngToneL" min="-60" max="0" step="1" value="-24"><span class="val" id="valToneL">-24 dB</span></div>
         <div class="row"><button id="btnTone" style="flex:1">▶ 播放测试音</button><button id="btnSnap" style="flex:1">保存 PNG</button><button id="btnCsv" style="flex:1">导出 CSV</button></div>
-        <div class="hint" style="margin-top:6px">开着麦克风时用扬声器放测试音会啸叫，建议戴耳机。也可以把音源选成“系统/标签页音频”，再播放测试音，就能看到自己的信号。</div>
+        <div class="hint" id="toneHint" style="margin-top:6px">▶ 播放后会把内置测试音直接送入分析器（不经过麦克风或声卡）。想验证外部采集，先播放再点“麦克风/系统”；切回“演示信号”会停掉测试音。高频听不到请看频谱，别用耳朵判断。</div>
       </div>
 
       <div class="card">
@@ -181,6 +181,8 @@
             <b>10. 正在响的频率</b>：还要连续多帧稳定命中才进表，单帧的瞬态毛刺不会列出；这与图上“峰值保持”的历史轨迹是两回事。<br>
             <b>11. 电平读数</b>：0 dBFS ＝ 数字满量程。正弦波幅度 0.5 就是 -6 dBFS；底噪一般 -90 dBFS 以下。<br>
             <b>12. 鼠标</b>：在频谱上移动可读出光标处的频率/音名/电平。
+            <b>13. 暂停</b>：冻结频谱、瀑布图、峰值保持和读数，并静音内置测试音；麦克风/系统里的外部声音不受影响，只是测量不再更新。<br>
+            <b>14. 高频上限</b>：采样率 ÷ 2（48 kHz → 24 kHz）。高于上限的频率无法表示，会出现混叠或消失；20 kHz 附近很多人和设备本来就听不见，以频谱为准。
           </div>
         </details>
       </div>
@@ -206,12 +208,13 @@
     fps: 0, noiseFloor: -120, totalDb: -120,
     toneOn: false, toneFreq: 440, toneLevel: -24
   };
+  var SOURCE_LABELS = { demo: '演示信号', tone: '内置测试音', mic: '麦克风', system: '系统/标签页' };
   var analyzer = new D.Analyzer({ fftSize: state.fftSize, sampleRate: 48000, window: state.windowType });
   var averager = new D.Averager(analyzer.nBins);
   var tracker = new D.PeakTracker({ labelHits: 4, maxTracks: 12 });
   var smoothed = null;
 
-  var audio = { ctx:null, analyser:null, stream:null, srcNode:null, mute:null, osc:null, gain:null, timeBuf:null, freqBuf:null };
+  var audio = { ctx:null, analyser:null, stream:null, srcNode:null, mute:null, osc:null, gain:null, toneAnalyser:null, toneMute:null, timeBuf:null, freqBuf:null };
   var demo = null;
   var hover = null;
 
@@ -432,7 +435,7 @@
       c.beginPath();
       for (var x4 = 0; x4 < W; x4++) {
         var hv = cols[x4];
-        hold[x4] = hv > hold[x4] ? hv : hold[x4] - 0.28;
+        if (!state.paused) hold[x4] = hv > hold[x4] ? hv : hold[x4] - 0.28;
         if (hold[x4] < state.dbTop - state.dbSpan) hold[x4] = state.dbTop - state.dbSpan;
         var y4 = dbToY(hold[x4]);
         if (y4 < 0) y4 = 0; if (y4 > H) y4 = H;
@@ -585,7 +588,8 @@
   /* ============================ 状态栏 ============================ */
   function updateStatus(peaks, live) {
     var s = [];
-    s.push('采样率 <b>' + (analyzer.sampleRate / 1000).toFixed(1) + ' kHz</b>');
+    s.push('音源 <b>' + (SOURCE_LABELS[state.src] || state.src) + '</b>');
+    s.push('采样率 <b>' + (analyzer.sampleRate / 1000).toFixed(1) + ' kHz</b>（上限 ' + (analyzer.sampleRate / 2000).toFixed(1) + ' kHz）');
     s.push('分辨率 <b>' + analyzer.binHz.toFixed(2) + ' Hz/线</b>');
     s.push(analyzer.fftSize + ' 点 · ' + (D.WINDOWS[state.windowType] || {}).label);
     s.push('<b>' + state.fps.toFixed(0) + '</b> fps');
@@ -603,10 +607,16 @@
   }
 
   /* ============================ 主循环 ============================ */
-  var lastTs = 0, frames = 0, fpsTs = 0, statFrames = 0;
+  var lastTs = 0, frames = 0, fpsTs = 0, statFrames = 0, needsRedraw = true;
   var curCols = null, curShown = [], lastPeaks = null, lastDb = null, tmpBuf = null;
 
   function timeData(dt) {
+    if (state.src === 'tone') {
+      if (!audio.toneAnalyser) return null;
+      if (!audio.timeBuf || audio.timeBuf.length !== audio.toneAnalyser.fftSize) audio.timeBuf = new Float32Array(audio.toneAnalyser.fftSize);
+      audio.toneAnalyser.getFloatTimeDomainData(audio.timeBuf);
+      return audio.timeBuf;
+    }
     if (state.src === 'demo') {
       if (!demo) demo = new DemoSynth(analyzer.sampleRate);
       if (!tmpBuf || tmpBuf.length !== analyzer.fftSize) tmpBuf = new Float32Array(analyzer.fftSize);
@@ -646,11 +656,14 @@
   }
 
   function redraw() {
-    if (!curCols) return;
-    drawSpectrum(lastDb, curCols, state.showPeaks ? lastPeaks : null);
-    drawWaterfall(curCols);
-    updateTable(curShown);
-    updateStatus(curShown, liveCheck());
+    if (curCols) {
+      // 暂停期间改变窗口尺寸/频率坐标时，用最后一帧数据重算，不推进时间。
+      if (lastDb && curCols.length !== W) curCols = columnMax(lastDb);
+      drawSpectrum(lastDb, curCols, state.showPeaks ? lastPeaks : null);
+      if (!state.paused) drawWaterfall(curCols);
+      updateTable(curShown);
+    }
+    updateStatus(curShown, state.paused ? null : liveCheck());
   }
 
   function frame(ts) {
@@ -658,7 +671,12 @@
     if (!lastTs) lastTs = ts;
     var dt = Math.min(0.12, Math.max(0.001, (ts - lastTs) / 1000));
     lastTs = ts;
-    if (!state.running || state.paused) { redraw(); return; }
+    if (!state.running) return;
+    if (state.paused) {
+      if (needsRedraw) { needsRedraw = false; redraw(); }   // 暂停时只在交互/改设置后画一次
+      return;
+    }
+    needsRedraw = false;
     if (!processOnce(dt)) return;
     frames++;
     if (ts - fpsTs > 500) { state.fps = frames * 1000 / (ts - fpsTs); frames = 0; fpsTs = ts; }
@@ -739,6 +757,19 @@
   }
 
   /* ============================ 音源 ============================ */
+  function setPaused(paused) {
+    if (state.paused === paused) return;
+    state.paused = paused;
+    el('btnPause').classList.toggle('on', paused);
+    el('btnPause').textContent = paused ? '继续' : '暂停';
+    if (paused) tracker.reset();
+    // 暂停时内置测试音也静音；麦克风/系统输入本来就不经过扬声器。
+    if (audio.gain && audio.ctx) {
+      audio.gain.gain.setTargetAtTime(paused ? 0 : Math.pow(10, state.toneLevel / 20), audio.ctx.currentTime, 0.02);
+    }
+    if (!paused) { lastTs = 0; frames = 0; fpsTs = 0; }   // 恢复时不把暂停时长算进 dt / fps
+    needsRedraw = true;
+  }
   function stopAudio() {
     if (audio.stream) { audio.stream.getTracks().forEach(function (tr) { tr.stop(); }); audio.stream = null; }
     if (audio.srcNode) { try { audio.srcNode.disconnect(); } catch (e) {} audio.srcNode = null; }
@@ -821,8 +852,13 @@
     setSource('demo');
     showSourceError(message);
   }
-  function setSource(kind) {
+  function setSource(kind, options) {
+    options = options || {};
+    if (['demo', 'mic', 'system', 'tone'].indexOf(kind) < 0) kind = 'demo';
+    if (kind === 'tone' && !state.toneOn) kind = 'demo';
+    if (kind === 'demo' && state.toneOn) releaseTone();   // 回演示信号时停掉测试音
     var seq = ++sourceSeq;
+    if (!options.keepPaused) setPaused(false);
     el('errBox').textContent = '';
     stopAudio();
     tracker.reset(); averager.reset(); hold = new Float32Array(W).fill(-999);
@@ -831,9 +867,21 @@
     el('btnMic').classList.toggle('on', kind === 'mic');
     el('btnSys').classList.toggle('on', kind === 'system');
     state.running = true;
+    needsRedraw = true;
+    syncToneHint();
 
     if (kind === 'demo') {
       demo = new DemoSynth(analyzer.sampleRate);
+      return Promise.resolve();
+    }
+    if (kind === 'tone') {
+      applyTone();
+      // 内置测试音直接由 Web Audio 产生；频率轴必须使用同一个 AudioContext 采样率。
+      if (audio.ctx && audio.ctx.sampleRate !== analyzer.sampleRate) {
+        analyzer.setSampleRate(audio.ctx.sampleRate);
+        averager = new D.Averager(analyzer.nBins);
+        tracker.reset(); colCache = { key: '' };
+      }
       return Promise.resolve();
     }
     var start = null;
@@ -876,28 +924,83 @@
   /* ============================ 测试音 ============================ */
   function sliderToFreq(v) { return 20 * Math.pow(1000, v / 1000); }        // 20 Hz -> 20 kHz
   function freqToSlider(f) { return 1000 * Math.log(f / 20) / Math.log(1000); }
+  var TONE_HINT_IDLE = '▶ 播放后会把内置测试音直接送入分析器（不经过麦克风或声卡）。想验证外部采集，先播放再点“麦克风/系统”；切回“演示信号”会停掉测试音。高频听不到请看频谱，别用耳朵判断。';
+  function syncToneButton() {
+    el('btnTone').classList.toggle('on', state.toneOn);
+    el('btnTone').textContent = state.toneOn ? '■ 停止测试音' : '▶ 播放测试音';
+  }
+  function syncToneHint() {
+    var h = el('toneHint');
+    if (!h) return;
+    if (!state.toneOn) { h.textContent = TONE_HINT_IDLE; return; }
+    if (state.src === 'tone') {
+      h.textContent = '内置测试音已直接送入分析器（不经过麦克风或声卡）：应出现一个与设定频率一致的单峰，电平接近上方设定值。此时点“麦克风/系统”可验证外部采集，测试音会继续外放。高频听不到请看频谱，别用耳朵判断。';
+    } else if (state.src === 'mic') {
+      h.textContent = '测试音正在外放；当前分析的是麦克风，所以图上是麦克风实际收到的声音（建议戴耳机避免啸叫）。停止后重新点“播放测试音”可回到内置直连分析。';
+    } else if (state.src === 'system') {
+      h.textContent = '测试音正在外放；当前分析的是系统/标签页音频，需在共享弹窗里勾选“分享音频”。停止后重新点“播放测试音”可回到内置直连分析。';
+    } else {
+      h.textContent = TONE_HINT_IDLE;
+    }
+  }
+  function releaseTone() {
+    state.toneOn = false;
+    syncToneButton();
+    if (audio.osc) {
+      try { audio.osc.stop(); } catch (e) {}
+      try { audio.osc.disconnect(); } catch (e) {}
+      audio.osc = null;
+    }
+    if (audio.gain) { try { audio.gain.disconnect(); } catch (e) {} audio.gain = null; }
+    if (audio.toneAnalyser) { try { audio.toneAnalyser.disconnect(); } catch (e) {} audio.toneAnalyser = null; }
+    if (audio.toneMute) { try { audio.toneMute.disconnect(); } catch (e) {} audio.toneMute = null; }
+  }
   function applyTone() {
     if (!state.toneOn) return;
     var ctx = ensureCtx();
+    // 高于奈奎斯特频率的音会混叠/消失；设备采样率较低时把上限收进可用范围。
+    var toneMax = Math.min(20000, Math.floor(ctx.sampleRate * 0.49));
+    if (state.toneFreq > toneMax) {
+      state.toneFreq = toneMax;
+      var toneSlider = el('rngToneF');
+      toneSlider.max = String(Math.floor(freqToSlider(toneMax)));
+      toneSlider.value = toneSlider.max;
+      el('valToneF').textContent = D.formatHz(state.toneFreq, 0);
+    }
     if (!audio.osc) {
       audio.osc = ctx.createOscillator();
       audio.gain = ctx.createGain();
+      audio.gain.gain.value = Math.pow(10, state.toneLevel / 20);   // 从设定电平起振，避免默认 1.0 的起始爆音
       audio.osc.type = 'sine';
       audio.osc.connect(audio.gain);
       audio.gain.connect(ctx.destination);
+      // 独立测量支路：与真正外放的信号同源，但测试音不依赖麦克风/声卡回环。
+      audio.toneAnalyser = ctx.createAnalyser();
+      audio.toneAnalyser.fftSize = analyzer.fftSize;
+      audio.toneAnalyser.smoothingTimeConstant = 0;
+      audio.toneMute = ctx.createGain();
+      audio.toneMute.gain.value = 0;
+      audio.gain.connect(audio.toneAnalyser);
+      audio.toneAnalyser.connect(audio.toneMute);
+      audio.toneMute.connect(ctx.destination);
       audio.osc.start();
     }
+    if (audio.toneAnalyser && audio.toneAnalyser.fftSize !== analyzer.fftSize) audio.toneAnalyser.fftSize = analyzer.fftSize;
     audio.osc.frequency.setTargetAtTime(state.toneFreq, ctx.currentTime, 0.01);
-    audio.gain.gain.setTargetAtTime(Math.pow(10, state.toneLevel / 20), ctx.currentTime, 0.02);
+    audio.gain.gain.setTargetAtTime(state.paused ? 0 : Math.pow(10, state.toneLevel / 20), ctx.currentTime, 0.02);
   }
   function setTone(on) {
-    state.toneOn = on;
-    el('btnTone').classList.toggle('on', on);
-    el('btnTone').textContent = on ? '■ 停止测试音' : '▶ 播放测试音';
-    if (on) { applyTone(); }
-    else if (audio.osc) {
-      try { audio.osc.stop(); audio.osc.disconnect(); audio.gain.disconnect(); } catch (e) {}
-      audio.osc = null; audio.gain = null;
+    if (on) {
+      state.toneOn = true;
+      syncToneButton();
+      setPaused(false);             // 点“播放”就是明确要开始看，不能停在暂停画面
+      applyTone();
+      if (state.src !== 'tone') setSource('tone');
+      else syncToneHint();
+    } else {
+      releaseTone();
+      if (state.src === 'tone') setSource('demo', { keepPaused: true });
+      else syncToneHint();
     }
   }
 
@@ -1044,18 +1147,15 @@
     el('btnDemo').onclick = function () { setSource('demo'); };
     el('btnMic').onclick = function () { setSource('mic'); };
     el('btnSys').onclick = function () { setSource('system'); };
-    el('btnPause').onclick = function () {
-      state.paused = !state.paused;
-      el('btnPause').classList.toggle('on', state.paused);
-      el('btnPause').textContent = state.paused ? '继续' : '暂停';
-      if (state.paused) tracker.reset();
-    };
+    el('btnPause').onclick = function () { setPaused(!state.paused); };
     el('selSize').onchange = function () {
       analyzer.setFftSize(parseInt(this.value, 10));
       if (audio.analyser) audio.analyser.fftSize = analyzer.fftSize;
+      if (audio.toneAnalyser) audio.toneAnalyser.fftSize = analyzer.fftSize;
       averager = new D.Averager(analyzer.nBins);
       tracker.reset(); colCache = { key: '' };
       hold = new Float32Array(W).fill(-999);
+      needsRedraw = true;
     };
     var selW = el('selWindow');
     D.WINDOW_TYPES.forEach(function (t) {
@@ -1064,14 +1164,23 @@
       selW.appendChild(o);
     });
     selW.value = state.windowType;
-    selW.onchange = function () { analyzer.setWindow(this.value); tracker.reset(); };
+    selW.onchange = function () { analyzer.setWindow(this.value); tracker.reset(); needsRedraw = true; };
     el('rngSmooth').oninput = function () { state.smoothing = parseFloat(this.value); el('valSmooth').textContent = state.smoothing.toFixed(2); if (state.smoothing === 0) averager.reset(); };
     el('rngSens').oninput = function () { state.sensitivity = parseFloat(this.value); el('valSens').textContent = state.sensitivity.toFixed(0) + ' dB'; tracker.reset(); };
     el('rngDyn').oninput = function () { state.dynamic = parseFloat(this.value); el('valDyn').textContent = state.dynamic.toFixed(0) + ' dB'; };
-    el('btnLog').onclick = function () { state.logFreq = true; this.classList.add('on'); el('btnLin').classList.remove('on'); colCache = { key: '' }; };
-    el('btnLin').onclick = function () { state.logFreq = false; this.classList.add('on'); el('btnLog').classList.remove('on'); colCache = { key: '' }; };
-    el('btnHold').onclick = function () { state.peakHold = !state.peakHold; this.classList.toggle('on', state.peakHold); if (!state.peakHold) hold.fill(-999); };
-    el('btnAuto').onclick = function () { state.autoRange = !state.autoRange; this.classList.toggle('on', state.autoRange); };
+    function setFreqAxis(log) {
+      state.logFreq = log;
+      el('btnLog').classList.toggle('on', log);
+      el('btnLin').classList.toggle('on', !log);
+      colCache = { key: '' };
+      hold = new Float32Array(W).fill(-999);
+      if (lastDb) curCols = columnMax(lastDb);   // 暂停时也能立刻切换坐标
+      needsRedraw = true;
+    }
+    el('btnLog').onclick = function () { setFreqAxis(true); };
+    el('btnLin').onclick = function () { setFreqAxis(false); };
+    el('btnHold').onclick = function () { state.peakHold = !state.peakHold; this.classList.toggle('on', state.peakHold); if (!state.peakHold) hold.fill(-999); needsRedraw = true; };
+    el('btnAuto').onclick = function () { state.autoRange = !state.autoRange; this.classList.toggle('on', state.autoRange); needsRedraw = true; };
     el('rngToneF').oninput = function () {
       state.toneFreq = sliderToFreq(parseFloat(this.value));
       el('valToneF').textContent = D.formatHz(state.toneFreq, 0);
@@ -1089,10 +1198,11 @@
     specCv.addEventListener('mousemove', function (e) {
       var r = specCv.getBoundingClientRect();
       hover = { x: e.clientX - r.left, y: e.clientY - r.top };
+      needsRedraw = true;
     });
-    specCv.addEventListener('mouseleave', function () { hover = null; });
+    specCv.addEventListener('mouseleave', function () { hover = null; needsRedraw = true; });
 
-    window.addEventListener('resize', fitCanvases);
+    window.addEventListener('resize', function () { fitCanvases(); needsRedraw = true; });
     window.addEventListener('keydown', function (e) {
       if (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
       if (e.code === 'Space') { e.preventDefault(); el('btnPause').click(); }
@@ -1118,7 +1228,7 @@
   }
   requestAnimationFrame(frame);
   window.__app = {
-    state: state, analyzer: analyzer, setSource: setSource,
+    state: state, analyzer: analyzer, audio: audio, setSource: setSource,
     warmup: warmup, selfTest: selfTest, renderCheck: renderCheck,
     peaks: function () { return curShown.map(function (t) { return { freq: t.freq, db: t.db, hits: t.hits }; }); }
   };

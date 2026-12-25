@@ -1,7 +1,7 @@
 /* tools/cdp.js — 用 CDP 驱动无头浏览器验证页面（不依赖 --virtual-time-budget）
  * 用法：node tools/cdp.js <url> [evalExpression] [screenshotPath]
  */
-const { spawn } = require('child_process');
+const { spawn, execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -53,7 +53,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await sleep(1200);
 
   if (expr) {
-    const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
+    const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true, userGesture: process.env.CDP_USER_GESTURE === '1' });
     const res = r.result || {};
     if (res.exceptionDetails) console.log('PAGE EXCEPTION: ' + JSON.stringify(res.exceptionDetails).slice(0, 1200));
     else console.log('EVAL: ' + (typeof res.result.value === 'string' ? res.result.value : JSON.stringify(res.result.value)));
@@ -63,8 +63,15 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     if (s.result && s.result.data) { fs.writeFileSync(shot, Buffer.from(s.result.data, 'base64')); console.log('screenshot: ' + shot + ' ' + fs.statSync(shot).size + ' bytes'); }
     else console.log('screenshot failed: ' + JSON.stringify(s).slice(0, 300));
   }
+  // 先让浏览器自己正常退出，再补一刀进程树：只 child.kill() 会留下无头
+  // Chrome 的渲染/音频子进程，持续占 CPU，还会让性能测试偶发失败。
+  try { ws.send(JSON.stringify({ id: ++id, method: 'Browser.close' })); } catch (e) {}
   try { ws.close(); } catch (e) {}
+  await sleep(500);
   child.kill();
+  if (process.platform === 'win32' && child.exitCode === null) {
+    try { execFileSync('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true }); } catch (e) {}
+  }
   await sleep(300);
   try { fs.rmSync(profile, { recursive: true, force: true }); } catch (e) {}
   process.exit(0);

@@ -518,6 +518,32 @@ portal/
 
 右侧“正在响的频率”还要连续多帧稳定命中才列出（不是单帧峰值）；当前 `32768 + Blackman-Harris + 平均 0 + 灵敏度 30 + 峰值门限 110` 的组合是“频率极细、背景较严格、无时间平滑、动态范围最宽”。若想恢复通用观感：点数 8192、Hann、平均 0.6、灵敏度 8、峰值门限 60。设置项的解释也已补进频谱仪页面的“怎么用 / 读数怎么看”折叠说明，测试音与截图验证见 `fft-spectrum/README.md`。
 
+## 14.1 频谱仪：测试音直连、真正暂停、高频上限与 48 kHz 设置（2026-12-25 晚）
+
+**用户反馈与根因**：点“▶ 播放测试音”频谱没反应；按暂停后瀑布图还在滚；高频听不到；录音机 48 kHz 怎么设。
+
+- **测试音没反应**：旧版 `OscillatorNode` 只接扬声器（`ctx.destination`），而默认音源 `state.src='demo'` 是 `DemoSynth` 合成的演示画面，两者完全无关；原提示要求先切“系统/标签页音频”再回放，操作绕且容易被误解为坏了。实测基线：`toneOn=true` 时峰值仍是 110/220/440/1000/2500/6300/15700 Hz。
+- **不能暂停**：旧版 `frame()` 在 `state.paused` 时仍每帧调用 `redraw()`；`drawWaterfall()` 每帧下移一行，`drawSpectrum()` 对峰值保持做 `hold - 0.28` 衰减。所以 FFT 虽然停了，瀑布和橙色峰值保持线还动；内置测试音也一直响。基线实测暂停 600 ms 后 `spec`、`fall` 两张 canvas PNG 都变了。
+- **高频无声**：不是 FFT 丢频率。48 kHz 的奈奎斯特上限是 24 kHz；测试音滑块最高 20 kHz；15~20 kHz 对笔记本扬声器/蓝牙耳机和不少成年人是听不见的，演示信号中的 15.7 kHz 也只是合成来画谱。要先看峰值读数，不要用耳朵判断。
+
+**改动（`D:\zjc20\Documents\deepseek\fft-spectrum\index.html`）**：
+
+- 新增内置音源 `tone`（状态栏“音源”显示“内置测试音”）。点“▶ 播放测试音”会 `setPaused(false)` 并切到 `tone`，不再停留在演示画面；同时解除暂停。停止后回演示信号，切“演示信号”也会停测试音。
+- 测试音用同一枚振荡器+增益节点，既接 `ctx.destination` 外放，也接独立的 `toneAnalyser → toneMute(0) → destination` 分析支路（`window.__app.audio` 可读状态）；不经过麦克风/声卡回环。`timeData()` 在 `src==='tone'` 时读 `toneAnalyser`，采样率随 `AudioContext.sampleRate` 校正。增益节点创建时就设为设定电平（默认 −24 dBFS），避免从默认 1.0 起振的短暂爆音；设备采样率较低时测试音上限自动收窄到 49% 防混叠。
+- 麦克风/系统/标签页采集路径保持原样。**先播放测试音，再点麦克风**：测试音继续外放、分析器改看真实采集；用麦克风时记得戴耳机避免啸叫。切回演示或停止后再点播放可回内置直连。
+- 暂停：`frame()` 在暂停时不再处理 FFT 或逐帧重绘，只在改设置/鼠标移动/窗口尺寸变化时用最后一帧数据重绘；`drawSpectrum` 跳过峰值保持衰减，`drawWaterfall` 不推进，`liveCheck` 不刷新，`setPaused` 把测试音增益设为 0；继续时恢复增益、重置 dt/fps 计时。频谱、瀑布、峰值保持、峰值表与状态读数全部冻结，内置测试音静音（外部麦克风/系统声源本身不会被静音）。按钮显示“继续”，角标带“已暂停”，空格快捷键照旧。
+- 帮助与 README 增加：暂停口径、奈奎斯特上限、48 kHz/Windows 声卡设置、录音机 App 与硬件录音笔建议。Windows 路径：`Win+R` → `mmsys.cpl` → 播放/录制设备 → 属性 → 高级 → 默认格式 24 位（或 16 位）48000 Hz；网页无采样率下拉，跟随 AudioContext（Windows 默认播放设备的混合格式），状态栏会显示 `48.0 kHz（上限 24.0 kHz）`，同时显示实际 Hz/线。
+- `tools/cdp.js`：加 `CDP_USER_GESTURE=1`（以真实用户手势运行 `Runtime.evaluate`）；退出改为先 `Browser.close` 再清理进程树，避免无头 Chrome 残留渲染/音频进程拖慢 DSP 性能测试（本次曾因此出现 2 项 perf 假失败，清理后重跑 69/69）。
+
+**验证（2026-12-25 晚）**：
+
+- `fft-spectrum\tests\dsp.test.js` → **69/69**；`tests\browser.test.js` → **15/15**。浏览器回归在无头 Chrome 159（页面 `file://...?src=demo`）中真实点击：演示模式 7 个内置音 → 暂停后两张 canvas/状态栏/峰值表 800 ms 完全不变 → 暂停中点播放自动解除暂停并切 `tone`，440.04 Hz / −23.99 dBFS → 滑块 15.7 kHz 读 15704.81 Hz / −23.9 dBFS → 暂停时测试音增益读数 0 → 继续后增益回到 0.0631、两张 canvas 恢复变化并读回 15.7 kHz → 停止后回演示 7 音 → 页面自检 **13/13**。
+- 用户手势（未加自动播放豁免）实测：点播放后 `AudioContext.state=running`、`sampleRate=48000`；440 Hz 立即出现 −23.99 dBFS；手动拖到滑块顶 20 kHz，读回 **20000.09 Hz**（近奈奎斯特时振幅会被浏览器带限/硬件链路轻微衰减，频率读数仍正确）。
+- 假麦克风回归（`--use-fake-device-for-media-stream --use-fake-ui-for-media-stream --use-file-for-fake-audio-capture=…\tests\test-audio.wav`，`?src=mic`）：48 kHz 下读出 **300.1 / 1199.9 / 3500.1 Hz**；点播放测试音切 `tone` 后 `audio.stream=null`（麦克风轨道已释放）；再点“麦克风”`toneOn=true` 且仍读回 300/1200/3500；点“演示信号”后 `toneOn=false` 回 7 音。无错误提示。
+- 生产入口核对：登录 `http://127.0.0.1:3090` 后 `GET /apps/spectrum/?src=demo` 返回 200、`Cache-Control: no-cache`，内容与本地修复后的 `index.html` 逐字节相同（63647 字节），`dsp.js` 也一致；导航站直接读 `FFT_DIR`，**本次无需重启 DOCK**，刷新页面即可。DOCK 版本仍为 1.4.1。
+
+**排障速查**：先看状态栏“音源”。显示“演示信号”时频谱是合成画面，不是麦克风也不是测试音；点播放测试音后应显示“内置测试音”。若显示麦克风但没峰，看 `errBox` 的安全上下文/权限提示，HTTPS 入口用 3444（HTTP 3090 会自动回退演示）。想知道采样率：状态栏“采样率 48.0 kHz（上限 24.0 kHz）”；点了麦克风或测试音后仍是 44.1 kHz，回 Windows 把默认播放设备高级格式设为 48000 Hz 再刷新。FFT 点数和窗长的关系、Hann/Blackman-Harris/矩形窗、平均/灵敏度/峰值门限的详细口径见第 14 节及 `fft-spectrum\README.md` 的“常见问题”。
+
 ## 15. 每周 DSH 自动更新接入（2026-12-25）
 
 - **调度**：`DSH-Auto-Update`（Highest / Interactive / LaunchHidden）已从无触发器的登记任务改为**每周一 10:30**的 `MSFT_TaskWeeklyTrigger`（`DaysOfWeek=2` 即周一、每 1 周、无随机延迟）；`NextRun=2026-12-28 10:30`，`ExecutionTimeLimit=PT5H`，`StartWhenAvailable=True`，电池供电也运行。动作带 `-Scheduled -NoConfirm`，无需微信确认；配置在 `~/.dsh/tools/auto-update-dsh.json`，安装脚本 `install-auto-update-task.ps1` 已改为优先使用该配置并更新任务动作。
