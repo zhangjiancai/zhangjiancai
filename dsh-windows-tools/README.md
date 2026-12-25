@@ -32,3 +32,4 @@
 ## 0.4.0-alpha.1 迁移备注（2026-12-25）
 
 - `~/.dsh/profiles/web/cordis.patch.yml` 里的 `cot-translation.config.provider` 原本是 `deepseek-account`，新版按 `auxiliary-models` 升级指南改为 `llm`；更早的 profile 备份在 `~/.dsh/backup/pre-weekly-update-20261225-0025/`。此变更只影响可选“思考过程翻译”插件；新版临时实例在 3199 端口已实测无告警并可正常返回首页。以后从旧版回滚到 0.3.0-rc.2 时如继续使用翻译，需要把这一项改回 `deepseek-account`。
+- **正式升级已成功（2026-12-25 20:46:52）**：`DSH-Auto-Update` 手动提前执行，17 分钟完成 0.3.0-rc.2 → 0.4.0-alpha.1，9/9 build gate 通过；新本地补丁提交 `bcbdde98fc`。重启后 CUA/子智能体/inspector 相关 Vitest 209 项和 DOCK 26 项通过，CUA 在当前新版实机可枚举应用。预重启冒烟时旧 `dsh-cua-windows.exe` 占用 native 文件会让冒烟临时实例报 cua-windows 未激活，重启后正式实例正常；不要为此手工杀正在服务的 CUA 进程。详见 DOCK README 第 16 节。
