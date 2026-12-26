@@ -20,7 +20,11 @@ import {
 import { fetchWechatStatus, sendWechatReport } from './wechat.js';
 import { renderReportPng } from './report-image.js';
 import { buildWechatSummary } from './report-summary.js';
-import { autoStartDecision } from './schedule.js';
+import {
+  isBackgroundWorker, fetchBackgroundStatus, fetchBackgroundSettings, saveBackgroundSettings,
+  fetchBackgroundReports, acknowledgeBackgroundReport, postBackgroundReport,
+  setForegroundLease, clearForegroundLeaseSoon, BACKGROUND_SETTING_KEYS
+} from './background.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -68,8 +72,22 @@ const state = {
   pushBusy: false,
   autoWatchBusy: false,
   autoWatchTimer: null,
-  autoStartBusy: false,
-  autoStartTimer: null,
+  workerMode: false,
+  background: null,
+  backgroundSettingsVersion: 0,
+  backgroundReady: false,
+  backgroundError: null,
+  backgroundWatch: null,
+  backgroundTimer: null,
+  backgroundSig: '',
+  backgroundImportBusy: false,
+  backgroundExportBusy: false,
+  backgroundExportPending: false,
+  backgroundLastReportId: '',
+  backgroundRecoveredIds: [],
+  backgroundLeaseTimer: null,
+  foregroundTabId: '',
+  foregroundLeaseSessionId: '',
   integrationBusy: false,
   mijiaBusy: false,
   sensorTimer: null
@@ -80,7 +98,13 @@ const state = {
 async function boot() {
   if (booted) return;
   booted = true;
+  if (isBackgroundWorker(location.search)) {
+    await bootBackgroundWorker();
+    return;
+  }
+  state.foregroundTabId = store.uid('tab');
   state.settings = await store.getSettings();
+  await bootstrapBackgroundSettings();
   state.sessions = (await store.listSessions()).filter((s) => !s.isDemo);
   try {
     const rawModel = await store.getModel();
@@ -98,14 +122,13 @@ async function boot() {
   await renderRoute();
   refreshIntegrations({ rerender: true }).catch(() => {});
   startAutoWatchPolling();
+  startBackgroundIntegration();
 
   const active = await store.getActive();
   if (active?.startedAt && !state.sleeping) {
     state.activeSnapshot = active;
     setTimeout(() => showRecoverModal(active), 450);
   }
-  startSchedulePolling();
-  setTimeout(() => maybeAutoStartFromBedtime().catch(() => {}), 900);
 
   const params = new URLSearchParams(location.search);
   if (params.get('clips') === '1') state.settings.keepClips = true;
@@ -177,7 +200,8 @@ async function renderRoute() {
       watch: state.watch,
       model: state.model?.raw || null,
       samples: describeTrainingSamples(state.samples),
-      wechat: state.wechat
+      wechat: state.wechat,
+      background: state.background
     });
     hydrateIcons(view);
     document.title = '设置 · 眠声';
@@ -189,7 +213,8 @@ async function renderRoute() {
       integrations: state.integrations,
       mijia: state.mijia,
       watch: state.watch,
-      wechat: state.wechat
+      wechat: state.wechat,
+      background: state.background
     });
     hydrateIcons(view);
     document.title = '眠声 · 睡眠声音日记';
@@ -299,8 +324,10 @@ function wireGlobal() {
     toast('已安装到桌面。今晚可以像原生 App 一样打开。');
   });
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && state.sleeping) acquireWakeLock();
-    if (!document.hidden && !state.sleeping) maybeAutoStartFromBedtime().catch(() => {});
+    if (!document.hidden && state.sleeping) { acquireWakeLock(); pulseForegroundLease(); }
+    if (!document.hidden && !state.sleeping && !state.workerMode) {
+      refreshBackgroundState({ importReports: true }).catch(() => {});
+    }
     if (document.hidden && state.sleeping) state.hiddenSince = Date.now();
     if (!document.hidden && state.hiddenSince) {
       const gap = Date.now() - state.hiddenSince;
@@ -387,6 +414,10 @@ function openDemo() {
 
 function openPreflight() {
   if (state.sleeping) return;
+  if (state.background?.recording) {
+    toast('本机后台正在守夜，到起床时间会自动结束并生成报告。');
+    return;
+  }
   const secure = AudioEngine.secure();
   const batteryWarn = state.battery && !state.battery.charging && state.battery.level < 0.3
     ? `<div class="env-note" style="border-color:rgba(255,127,150,.25);background:rgba(255,127,150,.06)">${icon('battery')}<span>手机电量约 ${Math.round(state.battery.level * 100)}%，且没有充电。整夜录音会耗电，建议先插上电。</span></div>` : '';
@@ -410,10 +441,14 @@ function openPreflight() {
 /* ---------------- recording ---------------- */
 
 async function beginSleep({ testEpochSec = 30, trigger = 'manual', watchTrigger = null } = {}) {
-  if (state.sleeping || state.starting) return;
+  if (state.sleeping || state.starting) return false;
+  if (!state.workerMode && state.background?.recording) {
+    toast('本机后台正在守夜，到起床时间会自动结束并生成报告。');
+    return false;
+  }
   if (!AudioEngine.secure()) {
     toast('麦克风只能在 HTTPS 或 localhost 下使用。', true);
-    return;
+    return false;
   }
   state.starting = true;
   const btn = $('#begin-sleep-btn');
@@ -444,6 +479,9 @@ async function beginSleep({ testEpochSec = 30, trigger = 'manual', watchTrigger 
       events: [],
       manualWakes: [],
       startedBy: trigger,
+      backgroundWatch: state.workerMode && state.backgroundWatch
+        ? { key: state.backgroundWatch.key, endAt: state.backgroundWatch.endAt }
+        : null,
       watchTrigger: watchTrigger ? {
         sid: watchTrigger.sid || '', bedtime: watchTrigger.bedtime, wakeUp: watchTrigger.wakeUp,
         key: watchRecordKey(watchTrigger)
@@ -496,6 +534,7 @@ async function beginSleep({ testEpochSec = 30, trigger = 'manual', watchTrigger 
     state.pendingClips = [];
     state.clipCount = 0;
     state.testEpochSec = testEpochSec;
+    state.backgroundError = null;
     state.features = new OnlineFeatures({
       sampleRate: info.sampleRate || 48000,
       splOffset: Number(state.settings.splOffset) || 95,
@@ -515,14 +554,18 @@ async function beginSleep({ testEpochSec = 30, trigger = 'manual', watchTrigger 
     setupBattery();
     startLightSensor(session);
     startSensorPolling(session);
+    if (!state.workerMode) startForegroundLease(session.id);
     state.settings.onboarded = true;
     store.saveSettings(state.settings);
     saveActiveSnapshot();
     toast(trigger === 'watch'
       ? '手表显示已入睡，已自动开始记录。'
       : trigger === 'schedule'
-        ? '到睡眠窗口了，已自动开始记录。明早按「结束」看报告。'
+        ? state.workerMode
+          ? '到睡眠窗口了，后台已自动开始守夜。'
+          : '到睡眠窗口了，已自动开始记录。明早按「结束」看报告。'
       : testEpochSec === 30 ? '开始守夜。明早按「结束」看报告。' : `测试模式：${testEpochSec} 秒一个分析片段`);
+    return true;
   } catch (err) {
     state.starting = false;
     try { await engine.stop(); } catch { /* noop */ }
@@ -533,10 +576,12 @@ async function beginSleep({ testEpochSec = 30, trigger = 'manual', watchTrigger 
         ? '没有找到麦克风。请检查设备是否连接。'
         : (err?.message || '麦克风启动失败。');
     toast(trigger === 'schedule' || trigger === 'watch' ? `自动开始失败：${msg}` : msg, true);
+    if (state.workerMode) state.backgroundError = msg;
     if ($('.modal-backdrop')) {
       const note = $('.modal-backdrop .env-note');
       if (note) note.innerHTML = `${icon('info')}<span>${esc(msg)}</span>`;
     }
+    return false;
   }
 }
 
@@ -706,7 +751,7 @@ async function finishFromModal() {
 }
 
 async function finishSleep(subjective = null) {
-  if (!state.sleeping || !state.session || state.stopping) return;
+  if (!state.sleeping || !state.session || state.stopping) return null;
   state.stopping = true;
   const session = state.session;
   stopTimer();
@@ -723,6 +768,7 @@ async function finishSleep(subjective = null) {
   session.durationSec = Math.max(1, Math.round((session.endedAt - session.startedAt) / 1000));
   session.subjective = subjective;
   state.sleeping = false;
+  if (!state.workerMode) stopForegroundLease(session.id);
   state.engine = null;
   state.features = null;
   state.session = null;
@@ -730,21 +776,34 @@ async function finishSleep(subjective = null) {
   state.pendingClips = [];
   state.clipCount = 0;
   state.stopping = false;
-  if (!sky.reduced && !sky.raf) loopSky();
+  if (!state.workerMode && !sky.reduced && !sky.raf) loopSky();
 
   try {
     const report = await finalizeSession(session);
     state.sessions = [report, ...state.sessions.filter((s) => s.id !== report.id)];
     await markOngoingWatchHandled();
-    await markAutoStartWindowHandled();
-    navigate(`#/report/${report.id}`);
-    toast('报告整理好了。');
-    if (state.settings.autoPushWechat) {
-      setTimeout(() => { pushReportToWechat(report, { auto: true }).catch(() => {}); }, 350);
+    if (state.workerMode) {
+      state.backgroundWatch = session.backgroundWatch || state.backgroundWatch;
+      await exportBackgroundReport(report);
+      if (state.settings.autoPushWechat) {
+        try { await pushReportToWechat(report, { auto: true }); } catch (e) { console.warn('background wechat push failed', e); }
+        const latest = state.sessions.find((s) => s.id === report.id) || report;
+        await exportBackgroundReport(latest);
+      }
+    } else {
+      navigate(`#/report/${report.id}`);
+      toast('报告整理好了。');
+      if (state.settings.autoPushWechat) {
+        setTimeout(() => { pushReportToWechat(report, { auto: true }).catch(() => {}); }, 350);
+      }
+      refreshBackgroundState({ importReports: false }).catch(() => {});
     }
+    return report;
   } catch (e) {
     console.error(e);
-    toast('报告生成失败：' + e.message, true);
+    if (state.workerMode) state.backgroundError = '报告生成失败：' + e.message;
+    else toast('报告生成失败：' + e.message, true);
+    return null;
   }
 }
 
@@ -975,6 +1034,7 @@ async function saveEnvModal() {
   state.settings.lightLux = read('#env-lux');
   state.settings.locationName = $('#env-place')?.value?.trim() || '';
   await store.saveSettings(state.settings);
+  if (!state.workerMode) syncBackgroundSettings().catch(() => {});
   closeModal();
   toast('卧室环境已更新。');
   renderRoute();
@@ -994,6 +1054,7 @@ async function doWeather(btn) {
     state.settings.weather = w;
     if (!state.settings.locationName) state.settings.locationName = '当前位置';
     await store.saveSettings(state.settings);
+    if (!state.workerMode) syncBackgroundSettings().catch(() => {});
     toast(`室外 ${w.tempMin}–${w.tempMax}°C · ${w.label}`);
     if (!['settings', 'tonight'].includes(parseRoute().page)) {
       // 当前在报告页：只更新设置，不跳转。
@@ -1029,8 +1090,8 @@ async function onSettingChange(e) {
   if (key === 'autoRecordWithWatch' && value) {
     setTimeout(() => maybeAutoStartFromWatch().catch(() => {}), 200);
   }
-  if (['autoStartAtBedtime', 'targetBedtime', 'targetWake'].includes(key)) {
-    setTimeout(() => maybeAutoStartFromBedtime().catch(() => {}), 200);
+  if (BACKGROUND_SETTING_KEYS.includes(key)) {
+    syncBackgroundSettings().then(() => refreshBackgroundState({ importReports: false })).catch(() => {});
   }
 }
 
@@ -1122,7 +1183,6 @@ async function recoverFinalize() {
     subjective: null
   };
   state.activeSnapshot = null;
-  await markAutoStartWindowHandled();
   closeModal({ silent: true });
   try {
     const report = await finalizeSession(session);
@@ -1136,7 +1196,6 @@ async function recoverFinalize() {
 
 async function recoverDiscard() {
   state.activeSnapshot = null;
-  await markAutoStartWindowHandled();
   await store.clearActive();
   closeModal();
   toast('已丢弃未完成的记录。');
@@ -1452,64 +1511,344 @@ function stopMicTest() {
   if (text) text.textContent = '测试结束。电平条能随声音变化就说明麦克风正常。';
 }
 
-/* ---------------- 睡眠窗口到点自动开始 ---------------- */
-
-function startSchedulePolling() {
-  if (state.autoStartTimer) clearInterval(state.autoStartTimer);
-  // 只做本地时间判断，不访问网络；10 秒一次，页面切回前台时还会立刻补查。
-  state.autoStartTimer = setInterval(() => {
-    if (!state.sleeping && !state.starting && !state.stopping) {
-      maybeAutoStartFromBedtime().catch((e) => console.warn('scheduled auto start failed', e));
-    }
-  }, 10000);
-}
-
-/** 手动结束或恢复记录后，把当前已到点的窗口记成已处理，避免同晚被定时器再次拉起。 */
-async function markAutoStartWindowHandled(now = Date.now()) {
-  try {
-    const d = autoStartDecision({
-      nowMs: now,
-      bedtime: state.settings.targetBedtime,
-      wake: state.settings.targetWake,
-      handledKey: ''
-    });
-    if (d.reason === 'due' && state.settings.autoStartHandledKey !== d.key) {
-      state.settings.autoStartHandledKey = d.key;
-      await store.saveSettings(state.settings);
-    }
-  } catch { /* 调度是可选便利功能，失败不影响报告和手动记录 */ }
-}
-
-/**
- * 到目标上床时间（含之后 30 分钟宽限）自动开始守夜；必须在页面可见、安全上下文、
- * 麦克风已授权时才能成功。关闭页面/锁屏/未授权时浏览器不会启动；起床时间不自动结束。
+/* ---------------- 本机后台守夜 ----------------
+ * 自动开始/结束由 tools/background-watch.mjs 驱动独立的无头浏览器完成，不依赖此页。
+ * 这里的职责只有：同步设置、显示状态、心跳避让，以及把后台生成的报告导入 IndexedDB。
  */
-async function maybeAutoStartFromBedtime({ now = Date.now() } = {}) {
-  if (state.settings.autoStartAtBedtime === false) return false;
-  if (state.sleeping || state.starting || state.stopping || state.autoStartBusy) return false;
-  if (document.visibilityState !== 'visible') return false;
-  if (state.activeSnapshot) return false;
-  if (!AudioEngine.secure()) return false;
-  const d = autoStartDecision({
-    nowMs: now,
-    bedtime: state.settings.targetBedtime,
-    wake: state.settings.targetWake,
-    handledKey: state.settings.autoStartHandledKey
-  });
-  if (!d.shouldStart) return false;
-  state.autoStartBusy = true;
-  state.settings.autoStartHandledKey = d.key;
+
+function backgroundErrorText(e) {
+  return String(e?.message || e || '本机后台服务不可用').slice(0, 240);
+}
+
+function backgroundSettingsPatch(s = {}) {
+  return {
+    targetBedtime: s.targetBedtime, targetWake: s.targetWake,
+    autoStartAtBedtime: s.enabled !== false, tempC: s.tempC, humidity: s.humidity, co2: s.co2,
+    lightLux: s.lightLux, splOffset: s.splOffset, keepClips: !!s.keepClips, maxClips: s.maxClips,
+    useMijia: s.useMijia !== false, useWatchSleep: s.useWatchSleep !== false,
+    autoPushWechat: s.autoPushWechat !== false, locationName: s.locationName || '',
+    weather: s.weather || null
+  };
+}
+
+/** 后台设置是跨页面的唯一作息来源；新设备打开时先采用它，不能用本地默认值覆盖。 */
+async function adoptBackgroundSettingsRecord(record) {
+  if (state.workerMode || !record?.settings || Number(record.version) <= 0) return false;
+  Object.assign(state.settings, backgroundSettingsPatch(record.settings));
+  state.backgroundSettingsVersion = Number(record.version);
   await store.saveSettings(state.settings);
+  return true;
+}
+
+async function bootstrapBackgroundSettings() {
+  if (state.workerMode) return false;
   try {
-    toast(`到 ${state.settings.targetBedtime} 睡眠窗口了，正在自动开始记录。`);
-    await beginSleep({ trigger: 'schedule' });
-    return !!state.sleeping;
+    const record = await fetchBackgroundSettings();
+    if (Number(record.version) > 0) {
+      await adoptBackgroundSettingsRecord(record);
+      state.background = {
+        ...(state.background || {}), ok: true, error: null,
+        settings: { settings: record.settings, version: record.version, updatedAt: record.updatedAt }
+      };
+    } else {
+      // 第一次升级：把此浏览器已有作息写入本机后台。
+      state.background = { ...(state.background || {}), settings: record };
+      await syncBackgroundSettings();
+    }
+    return true;
   } catch (e) {
-    console.warn('scheduled auto start failed', e);
+    state.background = { ...(state.background || {}), ok: false, error: backgroundErrorText(e) };
+    return false;
+  }
+}
+
+async function syncBackgroundSettings() {
+  if (state.workerMode) return false;
+  try {
+    const saved = await saveBackgroundSettings(state.settings);
+    state.backgroundSettingsVersion = Number(saved.version);
+    state.background = {
+      ...(state.background || {}), ok: true, error: null,
+      settings: { settings: saved.settings, version: saved.version, updatedAt: saved.updatedAt }
+    };
+    return true;
+  } catch (e) {
+    state.background = { ...(state.background || {}), ok: false, error: '本机后台服务未就绪' };
+    return false;
+  }
+}
+
+function shouldRerenderForBackground() {
+  if (state.sleeping || state.starting || state.stopping) return false;
+  if (!['tonight', 'settings'].includes(parseRoute().page)) return false;
+  if ($('.modal-backdrop')) return false;
+  const active = document.activeElement;
+  if (active && active.matches?.('input, textarea, select, [contenteditable="true"]')) return false;
+  return true;
+}
+
+function startBackgroundIntegration() {
+  if (state.workerMode || state.backgroundTimer) return;
+  refreshBackgroundState({ importReports: true }).catch(() => {});
+  state.backgroundTimer = setInterval(() => {
+    refreshBackgroundState({ importReports: true }).catch(() => {});
+  }, 15000);
+}
+
+async function refreshBackgroundState({ importReports = true, rerender = false } = {}) {
+  if (state.workerMode) return state.background;
+  let changed = false;
+  try {
+    const status = await fetchBackgroundStatus();
+    const signature = [
+      status.phase, status.recording, status.occurrenceKey, status.startedAt, status.endsAt,
+      status.lastError, status.pendingReports, status.settings?.version
+    ].join('|');
+    if (status.settings && Number(status.settings.version) > Number(state.backgroundSettingsVersion || 0)) {
+      try {
+        if (await adoptBackgroundSettingsRecord(status.settings)) changed = true;
+      } catch { /* 本地保存失败时仍展示后台状态 */ }
+    }
+    state.background = { ...status, ok: true, error: null };
+    if (signature !== state.backgroundSig) {
+      state.backgroundSig = signature;
+      changed = true;
+    }
+    if (importReports && Number(status.pendingReports) > 0) {
+      if (await importBackgroundReports()) changed = true;
+    }
+  } catch (e) {
+    state.background = { ...(state.background || {}), ok: false, error: backgroundErrorText(e) };
+    const signature = `offline:${state.background.error}`;
+    if (signature !== state.backgroundSig) {
+      state.backgroundSig = signature;
+      changed = true;
+    }
+  }
+  if ((changed || rerender) && shouldRerenderForBackground()) renderRoute();
+  return state.background;
+}
+
+function base64FromArrayBuffer(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+async function backgroundClipsPayload(sessionId) {
+  const out = [];
+  for (const clip of await store.listClips(sessionId)) {
+    if (!clip?.blob) continue;
+    const buffer = await clip.blob.arrayBuffer();
+    out.push({
+      id: clip.id, eventStart: clip.eventStart, at: clip.at, label: clip.label,
+      durationSec: clip.durationSec, createdAt: clip.createdAt,
+      dataBase64: base64FromArrayBuffer(buffer)
+    });
+  }
+  return out;
+}
+
+async function importBackgroundReports() {
+  if (state.backgroundImportBusy || state.workerMode) return false;
+  state.backgroundImportBusy = true;
+  let imported = false;
+  try {
+    const data = await fetchBackgroundReports();
+    for (const item of data.reports || []) {
+      const report = item?.report;
+      if (!report?.id) continue;
+      let existing = state.sessions.find((s) => s.id === report.id);
+      if (!existing) {
+        existing = await store.getSession(report.id);
+        if (!existing) {
+          await store.saveSession(report);
+          state.sessions = [report, ...state.sessions.filter((s) => s.id !== report.id)];
+          imported = true;
+        }
+      }
+      for (const clip of item.clips || []) {
+        if (await store.getClip(clip.id)) continue;
+        const binary = atob(clip.dataBase64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        await store.saveClip({
+          id: clip.id, sessionId: report.id, eventStart: clip.eventStart, at: clip.at,
+          label: clip.label, durationSec: clip.durationSec, createdAt: clip.createdAt,
+          blob: new Blob([bytes], { type: 'audio/wav' })
+        });
+      }
+      if (item.clips?.length) await store.pruneClips(Number(state.settings.maxClips) || 8);
+      await acknowledgeBackgroundReport(report.id);
+    }
+    if (imported) {
+      state.sessions.sort((a, b) => b.startedAt - a.startedAt);
+      toast('后台守夜的报告已送达。');
+    }
+  } finally {
+    state.backgroundImportBusy = false;
+  }
+  return imported;
+}
+
+async function exportBackgroundReport(report) {
+  if (!state.workerMode || !report?.id) return false;
+  state.backgroundExportBusy = true;
+  state.backgroundLastReportId = report.id;
+  try {
+    const clips = await backgroundClipsPayload(report.id);
+    await postBackgroundReport(report, clips);
+    state.backgroundExportPending = false;
+    state.backgroundError = null;
+    return true;
+  } catch (e) {
+    state.backgroundExportPending = true;
+    state.backgroundError = '报告回传失败：' + backgroundErrorText(e);
     return false;
   } finally {
-    state.autoStartBusy = false;
+    state.backgroundExportBusy = false;
   }
+}
+
+async function backgroundExportLast() {
+  if (!state.backgroundLastReportId) return false;
+  const report = state.sessions.find((s) => s.id === state.backgroundLastReportId)
+    || await store.getSession(state.backgroundLastReportId);
+  return report ? exportBackgroundReport(report) : false;
+}
+
+function pulseForegroundLease() {
+  if (state.workerMode || !state.sleeping || !state.foregroundTabId) return;
+  setForegroundLease({
+    active: true, sessionId: state.session?.id || '', tabId: state.foregroundTabId
+  }).catch(() => {});
+}
+
+function startForegroundLease(sessionId) {
+  if (state.workerMode) return;
+  if (state.backgroundLeaseTimer) clearInterval(state.backgroundLeaseTimer);
+  state.foregroundLeaseSessionId = sessionId;
+  pulseForegroundLease();
+  state.backgroundLeaseTimer = setInterval(pulseForegroundLease, 30000);
+}
+
+function stopForegroundLease(sessionId = '') {
+  if (state.workerMode) return;
+  if (state.backgroundLeaseTimer) clearInterval(state.backgroundLeaseTimer);
+  state.backgroundLeaseTimer = null;
+  clearForegroundLeaseSoon({
+    active: false, sessionId: sessionId || state.foregroundLeaseSessionId || '',
+    tabId: state.foregroundTabId
+  });
+  state.foregroundLeaseSessionId = '';
+}
+
+function backgroundStatusSnapshot() {
+  return {
+    ready: !!state.backgroundReady,
+    workerMode: !!state.workerMode,
+    sleeping: !!state.sleeping,
+    starting: !!state.starting,
+    stopping: !!state.stopping,
+    sessionId: state.session?.id || null,
+    startedAt: state.sleeping ? state.startedAt : null,
+    backgroundWatch: state.backgroundWatch
+      ? { key: state.backgroundWatch.key, endAt: state.backgroundWatch.endAt } : null,
+    error: state.backgroundError || null,
+    recoveredReportIds: [...(state.backgroundRecoveredIds || [])],
+    exportPending: !!state.backgroundExportPending,
+    exportReportId: state.backgroundLastReportId || null,
+    frames: state.engine?.frames || 0,
+    updatedAt: Date.now()
+  };
+}
+
+async function loadBackgroundRuntimeSettings() {
+  const record = await fetchBackgroundSettings();
+  const s = record.settings;
+  Object.assign(state.settings, {
+    targetBedtime: s.targetBedtime, targetWake: s.targetWake,
+    autoStartAtBedtime: s.enabled !== false, tempC: s.tempC, humidity: s.humidity, co2: s.co2,
+    lightLux: s.lightLux, splOffset: s.splOffset, keepClips: !!s.keepClips, maxClips: s.maxClips,
+    useMijia: s.useMijia !== false, useWatchSleep: s.useWatchSleep !== false,
+    autoPushWechat: s.autoPushWechat !== false, soundModelEnabled: false,
+    autoRecordWithWatch: false, weatherEnabled: false, autoStartHandledKey: '', watchAutoHandledKey: '',
+    locationName: s.locationName || '', weather: s.weather || null
+  });
+  state.model = null;
+  return s;
+}
+
+async function finalizeRecoveredBackground(active) {
+  if (!active?.startedAt) return null;
+  const last = active.epochs?.length ? Math.max(...active.epochs.map((e) => e.t + 30)) : 0;
+  const durationSec = Math.max(last, 1);
+  const session = {
+    ...active, endedAt: active.startedAt + durationSec * 1000,
+    durationSec, subjective: null
+  };
+  state.activeSnapshot = null;
+  try {
+    const report = await finalizeSession(session);
+    state.sessions = [report, ...state.sessions.filter((s) => s.id !== report.id)];
+    state.backgroundWatch = session.backgroundWatch || state.backgroundWatch;
+    state.backgroundRecoveredIds.push(report.id);
+    await exportBackgroundReport(report);
+    return report;
+  } catch (e) {
+    state.backgroundError = '恢复未完成后台记录失败：' + backgroundErrorText(e);
+    return null;
+  }
+}
+
+async function bootBackgroundWorker() {
+  state.workerMode = true;
+  document.body.classList.add('background-worker');
+  try {
+    await loadBackgroundRuntimeSettings();
+    await refreshIntegrations({ rerender: false, force: true }).catch(() => {});
+    const active = await store.getActive();
+    if (active) {
+      state.activeSnapshot = active;
+      await finalizeRecoveredBackground(active);
+    }
+  } catch (e) {
+    state.backgroundError = backgroundErrorText(e);
+    console.warn('background worker boot failed', e);
+  } finally {
+    state.backgroundReady = true;
+  }
+}
+
+async function backgroundStart({ key = null, endAt = null } = {}) {
+  if (state.sleeping || state.starting) return backgroundStatusSnapshot();
+  state.backgroundError = null;
+  try {
+    await loadBackgroundRuntimeSettings();
+    await refreshIntegrations({ rerender: false, force: true }).catch(() => {});
+    state.backgroundWatch = key ? { key: String(key), endAt: Number(endAt) || 0 } : null;
+    const ok = await beginSleep({ trigger: 'schedule' });
+    if (!ok) {
+      state.backgroundWatch = null;
+      if (!state.backgroundError) state.backgroundError = '守夜启动失败';
+    }
+  } catch (e) {
+    state.backgroundError = backgroundErrorText(e);
+    state.backgroundWatch = null;
+  }
+  return backgroundStatusSnapshot();
+}
+
+async function backgroundFinish() {
+  if (state.sleeping) await finishSleep(null);
+  else if (state.activeSnapshot) await finalizeRecoveredBackground(state.activeSnapshot);
+  if (state.backgroundExportPending) await backgroundExportLast();
+  if (!state.sleeping) state.backgroundWatch = null;
+  return backgroundStatusSnapshot();
 }
 
 /* ---------------- 手表自动记录 ---------------- */
@@ -1864,7 +2203,7 @@ function openAbout() {
     </div>
     <div class="modal-section">
       <h3>边界</h3>
-      <p class="modal-copy">浏览器不是原生录音机：锁屏、省电、其它应用抢麦克风都可能让录音中断，请插电并保持屏幕常亮。本应用不是医疗设备，声音无法独立完成深浅睡/REM 分期；手表分期也是消费级算法。若打鼾伴憋气、晨起头痛或白天嗜睡，请就医。</p>
+      <p class="modal-copy">手动在浏览器里守夜时，锁屏、省电、其它应用抢麦克风都可能让录音中断，请插电并保持屏幕常亮；开启「到睡眠窗口自动开始」后，由本机后台自动守夜，到起床时间自动结束。本应用不是医疗设备，声音无法独立完成深浅睡/REM 分期；手表分期也是消费级算法。若打鼾伴憋气、晨起头痛或白天嗜睡，请就医。</p>
     </div>
     <div class="modal-section">
       <h3>隐私</h3>
@@ -1904,11 +2243,11 @@ function openHelp(key) {
         <p class="modal-note">报告是睡眠参考，不是医疗诊断。</p>`
     },
     schedule: {
-      title: '睡眠窗口到点自动开始',
-      sub: '到通常上床时间自动守夜，省得忘记点开始。',
-      body: `<p class="modal-copy">打开「到睡眠窗口自动开始」后，页面在前台时会每 10 秒检查本地时间；到「通常上床」时刻起最多 30 分钟内自动开始录音。比如设 23:00，23:00–23:30 之间仍在页面就能触发；过了 23:30 不会补录，等下一个夜晚。若你已经手动开启过这一段睡眠，同一晚不会再次自动开始。</p>
-        <p class="modal-copy">必须同时满足：眠声页面打开且在前台、使用 HTTPS 或 localhost、浏览器已允许麦克风。关掉页面、手机锁屏、切到后台太久或未授权时，浏览器无法替你启动。第一次使用建议睡前先点一次「开始今晚」完成授权；页面保持打开后，到点会自动开始。</p>
-        <p class="modal-note">「通常起床」只用于判断窗口是否已经结束和计算预计时长，不会自动结束录音——免得你起晚了被提前截断。醒来后请在守夜页点「结束」。</p>`
+      title: '睡眠窗口自动守夜',
+      sub: '到点自动开始，起床自动结束。',
+      body: `<p class="modal-copy">打开「到睡眠窗口自动开始」后，本机后台守夜进程会在「通常上床」时刻自动开始，最多晚 30 分钟仍会补启。它独立运行，不需要保持眠声页面打开、在前台，也不需要页面自己申请麦克风；页面关掉或电脑锁屏都不会影响这一晚的守夜。</p>
+        <p class="modal-copy">到「通常起床」时刻会自动结束录音、整理报告。下次打开眠声时，这份报告会自动出现在历史和报告页；开启「报告完成后自动发微信」时也会自动尝试发送。若你已经在页面里手动开始守夜，后台会避让，不会重复开始。</p>
+        <p class="modal-note">后台守夜在装着眠声本机服务的 Windows 电脑上运行，使用电脑的默认麦克风；电脑需保持开机并已登录该用户。手机可以只用来查看和控制设置。</p>`
     },
     privacy: {
       title: '数据与隐私',
@@ -2050,9 +2389,13 @@ window.__miansheng = {
   store,
   pushReportToWechat,
   maybeAutoStartFromWatch,
-  maybeAutoStartFromBedtime,
-  autoStartDecision,
-  markAutoStartWindowHandled,
+  backgroundStatus: backgroundStatusSnapshot,
+  backgroundStart,
+  backgroundFinish,
+  backgroundExportLast,
+  importBackgroundReports,
+  refreshBackgroundState,
+  syncBackgroundSettings,
   renderReportPng,
   buildWechatSummary,
   trainSoundModel,

@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { MijiaBridge } from './mijia.mjs';
 import { WatchBridge } from './watch.mjs';
 import { WechatBridge, MAX_REPORT_BYTES } from './wechat.mjs';
+import { BackgroundStore } from './background-store.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -66,6 +67,10 @@ const watch = cfg.watch.enabled
 const wechat = cfg.wechat.enabled ? new WechatBridge({ root, bridgeDir: cfg.wechat.bridgeDir }) : null;
 const pushToken = randomBytes(24).toString('hex');
 const BODY_LIMIT = Math.ceil(MAX_REPORT_BYTES * 1.4) + 8192;
+const background = new BackgroundStore({
+  dir: process.env.MIANSHENG_BACKGROUND_DIR || path.join(root, 'logs', 'background')
+});
+background.ensure();
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -138,7 +143,7 @@ function readBody(req, limit = BODY_LIMIT) {
 async function handleApi(req, res, url) {
   const p = url.pathname;
   if (p === '/api/health') {
-    sendJson(res, 200, { ok: true, app: 'miansheng', version: 3, now: new Date().toISOString() });
+    sendJson(res, 200, { ok: true, app: 'miansheng', version: 4, now: new Date().toISOString() });
     return true;
   }
 
@@ -146,7 +151,7 @@ async function handleApi(req, res, url) {
     sendJson(res, 200, {
       ok: true,
       available: !!(mijia || watch),
-      server: { now: Date.now(), version: 3 },
+      server: { now: Date.now(), version: 4 },
       mijia: mijia ? { ...mijia.status(), enabled: true } : { enabled: false, configured: false },
       watch: watch ? { ...watch.status(), enabled: true } : { enabled: false, configured: false },
       wechat: wechat ? { ...wechat.status(), enabled: true } : { enabled: false, configured: false }
@@ -174,6 +179,73 @@ async function handleApi(req, res, url) {
       return true;
     }
     sendJson(res, 200, data);
+    return true;
+  }
+
+  if (p.startsWith('/api/background/')) {
+    if (!sameOrigin(req)) {
+      sendJson(res, 403, { ok: false, code: 'bad_origin', error: '只允许同源页面访问后台守夜服务' });
+      return true;
+    }
+    if (p === '/api/background/status' && req.method === 'GET') {
+      sendJson(res, 200, {
+        ok: true,
+        ...background.getStatus(),
+        settings: background.getSettings(),
+        lease: background.getLease()
+      });
+      return true;
+    }
+    if (p === '/api/background/settings' && req.method === 'GET') {
+      sendJson(res, 200, { ok: true, ...background.getSettings() });
+      return true;
+    }
+    if (p === '/api/background/settings' && req.method === 'POST') {
+      try {
+        const body = await readBody(req, 256 * 1024);
+        const saved = background.saveSettings(body?.settings ?? body);
+        sendJson(res, 200, { ok: true, ...saved });
+      } catch (err) {
+        sendJson(res, Number(err?.status) || 500, { ok: false, code: err?.code || 'settings_error', error: String(err?.message || '设置保存失败').slice(0, 300) });
+      }
+      return true;
+    }
+    if (p === '/api/background/reports' && req.method === 'GET') {
+      const reports = background.listReports();
+      sendJson(res, 200, { ok: true, reports, now: Date.now() });
+      return true;
+    }
+    if (p === '/api/background/report' && req.method === 'POST') {
+      try {
+        const body = await readBody(req, 16 * 1024 * 1024);
+        const saved = background.addReport(body?.report, body?.clips || []);
+        sendJson(res, 200, { ok: true, ...saved });
+      } catch (err) {
+        sendJson(res, Number(err?.status) || 500, { ok: false, code: err?.code || 'report_error', error: String(err?.message || '后台报告保存失败').slice(0, 300) });
+      }
+      return true;
+    }
+    if (p === '/api/background/ack' && req.method === 'POST') {
+      try {
+        const body = await readBody(req, 32 * 1024);
+        const removed = background.ackReport(body?.id);
+        sendJson(res, 200, { ok: true, removed, pendingReports: background.pendingCount() });
+      } catch (err) {
+        sendJson(res, Number(err?.status) || 500, { ok: false, code: err?.code || 'ack_error', error: String(err?.message || '报告确认失败').slice(0, 300) });
+      }
+      return true;
+    }
+    if (p === '/api/background/lease' && req.method === 'POST') {
+      try {
+        const body = await readBody(req, 32 * 1024);
+        const lease = background.setLease({ active: body?.active === true, sessionId: body?.sessionId, tabId: body?.tabId });
+        sendJson(res, 200, { ok: true, lease });
+      } catch (err) {
+        sendJson(res, Number(err?.status) || 500, { ok: false, code: err?.code || 'lease_error', error: String(err?.message || '前台录音状态保存失败').slice(0, 300) });
+      }
+      return true;
+    }
+    sendJson(res, 404, { ok: false, code: 'not_found', error: 'unknown background api' });
     return true;
   }
 

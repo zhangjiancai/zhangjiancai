@@ -57,7 +57,7 @@
 | --- | --- | --- | --- |
 | DeepSeek Harness | 启用 `DSH-Web-GUI` 任务并启动；关闭时停用任务、停止 DSH Web 并验证入口不可达 | 默认入口：局域网 HTTP / 局域网 HTTPS / Tailscale HTTPS | 对真实 DSH HTTP 入口的响应探测（不只看 3080 TCP） |
 | 桌面时钟 DeskClock | 启用 `DSH-DeskClock` + 看门狗并启动整套服务；关闭时停用两个任务并停止宿主与服务 | 临时亮度默认时长 15–480 分钟 | 动态读取 `deskclock/runtime-port.txt` + `/api/health` + `/api/state` |
-| 眠声 MianSheng | 启动 / 停止 127.0.0.1:8778 本机服务；开启时同时记录“随导航站启动” | 是否随导航站自动启动 | `/api/health`（校验 `app=miansheng`） |
+| 眠声 MianSheng | 启动 / 停止 127.0.0.1:8778 本机服务；开启时同时记录“随导航站启动”。后台守夜守护是“定时服务”页里的独立任务，不随本开关启停 | 是否随导航站自动启动（作息在眠声设置里改） | `/api/health`（校验 `app=miansheng`） |
 | 实时频谱仪 FFT | 开启 / 关闭内嵌服务；关闭后 `/apps/spectrum/*` 返回 503 说明页 | 默认音源：麦克风 / 演示信号 / 系统音频 | 配置持久化在 `data/tool-options.json`，无需单独进程 |
 | LockBright | 启用 `LockBright` + 看门狗并拉起守护；关闭时停用任务、先尝试恢复屏幕亮度、再停止守护 | 齿轮直接跳到偏好设置里的“智能调光”完整表单 | 进程快照 + `~/.lockbright/config.json` / `state.json` |
 | DexCast | 启用 `DexCast Service` 并启动守门服务；关闭时停用任务、停止守门与接收端 | 空闲自动收起 30–3600 秒；唤醒超时 30–600 秒（保存时如正在运行会重启守门服务） | 进程快照 + 服务日志，不探测 27183 端口 |
@@ -67,7 +67,7 @@
 
 ![工具设置](docs/tool-settings.png)
 
-**统一开关语义**：开 = 启用相关登录自启 / 看门狗任务（如有）+ 启动服务 + 用新快照或真实 HTTP/TCP 探测验证；关 = 停用相关任务 + 停止进程 + 验证不可用。这样不会出现“页面关了但下次登录又自己起来”。眠声与内嵌频谱仪是纯应用层开关，不涉及系统计划任务。旧的“开机自启分组”已由每件工具的开关取代，设置页不再单独出现。
+**统一开关语义**：开 = 启用相关登录自启 / 看门狗任务（如有）+ 启动服务 + 用新快照或真实 HTTP/TCP 探测验证；关 = 停用相关任务 + 停止进程 + 验证不可用。这样不会出现“页面关了但下次登录又自己起来”。眠声与内嵌频谱仪的应用层开关不管理系统计划任务；眠声的后台守夜守护（`DSH-MianSheng-BackgroundWatch`）与早间报告是“定时服务”页里可单独启停的独立任务。旧的“开机自启分组”已由每件工具的开关取代，设置页不再单独出现。
 
 工具设置保存后写入 [`data/tool-options.json`](src/tool-options.mjs)。其中 DexCast 的两个时间参数还会同步写入 `dexcast/portal-settings.json`，由 `dexcast-service.ps1` 启动时读取（只在没有显式传参时作为默认值，日志会记录实际生效的值）。UPS 的低电量阈值与监听共用 `mijia/ups/config.json`。
 
@@ -570,3 +570,11 @@ portal/
 - **更新后测试（全部在新版本实例上运行）**：`pnpm dsh --version` → `0.4.0-alpha.1`。Vitest：子智能体控制器/组件/apply **3 文件 55/55**、CUA 访问/首次提示/权限 **3 文件 149/149**、inspector 保留端口 **5/5**（共 **209/209**）。渡口 DOCK `unit + api + energy` **26/26**；生产 `/api/dashboard` 的 `updates` 为 `power.on=true`、服务卡 `计划就绪 / ok`，详情“DSH 更新：下次 12-28 10:30，上次 成功”。Web 日志本次新启动段无 `did not activate`、`invalid config` 或 warning。
 - **CUA 实机**：更新后调用 `cua.getCapabilities()` → `platform=windows`、`sessionLocked=false`、辅助功能/屏幕权限均 true；`cua.listApps()` 正常返回运行中的 `Chrome`。当前 CUA 辅助进程（20:47:59 启动）父进程是当前新版 DSH，说明 `autoApprove` 补丁、应用桥与新首次提示跳过在正式版本中可用。
 - **已知小问题**：升级前在旧实例仍运行时跑的备用端口冒烟实例报告 `cua-windows` 未激活——旧 `dsh-cua-windows.exe` 正占用 native 输出文件，`.NET` 复制重试 10 次后失败；该告警只影响预重启的冒烟临时实例，正式重启后 CUA 已实机验证正常，旧辅助进程已退出。微信 update 通知因 iLink `context_token` 不新鲜返回 `ret=-2`，不影响更新/重启；用户下次给微信桥发消息后可恢复推送。
+
+## 17. 眠声 1.3.0 后台自动守夜接入（2026-12-26）
+
+- **行为变化**：眠声的睡眠窗口自动守夜从浏览器页面定时器改为 Windows 独立后台栈：计划任务 `DSH-MianSheng-BackgroundWatch`（登录自启 + 每 5 分钟看门狗、Interactive 当前用户、LaunchHidden 隐藏启动 `node tools\background-watch.mjs`）常驻；到「通常上床」（当前 01:00）由守护进程启动独立无头 Chrome 的 `?worker=1` 页面用电脑默认麦克风录音，到「通常起床」（当前 08:30）自动结束、分析并把报告和片段导出到 `sleep-app\logs\background\reports\`；页面下次打开时自动导入 IndexedDB。**不再要求眠声页面保持打开或前台，不依赖页面麦克风授权；锁屏不影响，起床自动结束。** 30 分钟宽限仅用于守护进程/电脑晚起后的补启。手动在页面开始守夜会登记 5 分钟 lease，后台避让；后台设置是跨浏览器权威来源，页面启动先读取，设置修改即回写。
+- **任务接入**：`src/scheduled.mjs` 新增 `DSH-MianSheng-BackgroundWatch`（`control: schedule`、`triggerKind: logon`、`canRun: true`、`group: core`），并在 `taskHasLiveProcess` 用 `node.exe` + `background-watch.mjs` 识别常驻守护。`scripts/snapshot-agent.ps1` 的任务白名单同时补上 `DSH-MianSheng-BackgroundWatch` 与原先遗漏的 `DSH-MianSheng-MorningReport`，因此生产看板现在能真实显示这两项。当前自建任务总数 **27**，控制分级 `{self:1, tool:10, service:1, schedule:11, readonly:4}`，`core` 组 12 项，可立即运行 11 项。
+- **DOCK 开关边界**：眠声工具卡/服务卡的电源开关仍只管理 8778 本机服务（`sleep.start` / `sleep.stop` / `autoStartWithPortal`）；后台守夜与早间报告是“定时服务”页里可单独启停/立即启动的 `schedule` 任务，不受眠声服务电源开关管理。`schedule.set` 的“停用”只阻止后续自启与看门狗，不会立即掐断已运行的守护或正在录的夜晚；关闭说明已写明这一点。更改守夜时间应到眠声「设置 → 作息」，不要改计划任务。
+- **目录与文档**：`src/catalog.mjs` 的眠声卡片更新为 1.3 后台自动守夜口径与能力；DOCK 版本 `src/config.mjs` → 1.4.2。眠声 README 4.1、BACKUP 与本文件同步记录：新文件 `src/background.js`、`tools/background-watch.mjs`、`tools/background-store.mjs`、`tools/background-config.mjs`、`tools/install-background-watch-task.ps1`，新接口 `/api/background/{status,settings,reports,report,ack,lease}`（均同源校验，报告/片段有大小、条数与结构校验），`logs/background/` 不入库。
+- **验证（2026-12-26）**：眠声 `npm test` → **50/50**；DOCK `node --test tests\unit.test.mjs tests\api.test.mjs tests\energy.test.mjs` → **26/26**。眠声隔离测试服务 8791 + 守护 `--fake-mic` 设 22:58–23:00：22:58:45 自动开录、23:00:00 自动结束并导出 75 秒/3 epochs 报告、`pendingReports=1`；全新临时浏览器自动导入该报告与模拟片段 WAV。生产配置为 01:00–08:30、自动开始开、保留片段开；新开临时浏览器首页/设置显示“到 01:00 自动开始，08:30 自动结束”、旧限制文案为 0，且新浏览器未覆盖后台设置。生产 DOCK 已重启并核对 `/api/health` 为 `1.4.2`、`/api/dashboard` 任务 27 项，`DSH-MianSheng-BackgroundWatch` 为 `registered=true / enabled=true / 运行中 / active=true`，`DSH-MianSheng-MorningReport` 为 `等待计划 / 可立即运行`。

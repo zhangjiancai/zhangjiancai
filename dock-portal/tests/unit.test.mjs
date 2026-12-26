@@ -259,9 +259,9 @@ test('tool option defaults are normalized and bounded', () => {
   assert.equal(clamped.dexcast.warmTimeoutSec, 600);
 });
 
-test('scheduled catalogue covers all 26 custom tasks with safe control classes', () => {
-  assert.equal(scheduled.SCHEDULED_ORDER.length, 26);
-  assert.equal(new Set(scheduled.SCHEDULED_ORDER).size, 26);
+test('scheduled catalogue covers all 27 custom tasks with safe control classes', () => {
+  assert.equal(scheduled.SCHEDULED_ORDER.length, 27);
+  assert.equal(new Set(scheduled.SCHEDULED_ORDER).size, 27);
   const controls = {};
   const groups = {};
   for (const name of scheduled.SCHEDULED_ORDER) {
@@ -277,13 +277,14 @@ test('scheduled catalogue covers all 26 custom tasks with safe control classes',
     controls[meta.control] = (controls[meta.control] || 0) + 1;
     groups[meta.group] = (groups[meta.group] || 0) + 1;
   }
-  assert.deepEqual(controls, { self: 1, tool: 10, service: 1, schedule: 10, readonly: 4 });
-  assert.deepEqual(groups, { core: 11, desktop: 3, maintenance: 6, startup: 6 });
+  assert.deepEqual(controls, { self: 1, tool: 10, service: 1, schedule: 11, readonly: 4 });
+  assert.deepEqual(groups, { core: 12, desktop: 3, maintenance: 6, startup: 6 });
   const runnable = scheduled.SCHEDULED_ORDER.filter((name) => scheduled.SCHEDULED_META[name].canRun);
-  assert.equal(runnable.length, 10);
+  assert.equal(runnable.length, 11);
   assert.ok(runnable.includes('Dell-Thermal-Quiet'));
   assert.ok(runnable.includes('DSH-Prune-WslCrashes'));
   assert.ok(runnable.includes('DSH-MianSheng-MorningReport'));
+  assert.ok(runnable.includes('DSH-MianSheng-BackgroundWatch'));
   assert.equal(scheduled.SCHEDULED_META['DSH-Auto-Update-Once'].canRun, undefined);
   assert.equal(scheduled.SCHEDULED_META['DSH-RDP-Keeper'].control, 'readonly');
 });
@@ -326,6 +327,7 @@ test('scheduled task normalization separates task state from live helper process
   assert.equal(scheduled.normalizeScheduledTask({ name: 'DSH-DeskClock', registered: true, enabled: true, state: 'Ready', lastResult: 0 }, [{ name: 'DeskClockHost.exe', cmd: '' }]).active, true);
   assert.equal(scheduled.SCHEDULED_META['DSH-UPS-Watcher'].toolId, 'ups');
   assert.equal(scheduled.taskHasLiveProcess('DSH-UPS-Watcher', [{ name: 'pwsh.exe', cmd: 'pwsh -File D:\\mijia\\ups\\ups-watcher.ps1' }]), true);
+  assert.equal(scheduled.taskHasLiveProcess('DSH-MianSheng-BackgroundWatch', [{ name: 'node.exe', cmd: 'node D:\\zjc20\\Documents\\deepseek\\sleep-app\\tools\\background-watch.mjs' }]), true);
 });
 
 test('updates summary covers software and DSH together', () => {

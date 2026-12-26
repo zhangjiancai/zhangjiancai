@@ -17,6 +17,8 @@ $taskNames = @(
   'LockBright',
   'LockBrightWatchdog',
   'DexCast Service',
+  'DSH-MianSheng-MorningReport',
+  'DSH-MianSheng-BackgroundWatch',
   'DSH-Winget-AutoUpdate',
   'DSH-Auto-Update',
   'DSH-DeskClock-RDPConsole',

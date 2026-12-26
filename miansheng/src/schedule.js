@@ -4,7 +4,7 @@
  *   - 在目标上床时刻起，最多晚 graceMs（默认 30 分钟）仍可触发；
  *   - 如果已经过了当天起床时刻（例如目标是 01:40 上床、02:00 起床，现在 02:05），不触发；
  *   - 同一个“日期 + 上床时间”只触发一次；手动跨过窗口结束后也会标记已处理；
- *   - 起床时间只用于边界校验，不自动结束录音。
+ *   - 起床时间同时是后台守夜的自动结束边界。
  */
 export const AUTO_START_GRACE_MIN = 30;
 
@@ -81,4 +81,47 @@ export function autoStartDecision({
   if (ageMs < 0 || ageMs > graceMs) return { ...base, shouldStart: false, reason: 'outside-window' };
   if (now >= endAt) return { ...base, shouldStart: false, reason: 'window-ended' };
   return { ...base, shouldStart: true, reason: 'due' };
+}
+
+/**
+ * 后台守夜守护进程的纯决策：
+ *   - 到上床窗口自动开始（30 分钟宽限用于开机/服务晚起后补启）；
+ *   - 已经开始后一直录到“目标起床”时刻，到点自动结束；
+ *   - 关闭自动开始开关时，如果正在录音则立即结束；
+ *   - 手动开始的前台录音不在这里决定，由守护进程通过 lease 避让。
+ *
+ * @param {{nowMs?:number, bedtime?:string, wake?:string, enabled?:boolean,
+ *   handledKey?:string, recording?:{key?:string,endAt?:number}|null, graceMs?:number}} opts
+ * @returns {{action:'start'|'stop'|'record'|'idle',reason:string,key:string,at:number,
+ *   endAt:number,nextAt:number,handledKey?:string}}
+ */
+export function backgroundWatchDecision({
+  nowMs = Date.now(), bedtime = '23:00', wake = '07:00', enabled = true,
+  handledKey = '', recording = null, graceMs = AUTO_START_GRACE_MIN * 60 * 1000
+} = {}) {
+  const now = Number(nowMs);
+  const occ = bedtimeOccurrenceAtOrBefore(now, bedtime);
+  const next = nextBedtimeOccurrence(now, bedtime);
+  const scheduledEndAt = occ.timestamp + windowMinutes(bedtime, wake) * 60 * 1000;
+  const base = {
+    key: occ.key, at: occ.timestamp, endAt: scheduledEndAt, nextAt: next.timestamp,
+    ageMs: now - occ.timestamp, graceMs
+  };
+  if (!enabled) {
+    return recording
+      ? { ...base, action: 'stop', reason: 'disabled', key: recording.key || occ.key, endAt: Number(recording.endAt) || scheduledEndAt }
+      : { ...base, action: 'idle', reason: 'disabled' };
+  }
+  if (recording) {
+    const endAt = Number.isFinite(Number(recording.endAt)) && Number(recording.endAt) > 0
+      ? Number(recording.endAt) : scheduledEndAt;
+    const key = recording.key || occ.key;
+    if (now >= endAt) return { ...base, key, endAt, action: 'stop', reason: 'wake', handledKey: key };
+    return { ...base, key, endAt, action: 'record', reason: 'recording' };
+  }
+  const d = autoStartDecision({ nowMs: now, bedtime, wake, handledKey, graceMs });
+  if (d.shouldStart) {
+    return { ...base, action: 'start', reason: 'due', key: occ.key, endAt: scheduledEndAt };
+  }
+  return { ...base, action: 'idle', reason: d.reason };
 }

@@ -72,7 +72,7 @@ function disturbancesOf(report) {
   });
 }
 
-export function renderTonight({ settings, sessions, installAvailable, integrations, mijia, watch, wechat = null }) {
+export function renderTonight({ settings, sessions, installAvailable, integrations, mijia, watch, wechat = null, background = null }) {
   const latest = sessions[0];
   const score = latest?.score?.total;
   const bed = settings.targetBedtime || '23:00';
@@ -84,6 +84,7 @@ export function renderTonight({ settings, sessions, installAvailable, integratio
   const bridgeOff = integrations && integrations.ok === false;
   const autoWatch = !!(settings.useWatchSleep && settings.autoRecordWithWatch);
   const autoBed = settings.autoStartAtBedtime !== false;
+  const bgRecording = !!background?.recording;
   const wechatAuto = !!settings.autoPushWechat;
   const wechatReady = !!(wechat?.ok && wechat?.configured);
   const latestDist = latest ? disturbancesOf(latest) : null;
@@ -107,19 +108,20 @@ export function renderTonight({ settings, sessions, installAvailable, integratio
       <div class="start-copy">
         <span class="section-kicker">睡眠记录</span>
         <h2>准备好了，就开始。</h2>
-        <p class="meta-line">预计 ${durationShort(mins)} · ${esc(bed)}–${esc(wake)} · ${autoBed ? `到 ${esc(bed)} 自动开始（保持此页打开）` : '手动开始 · 插电并保持屏幕常亮'}</p>
+        <p class="meta-line">预计 ${durationShort(mins)} · ${esc(bed)}–${esc(wake)} · ${autoBed ? (bgRecording ? '本机后台守夜中，到点自动结束' : `到 ${esc(bed)} 自动开始，${esc(wake)} 自动结束`) : '手动开始'}</p>
       </div>
       <div class="start-actions">
-        <button class="btn btn-primary" data-action="preflight">${icon('moon')} 开始今晚</button>
+        <button class="btn btn-primary" data-action="preflight" ${bgRecording ? 'disabled' : ''}>${icon('moon')} ${bgRecording ? '后台守夜中' : '开始今晚'}</button>
         <button class="btn btn-quiet" data-action="demo">示例报告</button>
       </div>
       <div class="status-line">
         <span class="status-item ${watchLatest ? 'on' : ''}"><i></i>${watchLatest ? '手表已连接' : '手表待同步'}</span>
         <span class="status-item ${sensor ? 'on' : ''}"><i></i>${sensor ? '卧室已连接' : '环境未连接'}</span>
-        <span class="status-item ${autoBed ? 'on' : ''}"><i></i>${autoBed ? `${esc(bed)} 到点自动开始` : '到点自动开始已关闭'}</span>
+        <span class="status-item ${autoBed ? 'on' : ''}"><i></i>${autoBed ? (bgRecording ? '后台正在守夜' : `${esc(bed)} 到点自动开始`) : '到点自动开始已关闭'}</span>
         <span class="status-item ${autoWatch ? 'on' : ''}"><i></i>${autoWatch ? '手表入睡后自动记录' : '手表自动记录关闭'}</span>
         <span class="status-item ${wechatAuto && wechatReady ? 'on' : ''}"><i></i>${wechatAuto ? (wechatReady ? '报告自动发微信' : '微信桥未就绪') : '手动发微信'}</span>
       </div>
+      ${background && background.ok === false ? `<p class="fineprint">后台守夜服务未连接：${esc(background.error || '本机服务未就绪')}</p>` : ''}
     </article>
 
     <div class="home-panels">
@@ -489,7 +491,7 @@ function switchControl(setting, checked, label) {
   return `<label class="switch"><input type="checkbox" data-setting="${setting}" aria-label="${esc(label)}" ${checked ? 'checked' : ''}><i></i></label>`;
 }
 
-export function renderSettings({ settings, installAvailable, integrations, mijia, watch, model = null, samples = null, wechat = null }) {
+export function renderSettings({ settings, installAvailable, integrations, mijia, watch, model = null, samples = null, wechat = null, background = null }) {
   const s = settings;
   const sensor = s.useMijia && mijia?.ok ? mijia.sensor : null;
   const lightSensor = s.useMijia && mijia?.ok ? mijia.light : null;
@@ -499,6 +501,7 @@ export function renderSettings({ settings, installAvailable, integrations, mijia
   const training = model?.training || null;
   const sampleCount = samples ? Object.values(samples.perClass || {}).reduce((a, b) => a + b, 0) : null;
   const wechatReady = !!(wechat?.ok && wechat?.configured);
+  const autoBed = s.autoStartAtBedtime !== false;
   return `
   <div class="settings-page">
     <header class="page-intro">
@@ -513,11 +516,12 @@ export function renderSettings({ settings, installAvailable, integrations, mijia
           <div class="field"><label for="set-bed">通常上床</label><input id="set-bed" type="time" value="${esc(s.targetBedtime)}" data-setting="targetBedtime"></div>
           <div class="field"><label for="set-wake">通常起床</label><input id="set-wake" type="time" value="${esc(s.targetWake)}" data-setting="targetWake"></div>
         </div>
-        <p class="fineprint">预计今晚 ${durationShort(scheduleMinutes(s.targetBedtime, s.targetWake))} · ${s.autoStartAtBedtime !== false ? '到点自动开始' : '仅手动开始'} · 起床时间不会自动结束。</p>
+        <p class="fineprint">预计今晚 ${durationShort(scheduleMinutes(s.targetBedtime, s.targetWake))} · ${autoBed ? '后台自动开始，起床自动结束' : '仅手动开始'}</p>
         <div class="setting-row" style="border-top:1px solid var(--line);margin-top:4px">
-          <div class="setting-copy"><b>到睡眠窗口自动开始</b><span>到 ${esc(s.targetBedtime)} 起 30 分钟内自动守夜。须此页打开且在前台、麦克风已授权；关页或锁屏不会启动，起床不会自动结束。</span></div>
-          <div class="setting-control">${switchControl('autoStartAtBedtime', s.autoStartAtBedtime !== false, '到睡眠窗口自动开始')}</div>
+          <div class="setting-copy"><b>到睡眠窗口自动开始</b><span>由本机后台守夜：到 ${esc(s.targetBedtime)} 自动开始，到 ${esc(s.targetWake)} 自动结束并生成报告。${background?.recording ? '正在守夜。' : ''}</span></div>
+          <div class="setting-control">${switchControl('autoStartAtBedtime', autoBed, '到睡眠窗口自动开始')}</div>
         </div>
+        ${background && background.ok === false ? `<p class="fineprint">后台守夜服务未连接：${esc(background.error || '本机服务未就绪')}</p>` : ''}
       </article>
 
       <article class="card">

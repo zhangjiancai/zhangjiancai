@@ -130,6 +130,20 @@ export const SCHEDULED_META = Object.freeze({
     note: '改触发时间用眠声 tools\\install-morning-report-task.ps1 -At "HH:mm" 重新注册；状态在 sleep-app\\logs\\morning-report-state.json，日志在 sleep-app\\logs\\morning-report.log。',
     logPath: 'sleep-app\\logs\\morning-report.log',
   },
+  'DSH-MianSheng-BackgroundWatch': {
+    displayName: '眠声后台守夜',
+    description: '到睡眠窗口自动守夜，起床自动结束并导出报告；不依赖页面打开或前台。',
+    longDescription:
+      '由眠声的 tools\\install-background-watch-task.ps1 注册，登录时启动并每 5 分钟看护 Node 守护进程。守护进程按眠声后台设置（当前 01:00–08:30）到「通常上床」自动启动独立无头 Chrome 用电脑默认麦克风录音，到「通常起床」自动结束、分析并导出完整声音报告。报告先放 sleep-app\\logs\\background\\reports，眠声页面下次打开或开着时自动导入浏览器历史；开启微信自动推送时会自动发送。可在渡口启停任务与立即启动守护；停用计划只阻止后续自启与看护，已运行的守护或录音不会立刻停止。',
+    scheduleText: '登录时 · 每 5 分钟看护',
+    group: 'core', icon: 'moon', tone: 'indigo', control: 'schedule', triggerKind: 'logon', canRun: true,
+    runLabel: '立即启动后台守夜守护',
+    runConfirm: '立即启动一次眠声后台守夜守护进程？它会常驻等待睡眠窗口；已经在运行时不会重复启动。',
+    offConfirm: '停用后不再随登录启动或每 5 分钟看护眠声后台守夜；当前已运行的守护进程和正在录的这一晚不会立即停止。要立刻停下，请同时结束任务并停止后台 Chrome，或直接停用眠声服务。',
+    safety: '只在本机使用默认麦克风录音、写眠声 logs/background 与后台专用浏览器 profile；报告经眠声 8778 同源接口回传。不改 DSH、微信桥或其它工具。',
+    note: '改作息请到眠声设置（通常上床/通常起床/自动开始），会即时同步到 logs\\background\\settings.json；重装用 tools\\install-background-watch-task.ps1 -Bedtime HH:mm -Wake HH:mm -Start。状态见 logs\\background\\status.json，日志见 logs\\background\\watch.log。',
+    logPath: 'sleep-app\\logs\\background\\watch.log',
+  },
 
   'DSH-DeskClock-RDPConsole': {
     displayName: 'RDP 断开回桌面时钟',
@@ -344,6 +358,8 @@ export function taskHasLiveProcess(name, procs) {
       return hasProcess(procs, (n, c) => /powershell|pwsh/i.test(n) && /dexcast-service\.ps1/i.test(c));
     case 'DSH-UPS-Watcher':
       return hasProcess(procs, (n, c) => /powershell|pwsh/i.test(n) && /ups-watcher\.ps1/i.test(c));
+    case 'DSH-MianSheng-BackgroundWatch':
+      return hasProcess(procs, (n, c) => n === 'node.exe' && /background-watch\.mjs/i.test(c));
     case 'DSH-DeskClock-RDPConsole':
       return hasProcess(procs, (n, c) => /powershell|pwsh/i.test(n) && /rdp-console\.ps1["']?\s+-Watch\b/i.test(c));
     case 'DSH-RDP-Keeper':

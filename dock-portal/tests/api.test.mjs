@@ -120,7 +120,7 @@ test('portal API end-to-end (isolated instance)', { timeout: 90000 }, async (t) 
   assert.equal(dashboard.summary.servicesTotal, 9);
   assert.equal(dashboard.tools.length, 9);
   assert.equal(dashboard.services.length, 9);
-  assert.equal(dashboard.tasks.length, 26, 'all self-authored scheduled tasks are exposed');
+  assert.equal(dashboard.tasks.length, 27, 'all self-authored scheduled tasks are exposed');
   const scheduledByName = new Map(dashboard.tasks.map((task) => [task.name, task]));
   assert.equal(scheduledByName.get('DSH-Personal-Portal').control, 'self');
   assert.equal(scheduledByName.get('DSH-Web-GUI').control, 'tool');
@@ -134,6 +134,8 @@ test('portal API end-to-end (isolated instance)', { timeout: 90000 }, async (t) 
   assert.equal(scheduledByName.get('DSH-UPS-Watcher').toolId, 'ups');
   assert.equal(scheduledByName.get('DSH-MianSheng-MorningReport').control, 'schedule');
   assert.equal(scheduledByName.get('DSH-MianSheng-MorningReport').triggerKind, 'daily');
+  assert.equal(scheduledByName.get('DSH-MianSheng-BackgroundWatch').control, 'schedule');
+  assert.equal(scheduledByName.get('DSH-MianSheng-BackgroundWatch').triggerKind, 'logon');
   for (const task of dashboard.tasks) {
     for (const key of ['name', 'displayName', 'description', 'group', 'scheduleText', 'control', 'statusKind', 'statusLabel', 'canRunNow', 'canToggle']) {
       assert.ok(Object.hasOwn(task, key), `scheduled task ${task.name} exposes ${key}`);

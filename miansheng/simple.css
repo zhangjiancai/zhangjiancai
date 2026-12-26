@@ -568,3 +568,10 @@ h1, h2, h3, h4, p { margin-top: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+/* 后台守夜使用同一个页面，但由无头 Chrome 运行，不需要渲染可见界面。 */
+body.background-worker { background: var(--bg, #0c0d0f); }
+body.background-worker .app-shell,
+body.background-worker .sleep-screen,
+body.background-worker #modal-root,
+body.background-worker #toast { display: none !important; }
