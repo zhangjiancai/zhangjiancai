@@ -8,7 +8,7 @@ const indexHtml = fs.readFileSync(new URL('../index.html', import.meta.url), 'ut
 
 test('主界面保持克制：顶栏不堆工具，守夜页保留全屏入口', () => {
   assert.doesNotMatch(indexHtml, /data-action="fullscreen"/);
-  assert.match(indexHtml, /href="\.\/simple\.css"/);
+  assert.match(indexHtml, /href="\.\/simple\.css\?v=1\.3\.0"/);
   assert.match(indexHtml, /data-action="about"/);
   assert.doesNotMatch(indexHtml, /class="sky"/);
   const screen = renderSleepScreen({ startedAt: Date.now() });

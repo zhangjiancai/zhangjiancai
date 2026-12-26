@@ -11,7 +11,7 @@ import { fetchWeather, geolocate } from './weather.js';
 import { encodeWavBlob, slicePcm } from './wav.js';
 import { fetchIntegrationStatus, fetchMijiaEnvironment, fetchWatchSleep } from './integrations.js';
 import { findOngoingWatchSleep, fuseWatch, matchWatchRecord, watchRecordKey } from './fusion.js';
-import { renderHistory, renderReport, renderSettings, renderSleepScreen, renderTonight } from './views.js';
+import { renderHistory, renderReport, renderSettings, renderSleepScreen, renderTonight } from './views.js?v=1.3.0';
 import { applyConfidence } from './confidence.js';
 import {
   CAPTURE_SECONDS, MODEL_CLASSES, MODEL_LABEL_NAMES, MIN_SAMPLES_PER_CLASS,
@@ -24,7 +24,7 @@ import {
   isBackgroundWorker, fetchBackgroundStatus, fetchBackgroundSettings, saveBackgroundSettings,
   fetchBackgroundReports, acknowledgeBackgroundReport, postBackgroundReport,
   setForegroundLease, clearForegroundLeaseSoon, BACKGROUND_SETTING_KEYS
-} from './background.js';
+} from './background.js?v=1.3.0';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];

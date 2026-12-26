@@ -68,6 +68,22 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // 代码和样式优先联网：版本升级后不先拿旧缓存；离线时再回退缓存。
+  if (req.destination === 'script' || req.destination === 'style') {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
+          }
+          return res;
+        })
+        .catch(() => caches.match(req))
+    );
+    return;
+  }
+
   event.respondWith(
     caches.match(req).then((hit) => {
       const network = fetch(req).then((res) => {
