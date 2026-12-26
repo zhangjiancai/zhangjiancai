@@ -481,6 +481,16 @@ portal/
 
 **1.2.1 使用提醒**：要省心，睡前先点一次「开始今晚」完成麦克风授权，之后保持眠声页面打开；到通常上床时间后自动开始。页面不可见、关页、锁屏或未授权时不会触发；起床后仍需手动点「结束」。
 
+**2026-12-26 追加：眠声早间报告（新增第 26 个自建计划任务）**
+
+- **计划任务**：`DSH-MianSheng-MorningReport`，每天 **09:00** 经 `LaunchHidden` 启动 `D:\zjc20\Documents\deepseek\sleep-app\tools\morning-report.mjs`；已加入渡口“定时服务”目录（`control: schedule`、`triggerKind: daily`、`canRun: true`），可单独启停和“立即发送早间报告”，不属于眠声本机服务开关。
+- **工作方式**：读本机 `WatchBridge`（Mi Fitness 云）最近 3 天记录，只选起床时间在今天、≥60 分钟的主睡眠（忽略午睡/旧记录）；当天未同步时最多等待 180 分钟（每 120 秒重试），再读米家卧室环境（失败不阻塞），生成 1080×1400 PNG 手表睡眠简报 + ≤480 字摘要，经微信桥推送。因为不依赖浏览器守夜录音，图片和摘要都明确写“无声音记录 / 不含打鼾、异响与声压分析”；要完整声音报告仍需在眠声页面录音并结束。
+- **状态与日志**：`sleep-app\logs\morning-report-state.json`（`lastSentDay` 去重）、`sleep-app\logs\morning-report.log`、`sleep-app\logs\morning-report-<日期>.png`、`sleep-app\logs\wechat-outbox\`。微信 `context_token` 不新鲜时摘要写进 `wechat-bridge\.state\outbox\`，等用户下一条消息补发。
+- **配置与注册**：`integration.json` 可放 `morningReport: { enabled, time, waitMinutes, pollSeconds, minDurationMin }`（`tools\install-morning-report-task.ps1 -At "HH:mm"` 改触发时间，`-Status` / `-Start` / `-Uninstall`）。手动验证 `node tools\morning-report.mjs --dry-run --no-wait` / `--force --no-wait`。
+- **验证**：2026-12-26 实测发送成功（03:36–10:44、睡眠 7 小时 5 分、效率 94%、深睡 44/浅睡 249/REM 132/清醒 3 分），计划任务手工触发返回 0 且当日去重生效；眠声测试 44/44 通过，渡口测试 26/26 通过（原 25 + 新任务统计更新）。
+
+> 注：上面 2026-12-24 写的“不新增 Windows 计划任务”仅描述当时状态；2026-12-26 的眠声早间报告是唯一新增项。
+
 ## 14. 实时频谱仪麦克风修复（v1.4.1，2026-12-24 晚）
 
 **问题**：从导航站常用的局域网 HTTP（`http://192.168.31.22:3090/`）点开实时频谱仪，卡片写着“内嵌可用 · 麦克风在 localhost 或 HTTPS 下可用”，实际却用不了。原因有三处：① `3090` 是普通 HTTP，不是浏览器安全上下文，`navigator.mediaDevices` 不存在；② FFT 旧代码直接调用 `getUserMedia` 抛出 TypeError，而 `.catch` 里的报错又被回退用的 `setSource('demo')` 清空，既不提示也不出画面；③ 导航站状态没按当前连接判断，且本机 HTTPS 代理只有 `3443 → DSH 3080`，没有导航站的 HTTPS 入口。

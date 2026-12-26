@@ -293,6 +293,14 @@ export function renderReport(report, { clips = [] } = {}) {
           ${!watch && (watchNotice || watchError) ? `<p class="inline-note">${icon('heart')}<span>${watchError ? `未取到手表数据：${esc(watchError)}。声音报告仍可用。` : watchNotice.code === 'no_match' ? `手表记录与本次录音重合不足，未融合。` : '最近没有手表记录。先同步 Mi Fitness。'}</span>${helpDot('watch', '手表融合说明')}</p>` : ''}
         </article>
 
+        <article class="card noise-card">
+          <div class="card-head">
+            <div><span class="section-kicker">声环境</span><h2>分贝时间分布</h2></div>
+            ${envMeasured.leqDba ? `<span class="tag">平均 ${esc(envMeasured.leqDba)} · 峰值 ${esc(envMeasured.maxDba)} dB(A)</span>` : ''}
+          </div>
+          ${noiseChart(report.noiseSeries || [], report.startedAt, report.durationSec)}
+        </article>
+
         <article class="card events-card">
           <div class="card-head">
             <div><span class="section-kicker">时段</span><h2>打鼾与异常声响</h2></div>
@@ -362,9 +370,8 @@ export function renderReport(report, { clips = [] } = {}) {
           <summary><span class="section-kicker">更多</span><span>环境、呼吸与明细</span><span class="chev">+</span></summary>
           <div class="more-body">
             <div class="subsection">
-              <h3>声环境</h3>
-              ${envMeasured.leqDba ? `<p class="fineprint">估算平均 ${envMeasured.leqDba} dB(A)，峰值 ${envMeasured.maxDba} dB(A)，安静片段均值。</p>` : '<p class="fineprint">没有足够的声压数据。</p>'}
-              ${noiseChart(report.noiseSeries || [], report.startedAt, report.durationSec)}
+              <h3>声环境口径</h3>
+              ${envMeasured.leqDba ? `<p class="fineprint">估算平均 ${envMeasured.leqDba} dB(A)，峰值 ${envMeasured.maxDba} dB(A)，安静片段均值；分贝时间分布见上方卡片。</p>` : '<p class="fineprint">没有足够的声压数据。</p>'}
             </div>
             <div class="subsection">
               <h3>卧室环境 ${env.score !== null && env.score !== undefined ? `<small>${env.score} 分 · ${esc(env.grade || '')}</small>` : ''}</h3>

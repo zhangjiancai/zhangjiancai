@@ -4,9 +4,13 @@
 import { LABELS, formatClock } from './analysis.js';
 import { WATCH_STAGES } from './fusion.js';
 import { evaluateConfidence } from './confidence.js';
-import { getDisturbances, pct, hm, periodText, minutesText, dateLabel } from './report-summary.js';
+import {
+  getDisturbances, getNoiseStats, buildNoiseBins,
+  pct, hm, periodText, minutesText, dateLabel
+} from './report-summary.js';
 
 const W = 1080, PAD = 72, INNER = W - PAD * 2;
+const NOISE_CHART_H = 300;
 const C = {
   bg: '#0d0f11', card: '#15181b', card2: '#1a1e22', line: '#2a2e33',
   text: '#ece9e2', muted: '#9a9da3', faint: '#72767c', accent: '#d8c8a8',
@@ -43,7 +47,9 @@ export function buildReportCardModel(report) {
     ? `${d.noise.count} 次，约 ${minutesText(d.noise.totalSec)}${d.noise.frequent ? '；达到频繁口径' : '；未达频繁口径'}`
     : '未发现明显异响';
   const noisePeriods = d.noise.periods.length ? `时段：${periodText(report, d.noise.periods, 3)}` : '时段：—';
-  const height = hasWatch ? 1880 : 1780;
+  const noiseTrend = buildNoiseBins(report);
+  const noiseTrendStats = getNoiseStats(report);
+  const height = (hasWatch ? 1880 : 1780) + NOISE_CHART_H + 24;
   return {
     width: W, height, hasWatch, demo: !!report.isDemo,
     brand: '眠声 · 睡眠报告',
@@ -55,6 +61,7 @@ export function buildReportCardModel(report) {
     stats,
     snore: { label: '打鼾', value: d.snore.present ? '有' : '未发现', detail: snoreDetail, periods: snorePeriods },
     noise: { label: '异常声响', value: d.noise.frequent ? '频繁' : d.noise.present ? '偶有' : '无', detail: noiseDetail, periods: noisePeriods },
+    noiseTrend: { ...noiseTrend, stats: noiseTrendStats },
     confidence: conf,
     sourceText: hasWatch
       ? `时序：${report.watch?.source === 'demo_watch' ? '示例手表记录' : 'Mi Fitness 手表'}（与录音重合 ${report.fusion?.overlapMin ?? '--'} 分钟）　事件：麦克风 · ${conf.recognizer.name}`
@@ -206,6 +213,63 @@ export function drawReportCard(report, { createCanvas } = {}) {
     });
   });
   y += timelineH + 24;
+
+  // 分贝时间分布
+  const trend = model.noiseTrend || { bins: [], stats: {} };
+  rr(ctx, PAD, y, INNER, NOISE_CHART_H, 26, C.card);
+  txt(ctx, '分贝时间分布', PAD + 32, y + 50, { size: 27, weight: 500 });
+  const trendStats = trend.stats || {};
+  txt(ctx,
+    trendStats.avg !== null && trendStats.avg !== undefined
+      ? `估算平均 ${trendStats.avg} · 峰值 ${trendStats.max ?? '--'} dB(A)`
+      : '无可用声压数据',
+    W - PAD - 32, y + 49, { size: 19, color: C.faint, align: 'right' });
+  const plotLeft = bx + 44, plotW = bw - 44;
+  const plotTop = y + 82, plotH = 138, plotBottom = plotTop + plotH;
+  if ((trend.bins || []).length >= 2) {
+    const yMin = 20, yMax = 80;
+    const yOf = (v) => plotTop + (1 - (Math.max(yMin, Math.min(yMax, v)) - yMin) / (yMax - yMin)) * plotH;
+    const xOf = (t) => plotLeft + (Math.max(0, Math.min(duration, t)) / duration) * plotW;
+    ctx.save();
+    ctx.setLineDash([5, 6]);
+    ctx.strokeStyle = 'rgba(255,255,255,.09)';
+    ctx.lineWidth = 1.2;
+    for (const v of [30, 45, 60]) {
+      const gy = yOf(v);
+      ctx.beginPath(); ctx.moveTo(plotLeft, gy); ctx.lineTo(plotLeft + plotW, gy); ctx.stroke();
+      txt(ctx, String(v), plotLeft - 10, gy + 6, { size: 18, color: C.faint, align: 'right' });
+    }
+    ctx.restore();
+    const pts = trend.bins.map((b) => ({ x: xOf(b.t), y: yOf(b.v) }));
+    ctx.beginPath();
+    pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.lineTo(pts[pts.length - 1].x, plotBottom);
+    ctx.lineTo(pts[0].x, plotBottom);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(127,160,149,.16)';
+    ctx.fill();
+    ctx.beginPath();
+    pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.strokeStyle = '#8aafa1';
+    ctx.lineWidth = 2.5;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.stroke();
+    const last = pts[pts.length - 1];
+    ctx.beginPath();
+    ctx.arc(last.x, last.y, 5, 0, Math.PI * 2);
+    ctx.fillStyle = C.accent;
+    ctx.fill();
+    [0, 0.25, 0.5, 0.75, 1].forEach((p, i) => {
+      txt(ctx, hm(report.startedAt + duration * p * 1000), plotLeft + plotW * p, plotBottom + 28, {
+        size: 18, color: C.faint, align: i === 0 ? 'left' : i === 4 ? 'right' : 'center'
+      });
+    });
+  } else {
+    txt(ctx, '这一晚没有足够的声压数据。', bx, y + 166, { size: 22, color: C.muted });
+  }
+  txt(ctx, '虚线为 30 / 45 / 60 dB(A) 参考；手机麦克风未校准，看趋势比看绝对值可靠。', bx, y + 281, { size: 17, color: C.faint });
+  y += NOISE_CHART_H + 24;
 
   // 打鼾 / 异常声响
   const eventsH = 400;

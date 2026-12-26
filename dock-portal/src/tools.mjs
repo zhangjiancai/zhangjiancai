@@ -185,7 +185,7 @@ export function buildTools(runtime, preferences, services = null, context = null
         runtime: {
           tone: s.tone,
           label: running ? '运行中' : '已关闭',
-          detail: running ? '1.2.1 · 本机服务运行在 127.0.0.1:8778' : '已关闭 · 开启后几秒即可在本机浏览器使用；不影响已保存记录',
+          detail: running ? '1.2.1 · 本机服务运行在 127.0.0.1:8778 · 早间报告每天 09:00 推微信' : '已关闭 · 开启后几秒即可在本机浏览器使用；不影响已保存记录；早间报告仍按计划任务发送',
         },
         entries: running
           ? [{ label: '本机打开眠声', note: '只在运行导航站这台电脑的浏览器上有效；手机录音需要 HTTPS', url: 'http://127.0.0.1:8778/', kind: 'url', recommended: true }]

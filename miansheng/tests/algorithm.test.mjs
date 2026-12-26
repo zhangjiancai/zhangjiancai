@@ -162,6 +162,8 @@ test('WeChat summary and PNG card model carry the required caveats and example l
   assert.equal(card.noise.value, '频繁');
   assert.equal(card.stats.length, 5);
   assert.equal(card.confidence.score, demo.quality.confidenceDetails.score);
+  assert.ok(card.noiseTrend.bins.length >= 2);
+  assert.ok(Number.isFinite(card.noiseTrend.stats.avg));
   assert.ok(card.footer.includes('不是临床准确率'));
   assert.ok(card.height <= 2600);
   const noWatch = buildDemoReport();

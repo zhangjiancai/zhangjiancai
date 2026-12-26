@@ -259,9 +259,9 @@ test('tool option defaults are normalized and bounded', () => {
   assert.equal(clamped.dexcast.warmTimeoutSec, 600);
 });
 
-test('scheduled catalogue covers all 25 custom tasks with safe control classes', () => {
-  assert.equal(scheduled.SCHEDULED_ORDER.length, 25);
-  assert.equal(new Set(scheduled.SCHEDULED_ORDER).size, 25);
+test('scheduled catalogue covers all 26 custom tasks with safe control classes', () => {
+  assert.equal(scheduled.SCHEDULED_ORDER.length, 26);
+  assert.equal(new Set(scheduled.SCHEDULED_ORDER).size, 26);
   const controls = {};
   const groups = {};
   for (const name of scheduled.SCHEDULED_ORDER) {
@@ -277,12 +277,13 @@ test('scheduled catalogue covers all 25 custom tasks with safe control classes',
     controls[meta.control] = (controls[meta.control] || 0) + 1;
     groups[meta.group] = (groups[meta.group] || 0) + 1;
   }
-  assert.deepEqual(controls, { self: 1, tool: 10, service: 1, schedule: 9, readonly: 4 });
-  assert.deepEqual(groups, { core: 10, desktop: 3, maintenance: 6, startup: 6 });
+  assert.deepEqual(controls, { self: 1, tool: 10, service: 1, schedule: 10, readonly: 4 });
+  assert.deepEqual(groups, { core: 11, desktop: 3, maintenance: 6, startup: 6 });
   const runnable = scheduled.SCHEDULED_ORDER.filter((name) => scheduled.SCHEDULED_META[name].canRun);
-  assert.equal(runnable.length, 9);
+  assert.equal(runnable.length, 10);
   assert.ok(runnable.includes('Dell-Thermal-Quiet'));
   assert.ok(runnable.includes('DSH-Prune-WslCrashes'));
+  assert.ok(runnable.includes('DSH-MianSheng-MorningReport'));
   assert.equal(scheduled.SCHEDULED_META['DSH-Auto-Update-Once'].canRun, undefined);
   assert.equal(scheduled.SCHEDULED_META['DSH-RDP-Keeper'].control, 'readonly');
 });

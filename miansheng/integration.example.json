@@ -13,5 +13,12 @@
   "wechat": {
     "enabled": true,
     "bridgeDir": "C:/Users/zjc20/deepseek-harness/wechat-bridge"
+  },
+  "morningReport": {
+    "enabled": true,
+    "time": "09:00",
+    "waitMinutes": 180,
+    "pollSeconds": 120,
+    "minDurationMin": 60
   }
 }

@@ -19,7 +19,7 @@
    - 修复手表融合、鼾声占比时间窗、全醒评分、缺测环境、手动夜醒、呼吸包络非活跃秒等回归点。
 3. **睡眠窗口到点自动开始（1.2.1，默认开启）**：到「通常上床」时刻起 30 分钟内，页面在前台、麦克风已授权时自动开始守夜，省得忘记点“开始今晚”。同一晚只触发一次；**关掉页面/锁屏/未授权时浏览器不会启动；起床时间不自动结束**。
 4. **手表联动**：新增可选的“手表入睡后自动记录”。必须有开关、页面在前台、麦克风已授权，且云端出现“开始不超过 20 分钟的进行中记录”。**Mi Fitness 通常早上才同步，云端桥不能保证实时触发，更不会补录已经过去的夜晚。**
-5. **微信报告**：报告页「发到微信」或设置里的自动发送开关，会生成一张 1080×1880 的 PNG（整夜手表分期、声音状态、打鼾/异响时段、可信度）和一段不超过 480 字的总结，经本机眠声服务与本机已登录的微信桥发送。
+5. **微信报告**：报告页「发到微信」或设置里的自动发送开关，会生成一张 PNG（整夜手表分期、声音状态、分贝时间分布、打鼾/异响时段、可信度）和一段不超过 480 字的总结，经本机眠声服务与本机已登录的微信桥发送。报告页也直接展示「分贝时间分布」卡片。
 
 > 目前微信推送上下文已过期：整条链路、校验和发送脚本都已实际跑通，但 iLink 返回 `context_token` 不新鲜。请在微信里给桥接发一条消息（例如 `/status`），再点「发到微信」。见第 8 节。
 
@@ -51,7 +51,7 @@ cd D:\zjc20\Documents\deepseek\sleep-app
 .\start-sleep.cmd
 # 或只起服务：npm start
 # 本机地址：http://127.0.0.1:8778/
-npm test                    # 当前 40 项，约 2 秒
+  npm test                    # 当前 44 项，约 2 秒
 node tools/check-integrations.mjs   # 会真实读取米家和手表云（可能刷新 token）
 ```
 
@@ -211,10 +211,11 @@ analyzeNight → 入睡/夜醒/构成/时段/干扰 → fuseWatch → sleepScore
 - 报告页「发到微信」按钮：对真实报告和示例报告都可手动触发；示例的图片与摘要都会标「示例 · 非真实记录」。
 - 设置里 `autoPushWechat` 默认开：仅对真实报告在生成后自动推一次；示例不自动推。没有微信桥配置时会弹出明确错误，不反复重试。
 - 发送时按钮显示「发送中…」，成功/失败都 toast。
+- **每天早间定时报告**（2026-12-26 新增，见 8.4）：不依赖浏览器守夜，用 Mi Fitness 手表睡眠 + 米家卧室环境生成手表睡眠简报图与摘要，每天固定时间推微信。
 
 ### 8.2 数据怎么流动
 
-1. 浏览器用 Canvas 生成 PNG（1080×1880 或 1080×1780，≤5 MB），并生成总结（≤480 字）。`src/report-image.js` 是绘制逻辑，`src/report-summary.js` 是文案。
+1. 浏览器用 Canvas 生成 PNG（1080×2204 或 1080×2104，含分贝时间分布，≤5 MB），并生成总结（≤480 字）。`src/report-image.js` 是绘制逻辑，`src/report-summary.js` 是文案。
 2. `POST /api/wechat/report` 到本机眠声服务；必须同源（Origin 匹配 Host，无 Origin 的本地调用须带 token）并带 `X-Miansheng-Push` 会话令牌（服务启动时随机生成，从 `/api/wechat/status` 获取；防盲 CSRF，不是强用户认证——服务只监听本机）。只接受 `application/json`，请求体上限约 7 MB，PNG 签名/IHDR/尺寸/大小、摘要长度都校验。
 3. 服务把图写到 `logs/wechat-outbox/sleep-<安全sessionId>-<时间>.png`，用 `execFile` 调用固定脚本 `wechat-bridge/send-media.mjs <固定文件> --caption <摘要>`；不接受任何用户提供的路径、收件人或命令。每小时最多 12 次。
 4. 微信桥把摘要作为独立文本、PNG 作为媒体发给状态文件里已配对的用户；bot token/收件人不进浏览器。
@@ -222,10 +223,37 @@ analyzeNight → 入睡/夜醒/构成/时段/干扰 → fuseWatch → sleepScore
 
 ### 8.3 真实验证到哪一步
 
-- 已实际生成示例 PNG（`shots/wechat-report-demo.png`），图片标注示例，画出了手表分期、声音状态、打鼾/异响时段与可信度四因子。
+- 已实际生成示例 PNG（`shots/wechat-report-demo.png`），图片标注示例，画出了手表分期、声音状态、分贝时间分布、打鼾/异响时段与可信度四因子。
 - 已实际调用本地接口与本机微信桥；**发送被 iLink 拒绝**：`ret=-2 prepare failed`，原因是最近没有用户消息刷新 `context_token`。代码正确返回了可操作提示，没有假装“已发送”。`/api/wechat/status` 显示桥已配置、最近一次失败。
 - 解决：在微信里给桥接发 `/status` 或任意消息，再回到报告页重发即可；如果仍失败，检查微信桥进程和配对状态。无需改代码或重启眠声服务。
 - 微信发送后的副本在 `logs/wechat-outbox/`，已 gitignore。
+
+### 8.4 每日早间微信报告（定时任务，2026-12-26）
+
+之前眠声只在浏览器里结束录音、生成报告的那一刻才尝试自动推送；如果前一晚没有在页面里生成报告（关页/锁屏/未录音/忘记点结束），或者推送时 iLink `context_token` 已过期，微信就收不到任何东西。现在新增了独立的早间报告任务：
+
+- **计划任务**：`DSH-MianSheng-MorningReport`，每天 **09:00** 由 `LaunchHidden.exe` 隐藏启动 `node tools/morning-report.mjs`（登录用户会话内运行，不需要管理员）。注册/修改/查看：
+
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File tools\install-morning-report-task.ps1 -At 09:00
+  powershell -ExecutionPolicy Bypass -File tools\install-morning-report-task.ps1 -Status
+  powershell -ExecutionPolicy Bypass -File tools\install-morning-report-task.ps1 -Start
+  powershell -ExecutionPolicy Bypass -File tools\install-morning-report-task.ps1 -Uninstall
+  ```
+
+- **取数**：调本机 `WatchBridge`（Mi Fitness 云）取最近 3 天记录，只选“起床时间在今天（本地日）、时长 ≥60 分钟”的主睡眠，忽略午睡和昨天的旧记录；当天记录还没同步时，在 `waitMinutes`（默认 180 分钟）内每 `pollSeconds`（默认 120 秒）重试，拿到才发，不会拿昨晚旧数据凑数。再读取米家卧室温湿度/光照（失败不阻塞）。
+- **内容**：生成 1080×1400 的深色 PNG 报告卡（整夜睡眠分期时间线、深睡/浅睡/REM/清醒分钟与占比、入睡耗时、夜醒次数、心率/血氧/呼吸、卧室当前环境）和 ≤480 字摘要，经本机微信桥发到已配对用户。因为没有当晚的声音录音，图片与摘要都会明确标注“无声音记录 / 不含打鼾、异响与声压分析”，不伪造声音指标。
+- **去重与失败**：`logs/morning-report-state.json` 记录 `lastSentDay`，每天只发一次；`logs/morning-report.log` 记运行日志；PNG 副本在 `logs/morning-report-<日期>.png` 与 `logs/wechat-outbox/`。如果 iLink 返回 `context_token` 不新鲜，会把文字摘要写入 `wechat-bridge/.state/outbox/`，等你下一条微信消息时由桥接补发（这是 iLink 只允许近期有用户入站消息才能主动推送的限制）。
+- **配置**：可选 `integration.json` 的 `morningReport`（示例见 `integration.example.json`）：`{ enabled, time, waitMinutes, pollSeconds, minDurationMin }`；`time` 只给安装脚本参考，实际触发时间由计划任务决定，改时间用 `-At "HH:mm"` 重新注册。`enabled=false` 时脚本直接退出。环境变量 `MIANSHENG_MORNING_WAIT_MINUTES` / `MIANSHENG_MORNING_POLL_SECONDS` 可临时覆盖等待与轮询。
+- **手动验证**：
+
+  ```powershell
+  node tools\morning-report.mjs --dry-run --no-wait   # 只生成 logs/morning-report-preview.png 与预览摘要
+  node tools\morning-report.mjs --force --no-wait     # 忽略今天已发过去重，立即发一次
+  node tools\morning-report.mjs --wait-minutes 30     # 只等 30 分钟手表同步
+  ```
+
+- **与完整声音报告的关系**：早间报告只覆盖手表与环境数据，不包含打鼾/异响/声压；要完整报告仍需在页面里守夜录音并在起床后结束生成（会按原逻辑再发一份）。2026-12-26 实测：生成并发送 `2026-12-26` 报告（03:36–10:44、睡眠 7 小时 5 分、效率 94%）成功；计划任务手工触发返回 0 且去重生效。`npm test` 44 项通过（新增 4 项早间报告单测）。
 
 ---
 
@@ -247,7 +275,7 @@ analyzeNight → 入睡/夜醒/构成/时段/干扰 → fuseWatch → sleepScore
 4. 浏览器锁屏/后台可能停录；iOS 限制更严格；没有原生后台录音。
 5. dB(A) 与呼吸包络都是未校准估算，不用于声级/呼吸临床判断。
 6. 睡眠窗口自动开始需要页面在前台、保持打开并已授权麦克风；锁屏/关页时不会启动，起床时间不会自动结束。手表自动记录依赖云端进行中记录，未在真实睡夜验证；云同步延迟时可手动开始。
-7. 微信主动推送需要新鲜的 `context_token`；当前正被这一条挡住，需用户给桥接发消息。
+7. 微信主动推送需要新鲜的 `context_token`：如果早上定时推送时你很久没给桥接发消息，iLink 会拒绝主动推送；早间报告会把文字摘要放入桥接待发队列，等你下次发消息时补发。给桥接发任意消息即可刷新上下文。
 8. 音箱麦克风不可用（无音频流接口）；手机 HTTPS 入口当前未运行；手机使用需另配安全入口。
 9. 个人模型每类至少 3 段只是跑通门槛；样本少/单设备/单夜晚时验证分波动大，不能当作真实准确率。
 10. 本应用不筛查或诊断呼吸暂停，不替代就医。
@@ -258,7 +286,7 @@ analyzeNight → 入睡/夜醒/构成/时段/干扰 → fuseWatch → sleepScore
 
 ```powershell
 npm test
-# 2026-12-24：40 项通过（原 22 项 + algorithm 10 + wechat 3 + schedule 5）
+# 2026-12-26：44 项通过（原 40 项 + morning-report 4）
 ```
 
 覆盖：
@@ -269,6 +297,7 @@ npm test
 - 呼吸包络非活跃秒；手动夜醒不追溯；10 秒 epoch 比例阈值；
 - 微信摘要/卡片模型、PNG 校验、本地 API 同源/token/错误输入/固定参数调用（用临时假桥脚本，不真发微信）。
 - 睡眠窗口：就寝前/准时/30 分钟宽限/超时/同晚去重/跨午夜/起床边界；首页与设置提示含“保持此页打开、已授权、起床不自动结束”。
+- 早间报告：只选今天主睡眠（忽略午睡/昨天）、摘要与图片明确“无声音记录”、无环境/无心率降级、SVG 卡片关键内容与兜底色块。
 
 浏览器/CDP 实测：
 - 1440×1000 首页、示例报告、设置；390×844 首页、报告、设置：截图在 `shots/new-*.png`，无横向溢出、无 JS 异常。
@@ -277,7 +306,7 @@ npm test
 - `?e2e=1&epoch=5` 假麦克风录音 14 秒后结束：生成并保存报告、写入可信度（低/53 分）、页面渲染正常；时长 <30 分钟所以无参考分，示例/真实判断符合预期。
 - 真实集成读取见第 7 节；真实微信发送受阻见第 8 节，未伪造成功。
 - 1.2.1 假麦克风自动开始：把目标上床时间设为当前分钟，`maybeAutoStartFromBedtime()` 返回 true，守夜页开始计时、`startedBy='schedule'`；2.5 秒后结束生成报告；再次调用返回 false（同晚已处理、不重开）。
-- 实际生成的示例微信长图：`shots/wechat-report-demo.png`（1080×1880，标注“示例 · 非真实记录”）。
+- 实际生成的示例微信长图：`shots/wechat-report-demo.png`（标注“示例 · 非真实记录”）。
 
 ---
 
@@ -294,8 +323,10 @@ sleep-app/
 │  ├─ confidence.js                               # 四因子证据质量分
 │  ├─ scoring.js  weather.js  storage.js  demo.js  selftest.js
 │  ├─ report-image.js  report-summary.js  wechat.js  # PNG、摘要、推送客户端
+│  ├─ morning-report.js                          # 早间手表睡眠报告模型、摘要与 SVG
 ├─ tools/
 │  ├─ serve.mjs  wechat.mjs  mijia.mjs  watch.mjs  watch_bridge.py
+│  ├─ morning-report.mjs  install-morning-report-task.ps1  # 每日早间报告与定时任务
 │  ├─ check-integrations.mjs  cdp.mjs  make-fixture.mjs  make-icons.mjs
 │  ├─ https-proxy.mjs  start-lan-https.ps1  make-lan-cert.ps1
 ├─ tests/

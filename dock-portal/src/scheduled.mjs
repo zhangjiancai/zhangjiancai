@@ -116,6 +116,20 @@ export const SCHEDULED_META = Object.freeze({
     group: 'core', icon: 'battery', tone: 'mint', control: 'tool', toolId: 'ups', triggerKind: 'logon',
     logPath: 'mijia\\ups\\logs\\watcher.log',
   },
+  'DSH-MianSheng-MorningReport': {
+    displayName: '眠声早间报告',
+    description: '每天 09:00 读取 Mi Fitness 手表睡眠与米家环境并推送到微信。',
+    longDescription:
+      '由眠声的 tools\\install-morning-report-task.ps1 注册，每天 09:00 经 LaunchHidden 启动 node tools\\morning-report.mjs：等待当天主睡眠记录同步（最长约 3 小时），生成手表睡眠简报 PNG 与摘要，经微信桥发给已配对用户；没有当晚声音录音时明确标注不含打鼾/异响分析。可在渡口单独启停与立即运行；它不依赖眠声 8778 本机服务，也不受眠声服务开关影响。',
+    scheduleText: '每天 09:00',
+    group: 'core', icon: 'clock', tone: 'indigo', control: 'schedule', triggerKind: 'daily', canRun: true,
+    runLabel: '立即发送早间报告',
+    runConfirm: '立即运行一次眠声早间报告？会读取手表与米家数据并通过微信桥推送到你的微信；当天已经发过时脚本会自动跳过。',
+    offConfirm: '停用后每天 09:00 不再自动生成和推送眠声早间报告；手表、米家与本机眠声服务不受影响，仍可在眠声页面手动生成完整报告。',
+    safety: '只读取 Mi Fitness 与米家云数据，写眠声 logs/ 与微信桥 outbox；不会修改浏览器里的录音或报告。',
+    note: '改触发时间用眠声 tools\\install-morning-report-task.ps1 -At "HH:mm" 重新注册；状态在 sleep-app\\logs\\morning-report-state.json，日志在 sleep-app\\logs\\morning-report.log。',
+    logPath: 'sleep-app\\logs\\morning-report.log',
+  },
 
   'DSH-DeskClock-RDPConsole': {
     displayName: 'RDP 断开回桌面时钟',
