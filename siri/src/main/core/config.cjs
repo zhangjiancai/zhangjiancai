@@ -18,9 +18,9 @@ const DEFAULT_TIMING = Object.freeze({
   panelAutoHideMs: 12000,
   orbAutoHideMs: 45000,
   wakeCooldownMs: 800,
-  wakeEndSilenceMs: 700,
-  wakeMaxSpeechMs: 4200,
-  wakeMinSpeechMs: 350,
+    wakeEndSilenceMs: 470,
+    wakeMaxSpeechMs: 3800,
+    wakeMinSpeechMs: 260,
 })
 
 const DEFAULT_WAKE_WORDS = Object.freeze([
@@ -85,6 +85,9 @@ function defaultState(config) {
   return {
     v: 2,
     sessionId: null,
+    // 只有当前 DSH 预设（Siri 桌面智能体）创建的会话才能恢复；旧纯聊天
+    // 会话没有电脑工具，升级后首次启动失效一次，不能让它继续回答“动不了”。
+    brainGeneration: null,
     autoSpeak: true,
     voiceName: config.voice.defaultVoice,
     wakeEnabled: config.wake.enabledByDefault,

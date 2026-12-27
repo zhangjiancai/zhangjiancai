@@ -9,10 +9,34 @@
   const TARGET_RATE = 16000
   const FRAME_SIZE = 2048 // 128 ms at 16 kHz
   const DEFAULT_WORDS = [
-    'siri', 'siry', 'sri', 'seri', 'seary', 'syri',
-    '西里', '西礼', '希里', '希礼', '思睿', '思瑞', '希瑞', '西瑞', '思丽', '丝瑞', '斯瑞', '思莉',
+    // Latin-letter variants of the name as SenseVoice/ASR commonly spells them.
+    'siri', 'siry', 'sri', 'seri', 'seary', 'syri', 'siree', 'seree', 'sery', 'serry',
+    'sirri', 'sieri', 'ciri', 'sirey', 'sarey',
+    // xī-lǐ / xī-lì family.
+    '西里', '西礼', '西理', '西丽', '西莉', '西利', '西力', '西立', '西历', '西璃',
+    '希里', '希礼', '希理', '希丽', '希莉', '希利', '希力', '希立', '希历', '希璃',
+    '熙里', '熙礼', '熙丽', '熙莉',
+    // sī-lǐ / sī-lì family.
+    '思丽', '思莉', '思利', '思力', '思立', '思里', '思礼', '思理', '思璃',
+    '斯丽', '斯莉', '斯利', '斯力', '斯立', '斯里', '斯礼', '斯理', '斯璃',
+    '丝丽', '丝莉', '丝利', '丝力', '丝立', '丝里', '丝礼', '丝理', '丝璃',
+    // sī-ruì / sī-ruǐ family.
+    '思睿', '思瑞', '思蕊', '思芮', '思锐',
+    '斯瑞', '斯睿', '斯蕊', '斯芮', '斯锐',
+    '丝瑞', '丝睿', '丝蕊', '丝芮', '丝锐',
+    '西瑞', '西睿', '西芮', '希瑞', '希睿', '希芮', '熙瑞', '熙睿',
   ]
-  const DEFAULT_GREETINGS = ['hey', 'hi', 'ok', 'okay', 'he', 'hay', '嗨', '嘿', '喂', '嗯', '啊', '你好']
+  const DEFAULT_GREETINGS = ['hey', 'hello', 'hi', 'ok', 'okay', 'he', 'hay', '嗨', '嘿', '喂', '嗯', '啊', '呃', '额', '唔', '诶', '哎', '欸', '你好', '哈喽']
+  const SIRI_FAMILY_WORDS = new Set([
+    'siri', 'siry', 'sri', 'seri', 'seary', 'syri', 'siree', 'seree', 'sery', 'serry', 'sirri', 'sieri', 'ciri', 'sirey', 'sarey',
+    '西里', '西礼', '希里', '希礼', '思睿', '思瑞', '思丽', '丝瑞', '斯瑞',
+  ])
+  // Real words that merely start with a Han wake variant must not wake the app.
+  const WORD_FOLLOW_GUARD = {
+    '西里': '(?!尔|西亚)', // 西里尔（Cyrillic）/ 西里西亚
+    '希里': '(?!尔)',
+    '斯里': '(?!兰卡)',
+  }
   const EDGE_PUNCT = /^[\s,，.。!！?？、~～"'“”‘’…·\-:：;；]+|[\s,，.。!！?？、~～"'“”‘’…·\-:：;；]+$/g
 
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
@@ -33,12 +57,29 @@
   function matchWakeWord(text, options = {}) {
     const raw = normalizeTranscript(text)
     if (!raw) return null
-    const words = (options.words && options.words.length ? options.words : DEFAULT_WORDS).filter(Boolean).sort((a, b) => b.length - a.length)
-    const greetings = (options.greetings && options.greetings.length ? options.greetings : DEFAULT_GREETINGS).filter(Boolean).sort((a, b) => b.length - a.length)
+    let words = (options.words && options.words.length ? options.words : DEFAULT_WORDS).filter(Boolean).map(String)
+    let greetings = (options.greetings && options.greetings.length ? options.greetings : DEFAULT_GREETINGS).filter(Boolean).map(String)
+    const siriFamily = words.some(word => SIRI_FAMILY_WORDS.has(word.toLowerCase()))
+    if (siriFamily) {
+      // Main-process config may still carry an older, shorter word/greeting list.
+      // Extend the Siri family with the renderer's newer variants; unrelated custom
+      // wake words (e.g. 小星) keep their own greeting list untouched.
+      words = [...new Set([...words, ...DEFAULT_WORDS])]
+      greetings = [...new Set([...greetings, ...DEFAULT_GREETINGS])]
+    } else {
+      words = [...new Set(words)]
+      greetings = [...new Set(greetings)]
+    }
+    words.sort((a, b) => b.length - a.length)
+    greetings.sort((a, b) => b.length - a.length)
     const lead = '[\\s,，.。!！?？、~～"“”\'‘’…·\\-]*'
     const sep = '[\\s,，.。!！?？、~～·\\-]*'
+    const wordAlts = words.map(word => escapeRe(word) + (WORD_FOLLOW_GUARD[word] || ''))
+    // Also accept spelled-out letters: "S I R I", "S.I.R.I." etc.
+    if (siriFamily) wordAlts.push('s[\\s.·_\\-]*i[\\s.·_\\-]*r[\\s.·_\\-]*i')
+    const greetingPart = greetings.length ? '(?:(?:' + greetings.map(escapeRe).join('|') + ')' + sep + '){0,3}' : ''
     const regex = new RegExp(
-      '^' + lead + '(?:(?:' + greetings.map(escapeRe).join('|') + ')' + sep + ')?(?:' + words.map(escapeRe).join('|') + ')' +
+      '^' + lead + greetingPart + '(?:' + wordAlts.join('|') + ')' +
       // Han text may follow directly (SenseVoice drops the comma in
       // "siri中国的首都是哪里？"), but Latin words must end at a real boundary
       // so "serious" never wakes on the "seri" variant.
@@ -72,7 +113,12 @@
       this.onWake = onWake || (() => {})
       this.onError = onError
       this.onState = onState
-      this.config = { words: DEFAULT_WORDS, greetings: DEFAULT_GREETINGS, endSilenceMs: 700, maxSpeechMs: 4200, minSpeechMs: 350, cooldownMs: 800, ...config }
+      this.config = {
+        words: DEFAULT_WORDS, greetings: DEFAULT_GREETINGS,
+        endSilenceMs: 470, maxSpeechMs: 3800, minSpeechMs: 260, cooldownMs: 800,
+        onsetFrames: 1, preRollFrames: 2,
+        ...config,
+      }
       this.enabled = false
       this.suppressed = true
       this.ctx = null
@@ -120,6 +166,10 @@
         ctxState: this.ctx ? this.ctx.state : 'none', inRate: this.inRate, useWorklet: this.useWorklet,
         framesSeen: this.framesSeen, lastRms: this.lastRms, inSpeech: this.inSpeech,
         speechMs: Math.round(this.speechMs), silenceMs: Math.round(this.silenceMs), busy: this.busy,
+        noiseFloor: this.noiseFloor,
+        threshold: Math.max(0.008, this.noiseFloor * 2.0 + 0.0015),
+        preRollFrames: this.preRoll.length,
+        onsetFrames: Number(this.config.onsetFrames) || 1,
       }
     }
 
@@ -310,22 +360,31 @@
       }
       if (rms < this.noiseFloor * 1.9) this.noiseFloor = this.noiseFloor * 0.975 + rms * 0.025
       this.noiseFloor = clamp(this.noiseFloor, 0.0012, 0.035)
-      const threshold = Math.max(0.012, this.noiseFloor * 2.8 + 0.003)
+      const threshold = Math.max(0.008, this.noiseFloor * 2.0 + 0.0015)
       const frameMs = this._frameMs()
+      const onsetFrames = clamp(Math.round(Number(this.config.onsetFrames) || 1), 1, 3)
+      const preRollFrames = clamp(Math.round(Number(this.config.preRollFrames ?? 2)), 0, 4)
 
       if (!this.inSpeech) {
-        this.preRoll.push(frame)
-        if (this.preRoll.length > 2) this.preRoll.shift()
-        if (rms > threshold) this.loudFrames += 1
-        else this.loudFrames = Math.max(0, this.loudFrames - 1)
-        if (this.loudFrames >= 2) {
-          this.inSpeech = true
-          this.frames = this.preRoll.splice(0)
-          this.frames.push(frame)
-          this.speechMs = this.frames.length * frameMs
-          this.silenceMs = 0
+        if (rms > threshold) {
+          this.loudFrames += 1
+          if (this.loudFrames >= onsetFrames) {
+            this.inSpeech = true
+            // History (up to preRollFrames) + the onset frame. The onset frame is
+            // not pushed twice, and all pre-roll audio is kept for recognition.
+            this.frames = this.preRoll.slice()
+            this.frames.push(frame)
+            this.preRoll = []
+            this.speechMs = this.frames.length * frameMs
+            this.silenceMs = 0
+            this.loudFrames = 0
+            return
+          }
+        } else {
           this.loudFrames = 0
         }
+        this.preRoll.push(frame)
+        while (this.preRoll.length > preRollFrames) this.preRoll.shift()
         return
       }
 

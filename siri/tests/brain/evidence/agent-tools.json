@@ -1,0 +1,74 @@
+{
+  "ok": true,
+  "runAt": "2026-12-27T09:50:43.611Z",
+  "prompt": "请打开电脑上的记事本",
+  "before": [],
+  "after": [
+    {
+      "id": 13824,
+      "handle": 68421404,
+      "title": "access-key.txt - Notepad"
+    }
+  ],
+  "checks": [
+    [
+      "finish completed",
+      true
+    ],
+    [
+      "pwsh tool exposed",
+      true
+    ],
+    [
+      "files and web tools exposed",
+      true
+    ],
+    [
+      "pwsh tool actually called",
+      true
+    ],
+    [
+      "no tool error",
+      true
+    ],
+    [
+      "visible Notepad window",
+      true
+    ],
+    [
+      "spoken-style short answer",
+      true
+    ]
+  ],
+  "error": null,
+  "ms": 24503,
+  "sessionId": "session-4c5e5969e1b7403ea831d3d40d2984d1",
+  "finishReason": "completed",
+  "finalResponse": "记事本已经打开。",
+  "tools": [
+    "apply_patch",
+    "edit",
+    "glob",
+    "grep",
+    "job_kill",
+    "job_list",
+    "job_output",
+    "pwsh",
+    "read",
+    "read_image",
+    "web_fetch",
+    "web_search",
+    "write"
+  ],
+  "calls": [
+    {
+      "name": "pwsh",
+      "arguments": "{\"description\": \"Open Notepad application\", \"command\": \"Start-Process notepad.exe\"}"
+    }
+  ],
+  "toolErrors": [
+    {
+      "isError": false
+    }
+  ]
+}

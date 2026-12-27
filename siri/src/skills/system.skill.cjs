@@ -6,14 +6,14 @@
  * system action are intentionally not implemented anywhere in this layer.
  */
 
-const { prepareText } = require('./lib/text.cjs')
+const { commandCandidates } = require('./lib/text.cjs')
 
 const LOCK_RE = /^(?:锁屏|锁一下屏|锁一下电脑|锁电脑|锁定电脑|锁定屏幕|锁定计算机|锁上电脑|锁上屏幕|把电脑锁上|把屏幕锁上|把电脑锁了|把屏幕锁了)(?:一下|吧|了)?$/u
 
 function match(rawText) {
-  const text = prepareText(rawText)
-  if (!text) return null
-  if (LOCK_RE.test(text)) return { action: 'lock' }
+  for (const text of commandCandidates(rawText)) {
+    if (text && LOCK_RE.test(text)) return { action: 'lock' }
+  }
   return null
 }
 

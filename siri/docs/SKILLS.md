@@ -1,15 +1,16 @@
 # Siri 技能与自动化层
 
-Siri 2.0 的本地自动化层是一组零外部依赖的 CommonJS 模块：主进程把用户这句话交给 `automation.handle(text)`，命中内置或用户技能就本地即答，否则原样回退给 DSH。电脑操作（打开应用、打开网址、搜索、锁屏）全部经过可注入、可干跑、可单测的封装，不直接散落 `child_process` 调用。
+Siri 2.0 的本地自动化层是一组零外部依赖的 CommonJS 模块：主进程把用户这句话交给 `automation.handle(text)`，命中内置或用户技能就本地即答。**Siri 的能力来源是 DSH**（桌面 agent 预设带 pwsh/文件/联网工具）：本地技能只是低延迟的快速通道；打开类请求一旦目标未知、有歧义、发现/启动失败或超预算，就显式让渡给 DSH 处理，而不是用“没找到/办不成”结束对话。电脑操作（打开应用、打开网址、搜索、锁屏）全部经过可注入、可干跑、可单测的封装，不直接散落 `child_process` 调用。
 
 ```text
 用户文本 ──► automation.handle(text, extraCtx)
                 │
                 ├─ registry.list()  优先级降序：system 100 > identity 90 > time 85 > web 80 > app 60
-                │      └─ skill.match(text, ctx)        同步、纯函数
+                │      └─ skill.match(text, ctx)        同步、纯函数（内置技能内部先做 commandCandidates 容错扫描）
                 ├─ skill.execute(execCtx)              异步，默认 8s 超时，错误隔离
-                └─ { handled:true, answer, speak?, skillId, data?, ms }
-                       或 { handled:false, ms } ──► 主进程回退 DSH
+                ├─ { handled:true, answer, speak?, skillId, data?, ms }                         本地即答
+                ├─ { handled:false, fallbackToDsh:true, skillId, reason?, data?, ms }           显式让渡 DSH（不朗读、不即答）
+                └─ { handled:false, ms } ──► 主进程回退 DSH（无匹配 / 弃权）
 ```
 
 ## 1. 文件与职责
@@ -24,8 +25,8 @@ Siri 2.0 的本地自动化层是一组零外部依赖的 CommonJS 模块：主�
 | `src/main/automation/apps.cjs` | 纯数据与纯函数：中文别名、静态 AUMID、关闭白名单、StartApps 匹配与安全过滤 |
 | `src/main/automation/proc.cjs` | `spawnDetachedHidden()`：`detached + stdio ignore + unref` 的启动辅助 |
 | `src/skills/*.skill.cjs` | 5 个内置技能：`system`、`identity`、`time`、`web`、`app` |
-| `src/skills/lib/text.cjs` | 口语预处理（唤醒词、礼貌前缀、句尾语气、后缀）与 `resolveNow` |
-| `tests/skills/*.test.mjs` | `node:test` 单测，全部使用 fake launcher/system 或 dryRun，不真启动应用 |
+| `src/skills/lib/text.cjs` | 口语预处理 + 噪声容错：`commandCandidates()`（句子/分句扫描、唤醒词/填充语/礼貌前缀/“好吗·谢谢”尾、设备前缀、URL 内 `?` 保护）与 `resolveNow` |
+| `tests/skills/*.test.mjs` | `node:test` 单测，全部使用 fake launcher/system 或 dryRun，不真启动应用；`speech-resilience.test.mjs` 专测 ASR 噪声、疑问句不误触发、让渡契约与能力问句 |
 | `tests/skills/live-probe.mjs` | 可选只读真机探针（真实 `Get-StartApps` + dry-run 计划），不属于 `*.test.mjs` |
 
 ## 2. 主进程接入契约
@@ -50,29 +51,47 @@ const automation = createAutomation({
 
 返回：`{ registry, router, handle(text, extraCtx), reload(), warmup(), config, launcher, system }`。
 
-- `await automation.handle(text, { source: 'desktop' })` → 结果契约：
+- `await automation.handle(text, { source: 'desktop' })` → 结果契约（**三种最终形态**）：
   - 本地即答：`{ handled: true, answer: string, speak?: string, skillId: string, data?: any, ms: number }`
-  - 回退 DSH：`{ handled: false, ms: number }`（没有 `answer`/`skillId`）
-  - 命中技能但技能抛错/超时/返回非法结构：路由器隔离并返回**口头道歉的本地结果** `{ handled: true, answer: '抱歉，这件事我刚才没办成。…', skillId, data: { error: true, code: 'SKILL_FAILED' }, ms }`，避免把一条命令交给 DSH 当知识问题闲聊。
-  - 技能主动弃权：`execute` 返回 `{ handled: false }` → 继续尝试下一个命中技能；全部弃权 → `{ handled: false, ms }`。
+  - **显式让渡 DSH**：`{ handled: false, fallbackToDsh: true, skillId: string, reason?: string, data?: any, ms: number }`。没有 `answer`，不朗读、不即答；主进程必须交给 DSH。现有 `main.cjs` 的 `if (local && local.handled && local.answer)` 判断天然会走到 DSH，无需改 main；`fallbackToDsh` 可用于日志/遥测/显式分支。`reason` 取值见 §7.1。
+  - 未匹配或全部弃权：`{ handled: false, ms: number }`（没有 `answer`/`skillId`/`fallbackToDsh`）。主进程同样回退 DSH。
+  - 命中技能但技能自身抛错/超时/返回非法结构：路由器隔离并返回**口头道歉的本地结果** `{ handled: true, answer: '抱歉，这件事我刚才没办成。…', skillId, data: { error: true, code: 'SKILL_FAILED' }, ms }`。这是针对“技能坏了”的兜底，不同于“打开类不确定情况”的显式让渡；打开/搜索失败由技能自己捕获后返回 `fallbackToDsh:true`，不会走道歉分支。
+  - 技能主动弃权（`{ handled: false }`，不带 `fallbackToDsh`）→ 继续尝试下一个命中技能；全部弃权 → `{ handled: false, ms }`。**一旦某技能返回 `{handled:false, fallbackToDsh:true}`，本地链立即结束并返回让渡结果，低优先级技能不再被咨询**（例如 web 打开浏览器失败后，app.skill 不会再把“打开百度”当应用打开一次）。
+  - `handled:true` 同时带 `fallbackToDsh:true` 不属于内置技能的契约：若用户技能这么返回，本层按本地即答处理并忽略该标志（`fallbackToDsh` 只在 `handled:false` 时有意义）。
 - `registry.list()` 返回按路由顺序排列的技能对象数组（主进程用它取 `id` 做健康检查）；`registry.stats()` 返回 `{ loaded, builtin, user, errors, skills }`；`automation.reload()` 重新扫描并返回 stats。
 - `config.maxSkillMs` 是路由默认超时；`config.searchUrlTemplate` 必须含 `{query}`；`config.homeUrl` 是“打开浏览器”的首页（默认 `https://www.bing.com/`）；`config.dryRun` 让默认 launcher/system 全部干跑（见 §4.4）。
 - 默认不注入 `launcher`/`system` 时，`createAutomation` 会创建真实实现：Windows `explorer.exe` 启动器 + `rundll32` 锁屏。未注入 launcher、非 dryRun、未传 `warmup:false` 时，创建 600ms 后会在后台调用一次 `launcher.warmup()` 预热开始菜单缓存（timer 已 `unref`，失败只写日志，不影响任何请求）。
 - `extraCtx` 是**本次调用**的浅合并覆盖：例如 `{ source: 'desktop' }`、`{ now: new Date(...) }`、`{ config: { homeUrl: '…' } }`（config 为浅合并，不修改基础配置）、或测试用的 `{ launcher, system }`。基础 ctx 始终包含 `config/logger/launcher/system/env/now`；`execute` 时路由器再注入 `text/match/skill/timeoutMs`。
-- 语音：`answer` 始终用于显示与默认朗读；可选 `speak` 是给 TTS 的另一种说法（非空字符串才合法）。`data` 只放给 UI/调试的纯数据：内置技能保证其中**不含**可执行路径、AppID、原始错误或堆栈。
+- 语音：`answer` 始终用于显示与默认朗读；可选 `speak` 是给 TTS 的另一种说法（非空字符串才合法）。`data` 只放给 UI/调试的纯数据：内置技能保证其中**不含**可执行路径、AppID、原始错误或堆栈。让渡结果没有 `answer`/`data` 文本，因此不会被朗读；`reason` 是稳定机器码，不进语音。
 - “退下/再见”等身份技能返回 `data.action = 'hide'`；当前 `main.cjs` 只取 `answer`，如果希望真的收拢面板，可在本地即答分支读取该字段（可选接线，不影响即答）。
 
 ## 3. 内置技能
 
 | 优先级 | id | 示例说法 | 说明 |
 | --- | --- | --- | --- |
-| 100 | `system` | 锁屏、帮我锁定电脑、把屏幕锁上 | 仅调用注入的 `ctx.system.lock()`。关机/重启/睡眠/注销**不实现、不匹配**，交给 DSH（DSH 没有电脑工具，不会误执行） |
-| 90 | `identity` | 你好、嗨Siri、你是谁、你叫什么、你能做什么、谢谢、退下、晚安 | 人设始终是 Siri；`退下` 返回 `data.action='hide'` |
-| 85 | `time` | 现在几点、几点了、今天几号、今天星期几、今天几号星期几、报时 | 固定 `Asia/Shanghai`；支持 `ctx.now` 注入（函数/Date/时间戳）；回答如“下午好，现在是 16 点 51 分。”“今天是 12 月 27 日，星期日。” |
-| 80 | `web` | 打开百度、打开B站、打开知乎官网、打开 github.com、百度一下杭州天气、搜索一下 杭州 天气、帮我用百度搜一下今天的新闻 | 站点别名或真实域名/URL 才走 `openUri`；只有明确的搜索动词才走默认浏览器搜索。**“查一下…”“找一下…”不拦截**，留给 DSH |
-| 60 | `app` | 打开设置/终端/资源管理器/记事本/计算器/画图/浏览器/Edge/微信/WeChat/任务管理器、开微信、打开网易云音乐、关闭记事本、把计算器关了 | 中文别名 + `Get-StartApps` 发现 + 静态 AUMID 兜底；关闭仅白名单四应用 |
+| 100 | `system` | 锁屏、帮我锁定电脑、把屏幕锁上、日本。锁屏。 | 仅调用注入的 `ctx.system.lock()`。关机/重启/睡眠/注销**不实现、不匹配**，交给 DSH（DSH 桌面 agent 有 pwsh，由它按自身策略处理）。 |
+| 90 | `identity` | 你好、嗨Siri、你是谁、你叫什么、你能做什么、你能打开电脑上的程序吗、你可以帮我开程序吗、谢谢、退下、晚安 | 人设始终是 Siri；**能力文案明确“通过 DSH 回答问题和查资料，也能直接帮你…”**，不把 Siri 与 DSH 说成两套割裂能力。`退下` 返回 `data.action='hide'`。能力问句（“能打开电脑上的程序吗/你可以帮我开程序吗/你能不能打开电脑上的程序吗”）得到肯定、真实的能力介绍且**绝不触发执行**；针对具体应用的能力问句（“你能帮我打开记事本吗”）不执行，回退 DSH。 |
+| 85 | `time` | 现在几点、几点了、今天几号、今天星期几、今天几号星期几、报时、日本。现在几点。、你好，现在几点 | 固定 `Asia/Shanghai`；支持 `ctx.now` 注入（函数/Date/时间戳）；回答如“下午好，现在是 16 点 51 分。”“今天是 12 月 27 日，星期日。” |
+| 80 | `web` | 打开百度、打开B站、打开知乎官网、打开 github.com、百度一下杭州天气、搜索一下 杭州 天气、帮我用百度搜一下今天的新闻、日本。打开百度。 | 站点别名或真实域名/URL 才走 `openUri`；只有明确的搜索动词才走默认浏览器搜索。**“查一下…”“找一下…”不拦截**，留给 DSH。浏览器打开失败 → 显式让渡（`reason:'launch-failed'`）。 |
+| 60 | `app` | 打开设置/终端/资源管理器/记事本/记事簿/笔记本/计算器/画图/画图板/浏览器/Edge/微信/WeChat/任务管理器、开微信、打开网易云音乐、关闭记事本、把计算器关了；日本。打开记事本。、嗯，那个，帮我开一下电脑上的记事本、帮我开一下电脑上的计算器吧、把电脑上的记事本关掉 | 中文别名 + 设备前缀（电脑上/里的/中的…）+ `Get-StartApps` 发现 + 静态 AUMID 兜底；关闭仍只白名单四应用。**打开类不确定情况显式让渡 DSH**（见 §7.1），不再回“没找到/没能打开”。 |
 
-约定：所有 `answer` 为自然中文短句，无 emoji、无 Markdown、不含内部路径/错误码/旧项目名；单测有 `assertCleanReply` 回归（长度 ≤160 字）。`查一下杭州天气`、`今天杭州天气怎么样`、`帮我写一首诗`、`关机`、`重启电脑`、`怎么锁屏` 等都保持 `handled:false` 回退 DSH；专门测试覆盖这些负例。
+约定：所有本地 `answer` 为自然中文短句，无 emoji、无 Markdown、不含内部路径/错误码/旧项目名；单测有 `assertCleanReply` 回归（长度 ≤160 字）。`查一下杭州天气`、`今天杭州天气怎么样`、`帮我写一首诗`、`关机`、`重启电脑`、`怎么锁屏` 等保持 `handled:false` 回退 DSH；打开类让渡结果没有 `answer`。
+
+### 3.1 语音容错：从带噪转写里找意图
+
+SenseVoice 等 ASR 会把唤醒词、口头语、前一句噪声一起转出来（现场真实失败：“打开记事本”被转成“日本。打开记事本。”）。`src/skills/lib/text.cjs` 的 `commandCandidates(rawText, { polite? })` 把一句转写变成**按优先级排列的候选分句**，每个技能对候选逐个用原有锚定规则匹配，命中的第一个生效：
+
+1. **先按句子切分**：`。！？；!?;\n\r`；ASCII `.` 只有后面是空白或中文时才当句界，因此 `打开 github.com`、`打开 https://example.com/a?b=1#top` 的域名/URL **不会被切坏**（URL token 内的 `? ! ;` 还会被临时遮罩保护）。`日本。打开记事本。` → 候选 `日本`、`打开记事本`；`日本. 打开记事本.`、`日本\n打开记事本`、`日本，打开记事本` 同理。
+2. **整句候选优先**：每句先清洗后整句匹配，所以“嗯，那个，帮我开一下电脑上的记事本”“Siri，打开一下微信”“请帮我打开一下电脑上的笔记本，谢谢”走整句。
+3. **逗号分句仅在没有疑问词时启用**：句子里含 `怎么/如何/为什么/为啥/能否/是不是/可不可以/能不能/吗/呢/什么/哪/谁/几/多少` 等时不拆逗号分句，避免“怎么，打开记事本？”被拆成命令；拆出的纯唤醒词/寒暄/礼貌尾碎片（`Siri / 你好 / 嗨 / 谢谢 / 好吗 / 好的…`）和裸动词碎片（`打开`）会被丢弃，避免更高优先级的 identity 把“Siri，打开一下微信”抢成问候、把“…，谢谢”抢成道谢。
+4. **边缘清理**（`prepareText`，最多 6 轮，可处理重复唤醒词）：前导填充语（嗯/呃/额/那个/喂/哎…）、`Siri / 嘿嘿 Siri / 嗨 Siri / Hey Siri…`（重复也剥）、问候+分隔符前缀（`你好，现在几点` → `现在几点`；单独“你好”仍保留为问候）、口头话语前缀（`那就/然后/好了` 仅在紧跟命令/查询短语时剥）、礼貌前缀（请/麻烦/帮我/能不能/可以…，外加 `你帮我打开…/你打开…`）、句尾 `好吗/好不好/谢谢/谢啦/多谢…`。`可以吗/行吗` **故意不剥**——“把记事本关掉可以吗”保持疑问句，交 DSH。
+5. **设备/指示词**：`电脑上的/电脑里的/电脑中的/我电脑上的/这台电脑上的/电脑上的那个` 等前缀在 app.skill 的别名查询里剥离（`打开一下电脑里的微信吧` → 微信；`打开电脑上的那个计算器` → 计算器）；“电脑管家/电脑上的程序”这类不会误剥成别的应用（`电脑` 后必须有 上/里/中）。
+6. **疑问/知识句不误触发**：app.skill 仍要求命令动词在候选分句句首，且对目标做疑问词/解释性词守卫（`为什么/怎么/如何/怎样/是不是/能不能/可不可以/有没有/是什么/什么意思/什么东西/有什么用/有啥用/干嘛/干什么/怎么回事/怎么办/哪里/多少/吗$/呢$/么$` + `方法/步骤/教程/用法/技巧/区别/原因/原理/就是这样/那样/就可以/就行/即可`）。因此“怎么打开任务管理器？”“如何打开这个文件”“打开是什么意思”“你能打开电脑上的程序吗”“打开记事本有什么用”“打开记事本怎么用”“打开任务管理器的方法”“怎么，打开记事本？”“打开记事本，然后呢？”“把记事本关掉可以吗”“他打开记事本”“我昨天打开记事本”都不会执行；“打开记事本？” 这种纯标点疑问按命令容错处理（ASR 常给命令加问号）。
+7. **保持锚定、不做任意子串扫描**：不搜索“文本里任意位置的打开”；只接受清洗后的整句/分句，所以陈述句、解释句、过去时句子里的“打开”不会被执行。这也是“在任意合理位置”与安全的折中。
+
+其它技能也使用同一候选扫描：`time`（“日本。现在几点。”“你好，现在几点”）、`identity`（“日本。你好。”“嗯，那个，你能做什么？”）、`web`（“日本。打开百度。”“日本，百度一下杭州天气”）、`system`（“日本。锁屏。”）都能容忍前导噪声；`time/identity` 仍接受带问号的正常查询（“现在几点？”“你能做什么？”）。
+
+**增强的别名**（`apps.cjs`）：记事本追加 `笔记本`；画图追加 `画图板`；关闭白名单的记事本别名同步追加 `笔记本`（仍只有四应用）。微信/Weixin/WeChat 仍**只能**由真实 `Get-StartApps` 发现（本机 `Weixin.exe - Shortcut` → `D:\Program Files\Tencent\Weixin\Weixin.exe`），没有把微信安装路径硬编码为必然存在；找不到就是让渡 DSH，而不是本地说“没找到”。
 
 ## 4. 应用启动与开始菜单发现
 
@@ -99,9 +118,9 @@ Node 的 `windowsHide: true` 在 Windows 上对应 libuv 的 `UV_PROCESS_WINDOWS
 | 设置、系统设置、windows设置、电脑设置、设置窗口 | `uri: ms-settings:`（不走发现） | — |
 | 浏览器、默认浏览器 | `openUri(config.homeUrl)`，默认 `https://www.bing.com/`（不走发现） | — |
 | 资源管理器、文件资源管理器、文件管理器、此电脑、我的电脑、explorer | `appId: Microsoft.Windows.Explorer` | 名称 `File Explorer` / `资源管理器` / `文件资源管理器`；AppID 含 `microsoft.windows.explorer` |
-| 记事本、记事簿、记事本应用、notepad | `appId: Microsoft.WindowsNotepad_8wekyb3d8bbwe!App` | 名称 `Notepad` / `记事本`；AppID 含 `microsoft.windowsnotepad` |
+| 记事本、记事簿、笔记本、记事本应用、notepad | `appId: Microsoft.WindowsNotepad_8wekyb3d8bbwe!App` | 名称 `Notepad` / `记事本`；AppID 含 `microsoft.windowsnotepad` |
 | 计算器、calculator、calc | `appId: Microsoft.WindowsCalculator_8wekyb3d8bbwe!App` | 名称 `Calculator` / `计算器`；AppID 含 `microsoft.windowscalculator` |
-| 画图、画图工具、画板、paint、mspaint | `appId: Microsoft.Paint_8wekyb3d8bbwe!App` | 名称 `Paint` / `画图`；AppID 含 `microsoft.paint` |
+| 画图、画图工具、画图板、画板、paint、mspaint | `appId: Microsoft.Paint_8wekyb3d8bbwe!App` | 名称 `Paint` / `画图`；AppID 含 `microsoft.paint` |
 | 终端、终端窗口、命令行窗口、命令行、windows terminal、terminal、wt | `appId: Microsoft.WindowsTerminal_8wekyb3d8bbwe!App` | 名称 `Terminal` / `Windows Terminal` / `终端`；AppID 含 `microsoft.windowsterminal` |
 | Edge、Microsoft Edge、微软edge、微软浏览器、msedge | `appId: MSEdge` | 名称 `Microsoft Edge` / `Edge` / `微软edge`；AppID 含 `msedge` |
 | 任务管理器、任务管理、task manager、taskmgr | 无静态兜底（AppID 是机器相关的 `AutoGenerated.{GUID}`） | 名称 `Task Manager` / `任务管理器`。本机：`Microsoft.AutoGenerated.{923DD477-5846-686B-A659-0FCCD73851A8}` |
@@ -116,15 +135,17 @@ Node 的 `windowsHide: true` 在 Windows 上对应 libuv 的 `UV_PROCESS_WINDOWS
 - 缓存 TTL 5 分钟、单飞（并发调用共享同一子进程）；失败进入 4s 冷却（避免反复起 PowerShell）；有旧缓存时刷新失败继续用 stale 数据并写 warn；无缓存才抛 `ERR_DISCOVERY_FAILED`。`listApps({refresh:true})` 可强制刷新。`clearCache()` 供测试/运维。
 - 后台 PowerShell 进程超时默认 **20s**：本机冷启动实测 4.0s、负载高时 9.0s、11.9s，波动明显，所以给后台留足时间。**技能等待上限与它无关**：`app.skill` 只有在没有静态兜底且缓存不热时才等待发现，等待预算为
   `min(4500ms, max(0, 本次技能超时 − 1500ms))`（`ctx.timeoutMs` 由路由器按 `timeoutMs`/`config.maxSkillMs` 注入；默认 8000 → 最多 4.5s；3000 → 最多 1.5s；≤1500 → 0ms）。
-  超时立即回“我还在读取开始菜单，等几秒再让我打开一次好吗？”（`data.reason='discovery-pending'`），**不会触发 `SKILL_TIMEOUT`**；后台发现继续跑，完成后写入缓存，下一次请求直接命中。
+  预算耗尽即返回让渡 `{handled:false, fallbackToDsh:true, reason:'discovery-pending'}`（不朗读、不道歉），**不会触发 `SKILL_TIMEOUT`**；后台发现继续跑，完成后写入缓存，下一次请求直接命中。
+  - 发现失败（无缓存）→ 让渡 `reason:'discovery-failed'`；发现成功但没有匹配 → 让渡 `reason:'app-not-found'`；多个候选 → 让渡 `reason:'app-ambiguous'`（本地不再问“你要打开哪一个”）；发现到 AppID 但 `openApp` 抛错/返回 not-ok → 让渡 `reason:'launch-failed'`。
 - 别名条目的策略：
   1. `launcher.peekApps()` 是同步、无 I/O 的缓存快照（热缓存返回 `[{name, appId}]` 副本，否则 `null`；dryRun 返回 `[]`）。
   2. **有静态兜底的别名**：热缓存时用缓存里发现的 AppID（发现优先）；缓存冷/过期时**立刻用静态 AUMID** 启动并把发现只放在后台预热，绝不等 PowerShell；dryRun 的 `peekApps()=[]` 因此直接走静态兜底。
-  3. **无静态兜底的别名**（微信/任务管理器）与**泛化应用名**：热缓存直接匹配 / `listApps()` 命中缓存；冷缓存按上面的预算等待，超时给“还在读取”，失败给“暂时读不到”，都没有才说没找到。
+  3. **无静态兜底的别名**（微信/任务管理器）与**泛化应用名**：热缓存直接匹配 / `listApps()` 命中缓存；冷缓存按上面的预算等待。超时/失败/没有匹配都返回显式让渡（`discovery-pending` / `discovery-failed` / `app-not-found`），由 DSH 桌面 agent 用工具继续处理；本地不输出“没找到/读不到开始菜单”。
 - 启动时预热：`createAutomation` 用真实默认 launcher 且非 dryRun 时，创建 600ms 后后台 `warmup()`（`timer.unref()`，失败静默记日志）；`warmup()`/`automation.warmup()` 返回 `{ok, count}` 或 `{ok:false, code}`。测试注入的 fake、`warmup:false`、dryRun 不会自动触发。
 - **dryRun 是严格的**：`createLauncher({dryRun:true})` 时 `listApps()` / `discoverStartApps()` / `discoverStartApps({refresh:true})` 不发任何 OS 调用，立即返回 `[]`；`peekApps()` 返回 `[]`；`warmup()` 返回 `{ok:true,count:0,dryRun:true}`。`createAutomation({config:{dryRun:true}})` 的默认真实 launcher/system 都继承 dryRun：`openApp/openUri/closeApp/lock` 只返回执行计划、不 spawn、不写缓存。单次调用传 `{dryRun:false}` 不能关闭全局 dryRun（只允许更严格）。
-- 泛化匹配规则（`apps.cjs#matchStartApp`）：先把名称/AppID 规范化（NFKC、小写、去空白/引号），依次尝试“名称等于 / AppID或 exe 基名等于 → 前缀 → 包含”。`QQ` 与 `QQ - Shortcut` 这类同名不同菜单项会自动选短名；`Visual Studio` 同时命中 2022/Code/Installer 时会问“你是想打开 A、B、C 中的哪一个？”而**不会瞎选**。
-- **安全过滤**（`apps.cjs#isDiscoverableApp`，在匹配/别名提示匹配之前执行）：含“卸载/uninstall、重置/reset preferences、内存诊断/memory diagnostic、恢复/recovery、系统还原、清理磁盘/cleanup、关机/重启/注销/睡眠、删除/format”等的条目永不参与匹配；URL/协议快捷方式（`http:`、`mailto:`、`shell:`…）与文档（`.url/.chm/.hlp/.pdf/.txt/.md/.html` 等）不是应用，也被过滤。因此“打开卸载网易云音乐”“打开 Windows Memory Diagnostic”“打开 VLC media player - reset preferences…”都只会得到“没找到”，不会执行。
+- 泛化匹配规则（`apps.cjs#matchStartApp`）：先把名称/AppID 规范化（NFKC、小写、去空白/引号），依次尝试“名称等于 / AppID或 exe 基名等于 → 前缀 → 包含”。`QQ` 与 `QQ - Shortcut` 这类同名不同菜单项会自动选短名；`Visual Studio` 同时命中 2022/Code/Installer 时判为歧义并**显式让渡 DSH**（`app-ambiguous`），既不瞎选也不在本地说“找不到”。`打开 QQ` 等命中唯一目标时才本地打开。
+- **安全过滤**（`apps.cjs#isDiscoverableApp`，在匹配/别名提示匹配之前执行）：含“卸载/uninstall、重置/reset preferences、内存诊断/memory diagnostic、恢复/recovery、系统还原、清理磁盘/cleanup、关机/重启/注销/睡眠、删除/format”等的条目永不参与匹配；URL/协议快捷方式（`http:`、`mailto:`、`shell:`…）与文档（`.url/.chm/.hlp/.pdf/.txt/.md/.html` 等）不是应用，也被过滤。因此本地永远不会执行“打开卸载网易云音乐”“打开 Windows Memory Diagnostic”“打开 VLC media player - reset preferences…”；它们被当作未知应用让渡 DSH（或超长目标被守卫直接拒绝），不会出现本地“没找到”答复。
+- **干跑中的让渡**：`dryRun:true` 时发现恒为 `[]`，因此微信/任务管理器/泛化应用无法本地确认，会返回 `app-not-found` 让渡（主进程按既有逻辑交给 DSH）；有静态兜底的记事本/计算器/设置等仍得到即时的 dry-run 打开计划。
 - `Get-StartApps` 的 AppID 因机器/语言/安装而异：本机是英文名 + AUMID 或 exe 路径（如 `网易云音乐 → D:\Program Files\NetEase\CloudMusic\cloudmusic.exe`）。静态 AUMID 仅作已核对过的兜底；热缓存发现的 AppID 优先。
 
 ### 4.4 Launcher API 速查
@@ -182,9 +203,12 @@ module.exports = {
     return /^测试一下连接$/.test(text) ? { matched: true } : null
   },
 
-  // 可以是 async；返回 { answer, speak?, data? } 或 { handled:false } 弃权。
+  // 可以是 async；三种返回：
+  //   1) { answer, speak?, data? }                             本地即答
+  //   2) { handled:false }                                     弃权，继续尝试下一个命中技能
+  //   3) { handled:false, fallbackToDsh:true, reason? }        显式让渡 DSH，立即终止本地链
   // 抛错/超时/返回非法结构会被路由器隔离：先尝试下一个命中技能，
-  // 都不行则本地道歉（handled:true），不会回退 DSH。
+  // 都不行则本地道歉（handled:true）；打开类不确定情况应自己返回第 3 种。
   async execute(ctx) {
     return {
       answer: '连接正常。',
@@ -217,20 +241,48 @@ module.exports = {
 ### 技能编写约定
 
 - **匹配要克制**：疑问句（为什么/怎么/是什么/吗/？）不要抢；知识问题留给 DSH。`web` 只认确切的站点别名/域名与明确搜索动词，不认“查一下…”。`app` 对“打开…”先排除疑问词，裸“开”只对已知别名生效（“开个玩笑/开灯”回退 DSH）。
+- **先容错再锚定**：新技能若要接受语音输入，建议用 `commandCandidates(rawText)` 遍历候选（或用 `prepareText` 清洗单句），不要把 `^` 锚点直接写死在未清洗的整段转写上；同时保留疑问/解释性词守卫，不要扫描任意子串。逗号分句已经会自动丢弃纯寒暄/礼貌尾/裸命令碎片。
+- **本地只是快速通道**：只要目标是猜的、发现的、可能失败的外部动作（打开类），不确定就返回 `{handled:false, fallbackToDsh:true, reason}`，不要在本地说“没找到/办不成”。结果不确定时宁可让 DSH 桌面 agent 用真工具完成。不要把“失败”改成本地道歉（那是路由器对坏技能的兜底）。
 - **execute 只做匹配描述里的事**，不要让 `match` 做 I/O、启动、锁屏或抛异常；不要从外部拼 `processNames` 或绕过白名单。
-- 回复要**能朗读**：自然中文短句、无 emoji、无 Markdown 标记（`**`、反引号、标题、链接语法）、不泄漏本地路径/AppID/错误码/堆栈，统一称“Siri”。必要时把细节放 `data`（同样不要放路径/错误原文）。单测的 `assertCleanReply` 可直接复用（`tests/skills/_helpers.mjs`）。
+- 回复要**能朗读**：自然中文短句、无 emoji、无 Markdown 标记（`**`、反引号、标题、链接语法）、不泄漏本地路径/AppID/错误码/堆栈，统一称“Siri”。必要时把细节放 `data`（同样不要放路径/错误原文）。单测的 `assertCleanReply` 可直接复用（`tests/skills/_helpers.mjs`）。能力/介绍类文案要说明 **Siri 通过 DSH 回答问题、查资料**，同时列出本地直接能力（打开或关闭电脑上的应用、查时间、打开网站、搜索、锁屏、处理电脑上的事情），不要写成两套互不相干的产品。
 - 需要电脑能力时只用 `ctx.launcher` / `ctx.system`，不要自行 `child_process`/`powershell`——否则绕过 dryRun、白名单与可测试性。若确有新能力，先在 `automation/` 里补安全封装。
-- 不实现危险动作：不关机、不重启、不删除文件、不发送消息、不结束白名单之外的进程、不打开 `file:`/`javascript:` 等 URI。DSH 侧仍是 chat 预设，没有终端/文件工具。
+- 不实现危险动作：不关机、不重启、不删除文件、不发送消息、不结束白名单之外的进程、不打开 `file:`/`javascript:` 等 URI。DSH 桌面 agent 预设已具备 pwsh/文件/联网工具（由 lead 配置），让渡后由 DSH 按自身工具与安全策略处理；这不是本层去执行危险动作的理由。
 
 ## 7. 路由器契约细节（给技能作者与集成者）
 
 - `match(text, ctx)` 按 `registry.list()` 顺序逐个调用（优先级降序）。同步抛错会被隔离并记 `onError({phase:'match', skillId, code, message, ms})` + `logger.warn`，其他技能继续。
 - 每个命中技能依次尝试，有效超时 = 技能自身 `timeoutMs`（若有）否则路由器 `timeoutMs`（由 `config.maxSkillMs`/创建选项决定，默认 8000，硬上限 60000）。`execute` 收到 `execCtx`：基础 ctx + `text/match/skill/timeoutMs`。
-- 合法结果：普通对象，`handled` 缺省或 `true` 时 `answer` 必须是非空字符串；`speak` 若提供必须是非空字符串；`data` 任意。`{handled:false}` 表示弃权。裸字符串/空对象/空 answer/非布尔 `handled` 都算非法结果 → 隔离并尝试下一个。
-- 超时或抛错：`onError` + `logger.warn`；尝试下一个命中技能；全失败则返回固定口头道歉并带 `data:{error:true, code:'SKILL_FAILED'}`。`execute` 在超时后被放弃的 Promise 如果之后 reject，路由器仍挂着处理函数（测试覆盖无 `unhandledRejection`），不会冒泡。
-- `onResult(result)` 对每次最终结果调用（包括无匹配和道歉），回调抛错只记日志不影响返回；`onError(info)` 每次隔离失败调用，info 为 `{phase, skillId, code, message, ms}`（`phase` ∈ `match/execute/timeout/result`），抛错同样被隔离。路由器日志只包含技能 id/阶段/错误消息/耗时，不记录用户原文。
+- 合法结果：普通对象。
+  - 本地即答：`handled` 缺省或 `true` 时 `answer` 必须是非空字符串；`speak` 若提供必须是非空字符串；`data` 任意。
+  - 显式让渡：`{handled:false, fallbackToDsh:true, reason?, data?}`；`fallbackToDsh` 若提供必须是布尔值。让渡为 `true` 时路由器**立即**返回 `{handled:false, fallbackToDsh:true, skillId, reason?, data?, ms}`，不再尝试后续候选技能，也不调用 `onError`/不视为错误。`reason` 为非空字符串时保留，否则省略；`data` 仅在提供时保留。
+  - 普通弃权：`{handled:false}`（无 `fallbackToDsh` 或为 `false`）→ 继续尝试下一个命中技能；全部弃权 → `{handled:false, ms}`。
+  - 裸字符串/空对象/空 answer/非布尔 `handled`/非布尔 `fallbackToDsh` 都是非法结果 → 隔离并尝试下一个。
+  - `handled:true` 与 `fallbackToDsh:true` 同时出现时按本地即答处理，返回结果中不带 `fallbackToDsh`（内置技能从不组合使用；若要表达让渡请用 `handled:false`）。
+- 超时或抛错：`onError` + `logger.warn`；尝试下一个命中技能；全失败则返回固定口头道歉并带 `data:{error:true, code:'SKILL_FAILED'}`。这是“技能自身失败”的兜底；内置 app/web 的打开失败都在技能内被捕获并转成显式让渡，因此不会走到道歉。`execute` 在超时后被放弃的 Promise 如果之后 reject，路由器仍挂着处理函数（测试覆盖无 `unhandledRejection`），不会冒泡。
+- `onResult(result)` 对每次最终结果调用（包括无匹配、让渡和道歉），回调抛错只记日志不影响返回；`onError(info)` 每次隔离失败调用（让渡不算失败，不触发），info 为 `{phase, skillId, code, message, ms}`（`phase` ∈ `match/execute/timeout/result`），抛错同样被隔离。路由器日志只包含技能 id/阶段/错误消息/耗时，不记录用户原文；让渡记 `deferred to DSH by <skillId>: <reason> in <ms>ms`。
 - 无匹配或全部弃权：`{ handled:false, ms }`（只有这两个键）。空文本不探测技能，直接 `handled:false`。
 - 超时计时器在成功/失败时都会清理；路由本身不取消底层工作（例如已启动的发现会继续填缓存）。
+
+### 7.1 `fallbackToDsh` 判定矩阵（内置技能）
+
+| 场景 | 结果 | `reason` |
+| --- | --- | --- |
+| 本地已知且明确可执行（curated 别名 / 热缓存发现的唯一 AppID / 静态兜底），launcher 调用成功 | 本地即答 `{handled:true, answer:'好的，正在打开…', skillId:'app'}` | — |
+| 打开目标不在别名表、发现列表也没有（`app.skill`） | `{handled:false, fallbackToDsh:true, skillId:'app'}` | `app-not-found` |
+| 发现命中多个候选（如 `Visual Studio`） | 同上；不再本地反问“哪一个” | `app-ambiguous` |
+| `listApps()` 报错且没有可用静态兜底（微信/任务管理器/泛化名） | 同上 | `discovery-failed` |
+| 需要发现但等待预算耗尽（默认最多 4.5s；3s 预算最多 1.5s；≤1.5s 为 0） | 同上 | `discovery-pending` |
+| 发现到 AppID 但 `openApp` 抛错或返回 `ok:false`（含 `打开浏览器` 的 openUri 失败） | 同上 | `launch-failed` |
+| web 打开站点/搜索时 `openUri` 抛错或返回 `ok:false` | `{handled:false, fallbackToDsh:true, skillId:'web'}` | `launch-failed` |
+| 打开缺目标（“打开”“打开应用”）、搜索无关键词（“搜一下”） | 本地澄清 `{handled:true, answer:'你想打开哪个应用？'/'你想搜索什么？'}`，不调用 launcher | — |
+| 关闭：非白名单（微信/Edge/设置/终端/所有应用…）、未运行、无法关闭、close 抛错 | 本地安全拒绝/友好提示 `{handled:true}`，**保留、不让渡** | — |
+| 疑问/知识/解释/陈述句（“怎么打开任务管理器？”“打开是什么意思”“他打开记事本”“怎么，打开记事本？”） | 技能 match 返回 null → 通常 `{handled:false, ms}`（没有任何技能的候选） | — |
+| 能力问句（“你能打开电脑上的程序吗”“你可以帮我开程序吗”“你能不能打开电脑上的程序吗”） | 本地 `{handled:true, skillId:'identity', answer: 肯定介绍}`，**不执行、不让渡** | — |
+| 命中技能但技能抛错/超时/返回非法结构 | 路由器隔离；全部失败 → 本地道歉 `{handled:true, answer:'抱歉，这件事我刚才没办成。…', data:{error:true, code:'SKILL_FAILED'}}` | — |
+
+- 让渡是**正常结果**：`onError` 不触发、不朗读、不显示 `answer`；`onResult` 会收到；`logger.info` 记录原因。
+- 主进程判断应保持：`const isLocal = !!(local && local.handled && local.answer)`；`false` 就交给 DSH（`fallbackToDsh:true` 与普通无匹配都适用）。如需可观测性/分支，读 `local.fallbackToDsh === true` 与 `local.reason`；**不要**对让渡结果做 TTS，也不要展示“没找到/抱歉”。
+- 本地打开类已不再返回“没找到/没能打开/暂时读不到开始菜单”的语音回复；这些文案从技能中移除。关闭类的安全拒绝与“现在好像没有打开”保留。
 
 ## 8. 测试与只读真机探针
 
@@ -241,13 +293,14 @@ node --test siri/tests/skills/*.test.mjs
 # 或在 siri 目录：node --test tests/skills/*.test.mjs
 ```
 
-当前基线（2026-12-27）：**60 项全部通过**，约 2–5s（含预算等待/晚到 rejection 的定时用例）。测试清单：
+当前基线（2026-12-27，Siri 2.1 容错/让渡更新后）：**71 项全部通过**，约 2–5s（含预算等待/晚到 rejection 的定时用例）。测试清单：
 
-- `identity/time/web/system/app.test.mjs`：每个内置技能的正例、负例与回退；回答文案清洁度；启动/搜索/关闭的参数与错误分支。
-- `registry.test.mjs`：内置加载顺序、用户目录、热重载、坏文件/坏字段/加载抛错/重复 id、缺失目录、同分 tie-break。
-- `router.test.mjs`：优先级与顺序、match/execute 抛错隔离、超时与晚到 rejection、弃权、非法结果、回调与日志容错、结果形状。
-- `launcher.test.mjs`：openApp/openUri 描述与 URI 白名单、explorer 执行参数（`detached/stdio/windowsHide:false/shell:false/unref`）、dryRun 无 spawn、spawn 错误包装、PowerShell 发现/解析/缓存/单飞/失败冷却/stale、`peekApps()`、dryRun 发现零调用、taskkill 白名单/优雅关闭/超时/防伪造、rundll32 锁屏计划、非 Windows 报错。
-- `automation.test.mjs`：主进程契约（`registry.list()`、`config.automation` 形状、`extraCtx`）、用户技能热重载、`config.maxSkillMs` 超时、**真实默认 launcher 的 dryRun 对“打开记事本/打开计算器/打开设置”的即时覆盖**、默认配置、全技能语料与回退语料。
+- `speech-resilience.test.mjs`（新增，9 项）：**真实失败句“日本。打开记事本。”**及“日本，/日本. /换行”变体、“嗯，那个，帮我开一下电脑上的记事本”“请帮我打开一下电脑上的笔记本，谢谢”“帮我开一下电脑上的计算器吧”“把笔记本关掉/关一下记事本/把电脑上的记事本关掉/请帮我关掉电脑上的计算器，谢谢”、重复唤醒词/问候前缀/设备短语下的微信（真实发现）、`日本。现在几点。`/`你好，现在几点`/`日本。打开百度。`/`日本。锁屏。`等其它技能容错、**23 个疑问/解释/陈述句不执行**、能力问句给肯定介绍且不执行、未知/歧义/启动失败/发现失败/预算耗尽 → `fallbackToDsh:true`（含 main 兼容判断）、URL 中 `?` 不被当句界。
+- `identity.test.mjs`：新增能力问句正例（“你能打开电脑上的程序吗/你可以帮我开程序吗/能不能打开电脑上的程序吗”等）与 Siri+DSH 文案断言；`你是谁/你能做什么` 断言含 DSH、回答问题和查资料、打开或关闭电脑上的应用、查时间、打开网站、搜索、锁屏、处理电脑上的事情。
+- `app.test.mjs`：未知/歧义/发现失败/超预算/启动失败改为让渡断言；安全过滤项（卸载/内存诊断/reset preferences/文档 URL）仍断言零启动，其中超长目标经守卫直接回退、其余为 `app-not-found`；关闭白名单/拒绝/未运行原文案保留。
+- `web.test.mjs`：站点/域名/URL 正常打开；浏览器启动失败改为 `{handled:false, fallbackToDsh:true, skillId:'web', reason:'launch-failed'}`。
+- `automation.test.mjs`：主进程契约（`registry.list()`、`config.automation` 形状、`extraCtx`）、用户技能热重载、`config.maxSkillMs` 超时、真实默认 launcher 的 dryRun 对“打开记事本/打开计算器/打开设置”的即时覆盖（微信等 discover-only 在 dryRun 为 `app-not-found` 让渡）、全技能语料（含噪声句与能力问句）与回退/让渡语料。
+- `identity/time/web/system/app` 其余原有正负例、`registry.test.mjs`、`router.test.mjs`（新增让渡契约：显式让渡立即终止本地链、不咨询低优先级技能、不触发 onError、纯弃权继续、非布尔 `fallbackToDsh` 判非法、`handled:true+flag` 仍按本地即答）、`launcher.test.mjs` 均保留通过。
 
 测试用 fake（`tests/skills/_helpers.mjs`）：`createFakeLauncher` 记录每次调用并模拟热/冷缓存（`peekApps()` + 可配置延迟/失败）、`createFakeSystem` 记录 `lock()`；launcher 单测用 fake `spawn` / `execFile` 只断言执行计划与 `unref()` 被调用，**不启动任何真实应用、不打开浏览器、不锁屏**。唯一会真实执行 OS 读取的是可选手动探针（不属于 `*.test.mjs` 通配）：
 
@@ -264,13 +317,14 @@ node siri/tests/skills/live-probe.mjs
 
 1. **窗口可见性（最重要）**：真实启动“打开记事本 / 打开计算器 / 打开画图 / 打开终端 / 打开资源管理器 / 打开 Edge / 打开微信 / 打开任务管理器”，确认窗口可见、无控制台闪烁。当前 launcher 经 explorer.exe 且 explorer 用 `windowsHide:false`（原因见 §4.1）；如果这里仍看不到窗口，请记录 explorer 参数与系统版本再定备用 trampoline。
 2. **打开网址/搜索**：`打开百度`、`打开 github.com`、`百度一下杭州天气` 在默认浏览器中打开正确 URL（当前主配置模板为 Bing）；`打开浏览器` 打开 `config.homeUrl`（默认 Bing 首页）。
-3. **冷启动发现耗时**：机器负载下真实 `Get-StartApps` 冷启动 4–12s。`createAutomation` 默认真实 launcher 在 600ms 后后台预热（`warmup:false` 可关）；若用户在缓存就绪前说“打开微信/某个非常用应用”，会等最多 4.5s 后回“我还在读取开始菜单…”，稍后再说一次即可（热缓存 0ms）；`打开记事本/计算器/画图/终端/Edge/资源管理器/设置/浏览器` 不受冷缓存影响。需要确认实际开机路径中 `main.cjs` 调用 `createAutomation` 后预热照常发生、`skills.log` 无反复 `Get-StartApps failed`。
-4. **微信/任务管理器**：AppID 依赖本机开始菜单（本机微信是 `Weixin.exe - Shortcut` → `D:\Program Files\Tencent\Weixin\Weixin.exe`；任务管理器是 `AutoGenerated.{GUID}`）。若用户未在开始菜单登记/重装改名，会回“没找到”或“读不到开始菜单”，需要按实际机器调整 `apps.cjs` 的提示或确认过滤。
+3. **冷启动发现耗时与让渡**：机器负载下真实 `Get-StartApps` 冷启动 4–12s。`createAutomation` 默认真实 launcher 在 600ms 后后台预热（`warmup:false` 可关）；若用户在缓存就绪前说“打开微信/某个非常用应用”，本地最多等预算 `min(4500ms, 超时−1500ms)`，超时即返回 `{handled:false, fallbackToDsh:true, reason:'discovery-pending'}` 交 DSH（不会触发 `SKILL_TIMEOUT`、不会说“办不成”）；后台发现完成后再说一次即可本地即答（热缓存 0ms）。`打开记事本/计算器/画图/终端/Edge/资源管理器/设置/浏览器` 不受冷缓存影响。需要确认实际开机路径中 `main.cjs` 调用 `createAutomation` 后预热照常发生、`skills.log` 无反复 `Get-StartApps failed`。
+4. **微信/任务管理器**：AppID 依赖本机开始菜单（本机微信是 `Weixin.exe - Shortcut` → `D:\Program Files\Tencent\Weixin\Weixin.exe`；任务管理器是 `AutoGenerated.{GUID}`）。若用户未在开始菜单登记/重装改名，或发现失败/歧义，本地会返回 `app-not-found / app-ambiguous / discovery-failed` 让渡，由 DSH 桌面 agent 用自己的工具继续；请真机确认 DSH 预设确实能完成这些让渡请求（例如用 pwsh/开始菜单/路径打开对应程序），而不是只回复“不能”。需要按实际机器调整 `apps.cjs` 的提示或确认过滤。
 5. **安全关闭**：白名单四应用真实运行时关闭是否成功（Win11 `CalculatorApp.exe`、新版记事本 `Notepad.exe`、画图 `mspaint.exe`、`Taskmgr.exe`）；未保存的记事本/画图是否弹出保存提示、取消后回复是否为“没能关掉/没打开”；是否有 UWP 进程权限问题。
 6. **锁屏**：`锁屏/锁定电脑` 通过 `ctx.system.lock()` → `rundll32.exe user32.dll,LockWorkStation`；真机确认能锁屏、解锁后 Siri 仍可用。锁屏发生在本轮 `answer` 返回前，TTS 播报“好的，正在锁屏。”可能被锁屏打断——这是可接受的已知点；如果要在锁屏前多播一句，需要主进程/TTS 层协调，纯技能层不改。
 7. **退下**：identity 返回 `data.action='hide'`；当前 `main.cjs` 未消费（只显示/朗读回答）。若要真正收起面板，需要主进程在 `result.handled` 分支识别该字段。
-8. **裸开机/冷启动用户即时说话**：预热 600ms 才开始、PowerShell 冷启 4–12s，极端“启动后 1 秒内说打开微信”会触发一次“还在读取开始菜单”；可接受或由主进程在 `automationService.start()` 后主动 `automation.warmup()` 提前。
-9. **禁用项**：关机/重启/删除/发送消息**没有实现**，测试确认不会触发 OS 动作；DSH 回退侧仍是 chat 预设（无终端/文件工具），但 DSH 自身是否可能用 `web_fetch` 打开链接不在本层控制内。
+8. **裸开机/冷启动用户即时说话**：预热 600ms 才开始、PowerShell 冷启 4–12s，极端“启动后 1 秒内说打开微信”会触发一次 `discovery-pending` 让渡（DSH 接手）；可接受，或由主进程在 `automationService.start()` 后主动 `automation.warmup()` 提前。
+9. **禁用项**：本地自动化层的关机/重启/删除/发送消息**没有实现**，测试确认不会触发 OS 动作；但 DSH 桌面 agent 预设已有 pwsh/文件/联网工具，让渡后它是否能完成某个操作取决于 DSH 的工具权限与提示词/安全策略（如“打开卸载…”会被本地过滤并让渡，DSH 侧应拒绝执行卸载类危险动作——需要 lead 在 DSH 侧同样守卫）。
+10. **让渡接线（main.cjs）**：必须在真实 Siri 里确认 `automation.handle` 返回 `{handled:false, fallbackToDsh:true, skillId, reason, ms}` 时进入 DSH 分支、**不播放 TTS、不展示“抱歉/没找到”**；`handled:false` 的普通无匹配也继续照旧进 DSH。可记录 `fallbackToDsh`/`reason` 做观测。另请验证身份技能的能力问句（“你能打开电脑上的程序吗/你可以帮我开程序吗”）得到肯定介绍且没有被 DSH“不能打开”回复；真实说一次“日本。打开记事本。”看是否经本地即答直接打开（依赖 ASR 输出）。
 
 ## 10. 依赖与运行时
 

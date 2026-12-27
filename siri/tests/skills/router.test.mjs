@@ -237,6 +237,78 @@ test('skills can abstain with { handled: false }; invalid results are rejected a
   }
 })
 
+test('skills can explicitly defer to DSH with { handled:false, fallbackToDsh:true, reason }', async () => {
+  const deferSkill = makeSkill({
+    id: 'defer',
+    execute: async () => ({ handled: false, fallbackToDsh: true, reason: 'needs-tools', data: { source: 'local' } }),
+  })
+
+  const only = setup([deferSkill])
+  const result = await only.router.handle('打开某个未知程序')
+  assert.deepEqual(Object.keys(result).sort(), ['data', 'fallbackToDsh', 'handled', 'ms', 'reason', 'skillId'])
+  assert.equal(result.handled, false)
+  assert.equal(result.fallbackToDsh, true)
+  assert.equal(result.skillId, 'defer')
+  assert.equal(result.reason, 'needs-tools')
+  assert.deepEqual(result.data, { source: 'local' })
+  assert.equal(result.answer, undefined)
+  assert.equal(typeof result.ms, 'number')
+  assert.equal(only.errors.length, 0)
+  assert.deepEqual(only.results, [result])
+  assert.ok(only.logger.entries.some(entry => entry.level === 'info' && entry.text.includes('deferred to DSH by defer')))
+
+  // An explicit deferral ends the local chain: lower-priority skills are NOT
+  // consulted (web open failure must not let app.skill retry as an app).
+  let lowerCalls = 0
+  const next = makeSkill({ id: 'next', execute: async () => { lowerCalls += 1; return { answer: '本地答了。' } } })
+  const chained = setup([deferSkill, next])
+  const deferred = await chained.router.handle('x')
+  assert.equal(deferred.handled, false)
+  assert.equal(deferred.fallbackToDsh, true)
+  assert.equal(deferred.skillId, 'defer')
+  assert.equal(lowerCalls, 0, 'lower-priority skills must not run after explicit deferral')
+
+  // Plain abstain + explicit defer -> the deferral is kept.
+  const abstain = makeSkill({ id: 'abstain', execute: async () => ({ handled: false }) })
+  const mixed = await setup([abstain, deferSkill]).router.handle('x')
+  assert.equal(mixed.handled, false)
+  assert.equal(mixed.fallbackToDsh, true)
+  assert.equal(mixed.skillId, 'defer')
+
+  // A failing higher-priority skill is isolated, then a lower-priority explicit
+  // deferral still reaches DSH as a deferral (not as the router apology).
+  const thrower = makeSkill({ id: 'boom', execute: async () => { throw new Error('exploded') } })
+  const withFailure = setup([thrower, deferSkill])
+  const out = await withFailure.router.handle('x')
+  assert.equal(out.handled, false)
+  assert.equal(out.fallbackToDsh, true)
+  assert.equal(out.skillId, 'defer')
+  assert.equal(withFailure.errors.length, 1)
+  assert.equal(withFailure.errors[0].skillId, 'boom')
+
+  // handled:true + fallbackToDsh:true is not used by built-in skills; if a user
+  // skill returns it, the local answer wins and the flag is not echoed.
+  const combined = makeSkill({ id: 'combined', execute: async () => ({ handled: true, fallbackToDsh: true, answer: '本地直接回答。' }) })
+  const combinedResult = await setup([combined]).router.handle('x')
+  assert.equal(combinedResult.handled, true)
+  assert.equal(combinedResult.answer, '本地直接回答。')
+  assert.equal(combinedResult.fallbackToDsh, undefined)
+
+  // A deferral without reason still carries fallbackToDsh, with no reason key.
+  const silentDefer = makeSkill({ id: 'silent-defer', execute: async () => ({ handled: false, fallbackToDsh: true }) })
+  const silent = await setup([silentDefer]).router.handle('x')
+  assert.equal(silent.fallbackToDsh, true)
+  assert.equal('reason' in silent, false)
+
+  // Non-boolean fallbackToDsh is an invalid result -> isolated as usual.
+  const badType = makeSkill({ id: 'bad-type', execute: async () => ({ handled: false, fallbackToDsh: 'yes' }) })
+  const bad = await setup([badType]).router.handle('x')
+  assert.equal(bad.handled, true)
+  assert.equal(bad.answer, FALLBACK_ANSWER)
+  assert.equal(bad.data.error, true)
+  assert.equal(bad.fallbackToDsh, undefined)
+})
+
 test('callbacks and logging failures never break routing', async () => {
   const results = []
   let errorCalls = 0

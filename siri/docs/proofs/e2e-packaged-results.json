@@ -1,33 +1,33 @@
 {
   "ok": true,
-  "startedAt": "2026-12-27T09:12:54.828Z",
+  "startedAt": "2026-12-27T10:08:07.043Z",
   "steps": [
     {
       "name": "launched-packaged",
-      "at": 1798362778581,
+      "at": 1798366089595,
       "isPackaged": true,
       "appPath": "D:\\zjc20\\Documents\\computer\\siri\\dist\\Siri-win32-x64\\resources\\app",
       "exe": "D:\\zjc20\\Documents\\computer\\siri\\dist\\Siri-win32-x64\\Siri.exe",
-      "version": "2.0.0"
+      "version": "2.1.0"
     },
     {
       "name": "ready",
-      "at": 1798362807116
+      "at": 1798366105949
     },
     {
       "name": "packaged-dsh-answer",
-      "at": 1798362818890,
-      "answer": "上海是中国繁华的国际化大都市，外滩夜景闻名世界。",
-      "ms": 10710
+      "at": 1798366114085,
+      "answer": "上海是中国最大的经济金融中心，也是海纳百川的国际化大都市。",
+      "ms": 7152
     },
     {
       "name": "packaged-speaking",
-      "at": 1798362825159
+      "at": 1798366118484
     },
     {
       "name": "packaged-voice-answer",
-      "at": 1798362834807,
-      "answer": "北京。它是中国的政治和文化中心，也是历史悠久的名城。"
+      "at": 1798366128116,
+      "answer": "中国的首都是北京。"
     }
   ],
   "errors": [],
@@ -35,7 +35,7 @@
     "isPackaged": true,
     "appPath": "D:\\zjc20\\Documents\\computer\\siri\\dist\\Siri-win32-x64\\resources\\app",
     "exe": "D:\\zjc20\\Documents\\computer\\siri\\dist\\Siri-win32-x64\\Siri.exe",
-    "version": "2.0.0"
+    "version": "2.1.0"
   },
-  "finishedAt": "2026-12-27T09:13:55.910Z"
+  "finishedAt": "2026-12-27T10:08:49.263Z"
 }

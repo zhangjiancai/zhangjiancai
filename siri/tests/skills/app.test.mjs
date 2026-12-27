@@ -118,14 +118,21 @@ test('alias launch prefers the live Start-menu AppID and falls back to the verif
   assert.deepEqual(callsOf(broken.launcher, 'openApp').map(call => call.args[0].target), ['Microsoft.WindowsNotepad_8wekyb3d8bbwe!App'])
   assert.ok(broken.logger.entries.some(entry => entry.level === 'warn' && entry.text.includes('listApps failed')))
 
-  // Discovery-only entries (taskmgr / wechat) cannot fall back: friendly error.
+  // Discovery-only entries (taskmgr / wechat) cannot fall back statically:
+  // the uncertain open is deferred to DSH instead of ending with a local error.
   const missingWechat = await broken.automation.handle('打开微信')
-  assert.equal(missingWechat.handled, true)
+  assert.equal(missingWechat.handled, false)
+  assert.equal(missingWechat.fallbackToDsh, true)
   assert.equal(missingWechat.skillId, 'app')
-  assert.match(missingWechat.answer, /读不到开始菜单/)
+  assert.equal(missingWechat.reason, 'discovery-failed')
+  assert.equal(missingWechat.answer, undefined)
   assert.deepEqual(callsOf(broken.launcher, 'openApp').map(call => call.args[0].target), ['Microsoft.WindowsNotepad_8wekyb3d8bbwe!App'])
   const missingTaskmgr = await broken.automation.handle('打开任务管理器')
-  assert.match(missingTaskmgr.answer, /读不到开始菜单/)
+  assert.equal(missingTaskmgr.handled, false)
+  assert.equal(missingTaskmgr.fallbackToDsh, true)
+  assert.equal(missingTaskmgr.skillId, 'app')
+  assert.equal(missingTaskmgr.reason, 'discovery-failed')
+  assert.equal(missingTaskmgr.answer, undefined)
   assert.equal(callsOf(broken.launcher, 'openApp').length, 1)
 })
 
@@ -155,9 +162,11 @@ test('微信 / WeChat and 任务管理器 resolve only from live discovery', asy
     },
   })
   const notFound = await withoutWechat.automation.handle('打开微信')
-  assert.equal(notFound.handled, true)
+  assert.equal(notFound.handled, false)
+  assert.equal(notFound.fallbackToDsh, true)
   assert.equal(notFound.skillId, 'app')
-  assert.match(notFound.answer, /没找到微信/)
+  assert.equal(notFound.reason, 'app-not-found')
+  assert.equal(notFound.answer, undefined)
   assert.deepEqual(callsOf(withoutWechat.launcher, 'openApp'), [])
 })
 
@@ -187,29 +196,31 @@ test('generic app discovery is safe, fuzzy and explains ambiguity', async (t) =>
     assertCleanData(assert, result.data)
   }
 
+  // Ambiguity is an uncertain case: do not pick one, do not end with a local
+  // "which one" question either — hand the request to the DSH desktop agent.
   launcher.reset()
   const ambiguous = await automation.handle('打开 Visual Studio')
-  assert.equal(ambiguous.handled, true)
+  assert.equal(ambiguous.handled, false)
+  assert.equal(ambiguous.fallbackToDsh, true)
   assert.equal(ambiguous.skillId, 'app')
-  assert.equal(ambiguous.data.reason, 'ambiguous')
+  assert.equal(ambiguous.reason, 'app-ambiguous')
+  assert.equal(ambiguous.answer, undefined)
   assert.equal(callsOf(launcher, 'openApp').length, 0)
-  assert.match(ambiguous.answer, /好几个相关的应用/)
-  for (const name of ['Visual Studio Code', 'Visual Studio 2022', 'Visual Studio Installer']) {
-    assert.ok(ambiguous.answer.includes(name), `should mention ${name}: ${ambiguous.answer}`)
-  }
-  assert.ok(Array.isArray(ambiguous.data.candidates))
-  assertCleanReply(assert, ambiguous.answer)
+  assert.deepEqual(Object.keys(ambiguous).sort(), ['fallbackToDsh', 'handled', 'ms', 'reason', 'skillId'])
 
+  // Unknown app: explicit deferral to DSH (no local "没找到" reply).
   launcher.reset()
   const unknown = await automation.handle('打开火星浏览器')
-  assert.equal(unknown.handled, true)
+  assert.equal(unknown.handled, false)
+  assert.equal(unknown.fallbackToDsh, true)
   assert.equal(unknown.skillId, 'app')
-  assert.match(unknown.answer, /没找到「火星浏览器」/)
-  assert.equal(unknown.data.reason, 'not-found')
+  assert.equal(unknown.reason, 'app-not-found')
+  assert.equal(unknown.answer, undefined)
   assert.equal(callsOf(launcher, 'openApp').length, 0)
-  assertCleanReply(assert, unknown.answer)
 
-  // Entries filtered as unsafe must never be launched, even when asked for by name.
+  // Entries filtered as unsafe must never be launched, even when asked for by
+  // name; because they are filtered out of discovery they end up as unknown and
+  // are deferred to DSH (which has its own tool-level safety policy).
   for (const phrase of [
     '打开卸载网易云音乐',
     '打开 Windows Memory Diagnostic',
@@ -221,11 +232,12 @@ test('generic app discovery is safe, fuzzy and explains ambiguity', async (t) =>
     const result = await automation.handle(phrase)
     assert.equal(callsOf(launcher, 'openApp').length, 0, `${phrase} must not launch anything`)
     assert.equal(callsOf(launcher, 'openUri').length, 0, `${phrase} must not open a URL`)
-    if (result.handled) {
-      assert.equal(result.skillId, 'app', phrase)
-      assert.equal(result.data.ok, false, phrase)
-      assertCleanReply(assert, result.answer)
-    }
+    assert.equal(result.handled, false, phrase)
+    // Most of these are recognized as an open request and explicitly deferred
+    // (fallbackToDsh:true). A very long target is rejected by the question/
+    // statement guard and falls back as a plain handled:false — both go to DSH.
+    if (result.fallbackToDsh !== undefined) assert.equal(result.fallbackToDsh, true, phrase)
+    assert.equal(result.answer, undefined, phrase)
   }
 })
 
@@ -349,31 +361,56 @@ test('close failures return gentle replies and never leak raw errors', async (t)
   assert.equal(JSON.stringify(failed).includes('denied'), false)
 })
 
-test('launch failures and discovery failures produce friendly replies without internal paths', async (t) => {
+test('launch and discovery failures explicitly defer to DSH without leaking internals', async (t) => {
   const failingOpen = newFixture(t, { openAppError: new Error('explorer failed at C:\\Windows\\explorer.exe') })
   const settings = await failingOpen.automation.handle('打开设置')
-  assert.equal(settings.handled, true)
+  assert.equal(settings.handled, false)
+  assert.equal(settings.fallbackToDsh, true)
   assert.equal(settings.skillId, 'app')
-  assert.equal(settings.answer, '我没能把设置打开，你可以手动试一下。')
-  assert.equal(settings.data.ok, false)
-  assertCleanReply(assert, settings.answer)
-  assertCleanData(assert, settings.data)
+  assert.equal(settings.reason, 'launch-failed')
+  assert.equal(settings.answer, undefined)
+  assert.equal(JSON.stringify(settings).includes('explorer'), false)
+  assert.equal(JSON.stringify(settings).includes('secret'), false)
 
   const generic = await failingOpen.automation.handle('打开网易云音乐')
-  assert.equal(generic.answer, '我没能把网易云音乐打开，你可以手动试一下。')
-  assertCleanReply(assert, generic.answer)
+  assert.equal(generic.handled, false)
+  assert.equal(generic.fallbackToDsh, true)
+  assert.equal(generic.skillId, 'app')
+  assert.equal(generic.reason, 'launch-failed')
+  assert.equal(generic.answer, undefined)
 
   const failingList = newFixture(t, { warm: false, listError: new Error('powershell failed at C:\\Windows\\System32\\WindowsPowerShell') })
   const genericDiscovery = await failingList.automation.handle('打开网易云音乐')
-  assert.equal(genericDiscovery.handled, true)
+  assert.equal(genericDiscovery.handled, false)
+  assert.equal(genericDiscovery.fallbackToDsh, true)
   assert.equal(genericDiscovery.skillId, 'app')
-  assert.equal(genericDiscovery.answer, '我暂时读不到开始菜单里的应用列表，稍后再试一次好吗？')
-  assertCleanReply(assert, genericDiscovery.answer)
-  assertCleanData(assert, genericDiscovery.data)
+  assert.equal(genericDiscovery.reason, 'discovery-failed')
+  assert.equal(genericDiscovery.answer, undefined)
   const wechatDiscovery = await failingList.automation.handle('打开微信')
-  assert.equal(wechatDiscovery.answer, '我暂时读不到开始菜单，等一下再让我打开试试好吗？')
-  assertCleanReply(assert, wechatDiscovery.answer)
+  assert.equal(wechatDiscovery.handled, false)
+  assert.equal(wechatDiscovery.fallbackToDsh, true)
+  assert.equal(wechatDiscovery.skillId, 'app')
+  assert.equal(wechatDiscovery.reason, 'discovery-failed')
+  assert.equal(wechatDiscovery.answer, undefined)
   assert.equal(JSON.stringify(wechatDiscovery).includes('powershell'), false)
+
+  // Browser-open failures also defer instead of ending with a local apology.
+  const failingUri = newFixture(t, { openUriError: new Error('explorer failed at C:\\Windows\\explorer.exe') })
+  const browser = await failingUri.automation.handle('打开浏览器')
+  assert.equal(browser.handled, false)
+  assert.equal(browser.fallbackToDsh, true)
+  assert.equal(browser.skillId, 'app')
+  assert.equal(browser.reason, 'launch-failed')
+  const site = await failingUri.automation.handle('打开百度')
+  assert.equal(site.handled, false)
+  assert.equal(site.fallbackToDsh, true)
+  assert.equal(site.skillId, 'web')
+  assert.equal(site.reason, 'launch-failed')
+  const search = await failingUri.automation.handle('搜索一下天气')
+  assert.equal(search.handled, false)
+  assert.equal(search.fallbackToDsh, true)
+  assert.equal(search.skillId, 'web')
+  assert.equal(search.reason, 'launch-failed')
 })
 
 test('curated apps with a static fallback never wait for a cold Start-menu discovery', async (t) => {
@@ -421,7 +458,7 @@ test('curated apps with a static fallback never wait for a cold Start-menu disco
   assert.deepEqual(callsOf(cold.launcher, 'openApp').map(call => call.args[0].target), ['Microsoft.WindowsNotepad_8wekyb3d8bbwe!App'])
 })
 
-test('discovery-dependent opens wait only within the routing budget and then ask to retry', async (t) => {
+test('discovery-dependent opens wait only within the routing budget, then defer to DSH', async (t) => {
   const slow = makeAutomation(t, {
     launcherOptions: { apps: APPS, warm: false, listDelayMs: 600 },
     config: { maxSkillMs: 1600 }, // budget = 1600 - 1500 = 100ms
@@ -429,14 +466,13 @@ test('discovery-dependent opens wait only within the routing budget and then ask
   let started = Date.now()
   const first = await slow.automation.handle('打开微信')
   const elapsed = Date.now() - started
-  assert.equal(first.handled, true)
+  assert.equal(first.handled, false)
+  assert.equal(first.fallbackToDsh, true)
   assert.equal(first.skillId, 'app')
-  assert.equal(first.data.ok, false)
-  assert.equal(first.data.reason, 'discovery-pending')
-  assert.match(first.answer, /还在读取开始菜单/)
+  assert.equal(first.reason, 'discovery-pending')
+  assert.equal(first.answer, undefined)
   assert.ok(elapsed >= 70 && elapsed < 600, `budget wait took ${elapsed}ms (expected about 100ms)`)
   assert.equal(callsOf(slow.launcher, 'openApp').length, 0)
-  assertCleanReply(assert, first.answer)
 
   // The background discovery finishes and fills the cache; the next attempt is instant.
   await sleep(650)
@@ -449,26 +485,31 @@ test('discovery-dependent opens wait only within the routing budget and then ask
   assert.equal(callsOf(slow.launcher, 'listApps').length, 0, 'the now-warm cache should answer from peekApps')
   assert.deepEqual(callsOf(slow.launcher, 'openApp').map(call => call.args[0].target), ['D:\\Program Files\\Tencent\\Weixin\\Weixin.exe'])
 
-  // Generic app names go through the same bounded wait.
+  // Generic app names go through the same bounded wait and deferral.
   const slowGeneric = makeAutomation(t, {
     launcherOptions: { apps: APPS, warm: false, listDelayMs: 600 },
     config: { maxSkillMs: 1600 },
   })
   started = Date.now()
   const generic = await slowGeneric.automation.handle('打开网易云音乐')
-  assert.equal(generic.data.reason, 'discovery-pending')
+  assert.equal(generic.handled, false)
+  assert.equal(generic.fallbackToDsh, true)
+  assert.equal(generic.skillId, 'app')
+  assert.equal(generic.reason, 'discovery-pending')
   assert.ok(Date.now() - started < 600)
   assert.equal(callsOf(slowGeneric.launcher, 'openApp').length, 0)
 
-  // A 1s budget leaves zero milliseconds for optional discovery: answer immediately.
+  // A 1s budget leaves zero milliseconds for optional discovery: defer immediately.
   const tiny = makeAutomation(t, {
     launcherOptions: { apps: APPS, warm: false, listDelayMs: 300 },
     config: { maxSkillMs: 1000 },
   })
   started = Date.now()
   const immediate = await tiny.automation.handle('打开任务管理器')
-  assert.equal(immediate.handled, true)
-  assert.equal(immediate.data.reason, 'discovery-pending')
+  assert.equal(immediate.handled, false)
+  assert.equal(immediate.fallbackToDsh, true)
+  assert.equal(immediate.skillId, 'app')
+  assert.equal(immediate.reason, 'discovery-pending')
   assert.ok(Date.now() - started < 100, `expected no waiting with a 1s budget, got ${Date.now() - started}ms`)
 })
 
@@ -476,7 +517,7 @@ test('all app replies pass the spoken-copy hygiene checks', async (t) => {
   const { automation } = newFixture(t)
   const phrases = [
     '打开设置', '打开终端', '打开资源管理器', '打开记事本', '打开计算器', '打开画图', '打开浏览器', '打开Edge',
-    '打开微信', '打开任务管理器', '打开QQ', '打开网易云音乐', '打开 Visual Studio', '打开火星浏览器', '打开网易云音乐客户端',
+    '打开微信', '打开任务管理器', '打开QQ', '打开网易云音乐', '打开网易云音乐客户端',
     '关闭记事本', '关闭计算器', '关闭画图', '关闭任务管理器', '关闭微信', '关闭所有应用', '关闭',
   ]
   for (const phrase of phrases) {
@@ -484,6 +525,15 @@ test('all app replies pass the spoken-copy hygiene checks', async (t) => {
     assert.equal(result.handled, true, phrase)
     assertCleanReply(assert, result.answer)
     assertCleanData(assert, result.data)
+  }
+  // Uncertain opens are deferrals: no answer, no internal data, only the contract fields.
+  for (const phrase of ['打开 Visual Studio', '打开火星浏览器']) {
+    const result = await automation.handle(phrase)
+    assert.equal(result.handled, false, phrase)
+    assert.equal(result.fallbackToDsh, true, phrase)
+    assert.equal(result.skillId, 'app', phrase)
+    assert.equal(result.answer, undefined, phrase)
+    assert.deepEqual(Object.keys(result).sort(), ['fallbackToDsh', 'handled', 'ms', 'reason', 'skillId'], phrase)
   }
   await sleep(1)
 })

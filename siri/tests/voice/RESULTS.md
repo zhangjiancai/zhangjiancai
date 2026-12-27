@@ -1,4 +1,6 @@
-# Siri语音验收结果（task-2）
+# Siri语音验收结果
+
+> **2.1 更新（2026-12-27 晚，当前有效）**：既有 TTS/STT 基线在本轮重新跑过 **34/34**；新增唤醒/主动聆听回归：唤醒 + VAD 单测 **20/20**（`tests/wake/wake-match.test.mjs`、`tests/wake/wake-vad.test.mjs`、`tests/voice/voice-vad.test.mjs`）；`active-listen-e2e` 正常与 **轻声（RMS≈0.012，正常 16% 振幅）** 通过（轻铃 490ms、铃后约 206–210ms 开麦、转写「现在几点了？」无杂音）；`wake-launch-e2e` 通过；主进程完整飞行排队回归 `tests/e2e/wake-launch-main.mjs` 通过（唤醒在飞行中排队、落地后补发、DSH 答北京）；`tests/e2e/wake.mjs` 转写「中国的首都是哪里？」→ DSH 答北京，带命令唤醒不开主动采集。根因与修复见项目根 `README.md` 与 `docs/ARCHITECTURE.md` §5；下方为 2.0 的 STT/TTS 基线记录（仍有效）。
 
 - 日期：2026-12-27（Asia/Shanghai）
 - 环境：Windows / Node `v24.22.3`；普通 Node 子进程运行原生模块，未把原生 addon 加载进 Electron。

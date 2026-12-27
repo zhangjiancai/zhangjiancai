@@ -5,7 +5,7 @@
  * `ctx.now` may be a function returning a Date, a Date, or a timestamp.
  */
 
-const { prepareText, resolveNow } = require('./lib/text.cjs')
+const { commandCandidates, resolveNow } = require('./lib/text.cjs')
 
 const TIMEZONE = 'Asia/Shanghai'
 const WEEKDAYS = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六']
@@ -50,11 +50,12 @@ function periodFor(hour) {
 }
 
 function match(rawText) {
-  const text = prepareText(rawText)
-  if (!text) return null
-  if (TIME_RE.test(text) || CLOCK_RE.test(text)) return { kind: 'time' }
-  if (DATE_RE.test(text)) return { kind: 'date', withWeekday: /星期几|周几|礼拜几/u.test(text) }
-  if (WEEKDAY_RE.test(text)) return { kind: 'weekday' }
+  for (const text of commandCandidates(rawText)) {
+    if (!text) continue
+    if (TIME_RE.test(text) || CLOCK_RE.test(text)) return { kind: 'time' }
+    if (DATE_RE.test(text)) return { kind: 'date', withWeekday: /星期几|周几|礼拜几/u.test(text) }
+    if (WEEKDAY_RE.test(text)) return { kind: 'weekday' }
+  }
   return null
 }
 

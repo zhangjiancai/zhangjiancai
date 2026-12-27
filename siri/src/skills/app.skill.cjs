@@ -8,7 +8,7 @@
  * entries (uninstallers, reset tools, diagnostics…) are filtered out.
  */
 
-const { prepareText, stripTrailingParticles, stripAppSuffix, normalizeKey } = require('./lib/text.cjs')
+const { commandCandidates, stripTrailingParticles, stripAppSuffix, normalizeKey } = require('./lib/text.cjs')
 const {
   DEFAULT_HOME_URL,
   findLaunchEntry,
@@ -24,8 +24,13 @@ const CLOSE_RE = /^(?:关闭|关掉|关一下|关了|退出|结束)\s*(.*)$/u
 const BARE_CLOSE_RE = /^关(?:一下|下)?\s*(.+)$/u
 const BA_CLOSE_RE = /^把\s*(.+?)\s*(?:给)?\s*(?:关掉|关了|关闭|退出|关一下|关掉吧|关了吧|关)\s*$/u
 
-const QUESTION_RE = /[?？]|为什么|为啥|怎么|如何|是不是|能不能|可不可以|有没有|是什么|什么意思|什么东西|什么呀|什么啊|几点|哪(?:个|些|里|儿|种|边)|多少|吗$|呢$/u
+const QUESTION_RE = /[?？]|为什么|为啥|怎么|如何|怎样|咋|是不是|能不能|可不可以|有没有|是什么|什么意思|什么东西|有什么用|有啥用|干嘛|干什么|怎么回事|怎么办|哪(?:个|些|里|儿|种|边)|多少|几点|吗$|呢$|么$/u
+// Targets that read like a knowledge question or explanation, not a command:
+// "打开记事本有什么用", "打开任务管理器的方法", "打开记事本就是这样".
+const NON_COMMAND_TARGET_RE = /(?:的)?(?:方法|步骤|教程|用法|技巧|区别|原因|原理)|就是这样|那样|就可以|就行|即可/u
 const GENERIC_APP_TARGETS = new Set(['应用', '软件', '程序', 'app', '应用程序', '客户端', '一个应用', '一个软件', '某个应用'])
+const DEVICE_PREFIX_RE = /^(?:我(?:的)?)?(?:这台)?电脑(?:上|里|中)(?:的)?\s*/u
+const DEMONSTRATIVE_RE = /^(?:那个|这个)\s*/u
 
 function cleanupTarget(raw) {
   let text = String(raw ?? '').trim()
@@ -34,7 +39,19 @@ function cleanupTarget(raw) {
   return text.replace(/\s+/gu, ' ').trim()
 }
 
-/** Lookup variants for aliases/suffixes: "微信吧" -> "微信", "微信应用" -> "微信". */
+function stripDevicePrefix(value) {
+  return String(value ?? '').trim().replace(DEVICE_PREFIX_RE, '').trim()
+}
+
+function stripDemonstrative(value) {
+  return String(value ?? '').trim().replace(DEMONSTRATIVE_RE, '').trim()
+}
+
+/**
+ * Lookup variants for aliases/suffixes/device phrases:
+ * "微信吧" -> "微信"; "微信应用" -> "微信";
+ * "电脑上的记事本吧" -> "记事本"; "电脑上的那个计算器" -> "计算器".
+ */
 function candidateTargets(raw) {
   const base = cleanupTarget(raw)
   const list = []
@@ -42,14 +59,25 @@ function candidateTargets(raw) {
     const key = String(value ?? '').trim()
     if (key && !list.includes(key)) list.push(key)
   }
-  const noLeadingAppWord = base.replace(/^(?:应用程序|应用软件|应用|软件|程序)\s*/u, '').trim()
-  add(base)
-  add(noLeadingAppWord)
-  add(stripAppSuffix(base))
-  add(stripTrailingParticles(base))
-  add(stripTrailingParticles(stripAppSuffix(base)))
-  add(stripAppSuffix(stripTrailingParticles(base)))
-  add(stripTrailingParticles(noLeadingAppWord))
+  const expand = (value) => {
+    const original = String(value ?? '').trim()
+    if (!original) return
+    const noLeadingAppWord = original.replace(/^(?:应用程序|应用软件|应用|软件|程序)\s*/u, '').trim() || original
+    add(original)
+    add(noLeadingAppWord)
+    add(stripAppSuffix(original))
+    add(stripTrailingParticles(original))
+    add(stripTrailingParticles(stripAppSuffix(original)))
+    add(stripAppSuffix(stripTrailingParticles(original)))
+    add(stripTrailingParticles(noLeadingAppWord))
+    add(stripAppSuffix(noLeadingAppWord))
+  }
+  expand(base)
+  // "打开电脑上的记事本吧" / "把电脑上的那个记事本关掉".
+  const withoutDevice = stripDemonstrative(stripDevicePrefix(base))
+  if (withoutDevice && withoutDevice !== base) expand(withoutDevice)
+  const withoutDemonstrative = stripDemonstrative(base)
+  if (withoutDemonstrative && withoutDemonstrative !== base) expand(withoutDemonstrative)
   return list
 }
 
@@ -57,7 +85,7 @@ function looksLikeQuestion(target) {
   const value = String(target ?? '').trim()
   if (!value) return false
   if (value.length > 48) return true
-  return QUESTION_RE.test(value)
+  return QUESTION_RE.test(value) || NON_COMMAND_TARGET_RE.test(value)
 }
 
 function isGenericAppTarget(target) {
@@ -71,10 +99,7 @@ function warn(ctx, message, error) {
   } catch { /* logging is best effort */ }
 }
 
-function match(rawText) {
-  const text = prepareText(rawText)
-  if (!text) return null
-
+function matchCommand(text) {
   let m = text.match(BA_CLOSE_RE)
   if (m) {
     const target = cleanupTarget(m[1])
@@ -121,6 +146,16 @@ function match(rawText) {
   return null
 }
 
+function match(rawText) {
+  // Noisy transcripts: try the cleaned whole sentence first, then later
+  // sentences / comma-separated clauses ("日本。打开记事本。").
+  for (const text of commandCandidates(rawText)) {
+    const matched = matchCommand(text)
+    if (matched) return matched
+  }
+  return null
+}
+
 function pickHomeUrl(value) {
   const text = typeof value === 'string' ? value.trim() : ''
   if (text) {
@@ -132,19 +167,29 @@ function pickHomeUrl(value) {
   return DEFAULT_HOME_URL
 }
 
-function openFailure(name) {
-  return {
-    answer: `我没能把${name}打开，你可以手动试一下。`,
-    data: { action: 'open', target: name, ok: false, reason: 'launch-failed' },
-  }
+// Explicit DSH deferral: the local fast path recognized an OPEN request but
+// cannot finish it reliably. The router turns this into
+// { handled:false, fallbackToDsh:true, skillId, reason, ms }, so main's
+// existing `handled && answer` check falls through to the DSH desktop agent.
+function deferToDsh(reason) {
+  return { handled: false, fallbackToDsh: true, reason }
+}
+
+function openFailure() {
+  return deferToDsh('launch-failed')
 }
 
 async function openViaDescriptor(ctx, entry, target, displayName) {
+  let result
   try {
-    await ctx.launcher.openApp({ id: entry.id, name: entry.name, kind: entry.kind, target })
+    result = await ctx.launcher.openApp({ id: entry.id, name: entry.name, kind: entry.kind, target })
   } catch (error) {
     warn(ctx, `openApp(${entry.id}) failed`, error)
-    return openFailure(displayName)
+    return openFailure()
+  }
+  if (result && result.ok === false) {
+    warn(ctx, `openApp(${entry.id}) returned not-ok`)
+    return openFailure()
   }
   return { answer: `好的，正在打开${displayName}。`, data: { action: 'open', target: displayName, ok: true } }
 }
@@ -198,13 +243,6 @@ async function readAppsWithinBudget(ctx, launcher) {
   }
 }
 
-function pendingDiscoveryAnswer(targetName) {
-  return {
-    answer: '我还在读取开始菜单，等几秒再让我打开一次好吗？',
-    data: { action: 'open', target: targetName || null, ok: false, reason: 'discovery-pending' },
-  }
-}
-
 async function executeOpen(ctx, rawTarget) {
   const launcher = ctx.launcher
   const raw = cleanupTarget(rawTarget)
@@ -222,15 +260,14 @@ async function executeOpen(ctx, rawTarget) {
   if (entry) {
     if (entry.kind === 'browser') {
       const home = pickHomeUrl(ctx.config && ctx.config.homeUrl)
+      let opened
       try {
-        await launcher.openUri(home)
+        opened = await launcher.openUri(home)
       } catch (error) {
         warn(ctx, 'openUri(home) failed', error)
-        return {
-          answer: '浏览器没能打开，等一会儿再试一次好吗？',
-          data: { action: 'open', target: '浏览器', ok: false, reason: 'launch-failed' },
-        }
+        return deferToDsh('launch-failed')
       }
+      if (opened && opened.ok === false) return deferToDsh('launch-failed')
       return { answer: '好的，正在打开浏览器。', data: { action: 'open', target: '浏览器', ok: true } }
     }
 
@@ -282,37 +319,29 @@ async function executeOpen(ctx, rawTarget) {
 
     // Discovery-only entries (taskmgr, wechat): no portable static AppID.
     if (discovered) {
+      let opened
       try {
-        await launcher.openApp({ id: entry.id, name: entry.name, kind: 'appId', target: discovered.appId })
+        opened = await launcher.openApp({ id: entry.id, name: entry.name, kind: 'appId', target: discovered.appId })
       } catch (error) {
         warn(ctx, `openApp(${entry.id}) failed`, error)
-        return openFailure(entry.name)
+        return openFailure()
       }
+      if (opened && opened.ok === false) return openFailure()
       return { answer: `好的，正在打开${entry.name}。`, data: { action: 'open', target: entry.name, ok: true } }
     }
-    if (discoveryOutcome && discoveryOutcome.status === 'timeout') return pendingDiscoveryAnswer(entry.name)
-    if (discoveryOutcome && discoveryOutcome.status === 'error') {
-      return {
-        answer: '我暂时读不到开始菜单，等一下再让我打开试试好吗？',
-        data: { action: 'open', target: entry.name, ok: false, reason: 'discovery-failed' },
-      }
-    }
-    return {
-      answer: `我在开始菜单里没找到${entry.name}，它可能还没有安装。`,
-      data: { action: 'open', target: entry.name, ok: false, reason: 'not-found' },
-    }
+    // Uncertain cases defer to DSH instead of ending with a local "not found".
+    if (discoveryOutcome && discoveryOutcome.status === 'timeout') return deferToDsh('discovery-pending')
+    if (discoveryOutcome && discoveryOutcome.status === 'error') return deferToDsh('discovery-failed')
+    return deferToDsh('app-not-found')
   }
 
   // Generic app name: consult the live Start-menu list within the budget.
   const outcome = await readAppsWithinBudget(ctx, launcher)
   if (outcome.status === 'error') {
     warn(ctx, 'listApps failed', outcome.error)
-    return {
-      answer: '我暂时读不到开始菜单里的应用列表，稍后再试一次好吗？',
-      data: { action: 'open', target: raw, ok: false, reason: 'discovery-failed' },
-    }
+    return deferToDsh('discovery-failed')
   }
-  if (outcome.status === 'timeout') return pendingDiscoveryAnswer(raw)
+  if (outcome.status === 'timeout') return deferToDsh('discovery-pending')
   const apps = outcome.apps
 
   let found = matchStartApp(apps, raw)
@@ -325,27 +354,22 @@ async function executeOpen(ctx, rawTarget) {
 
   if (found.status === 'match') {
     const display = cleanDisplayName(found.app.name) || raw
+    let opened
     try {
-      await launcher.openApp({ id: 'startapp', name: display, kind: 'appId', target: found.app.appId })
+      opened = await launcher.openApp({ id: 'startapp', name: display, kind: 'appId', target: found.app.appId })
     } catch (error) {
       warn(ctx, 'openApp(startapp) failed', error)
-      return openFailure(display)
+      return openFailure()
     }
+    if (opened && opened.ok === false) return openFailure()
     return { answer: `好的，正在打开${display}。`, data: { action: 'open', target: display, ok: true } }
   }
 
-  if (found.status === 'ambiguous') {
-    const names = found.candidates.slice(0, 3)
-    return {
-      answer: `我找到了好几个相关的应用，你是想打开${names.join('、')}中的哪一个？`,
-      data: { action: 'open', target: raw, ok: false, reason: 'ambiguous', candidates: names },
-    }
-  }
-
-  return {
-    answer: `我在开始菜单里没找到「${raw}」。你可以换个全名再试试。`,
-    data: { action: 'open', target: raw, ok: false, reason: 'not-found' },
-  }
+  // Ambiguity / no match: leave it to the DSH desktop agent, which can clarify
+  // or find the program with real tools; the local fast path must not end the
+  // conversation with "没找到 / 办不成".
+  if (found.status === 'ambiguous') return deferToDsh('app-ambiguous')
+  return deferToDsh('app-not-found')
 }
 
 async function executeClose(ctx, rawTarget) {

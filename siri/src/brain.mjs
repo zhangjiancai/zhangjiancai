@@ -18,7 +18,8 @@
  *       {"type":"cancelled","id",...} / {"type":"newSession",...} / {"type":"pong",...}
  *
  * 设计要点：
- *  - profile: sdk-preset + patches/siri-chat.patch.yml（默认 chat 预设，人设为Siri）；
+ *  - profile: sdk-preset + patches/siri-agent.patch.yml（Siri 桌面智能体预设，
+ *    带 pwsh/文件/联网工具；DSH 可以直接操作电脑）；
  *    使用本机 DSH 源码的 SDK 客户端与 DSH 账号登录态（~/.dsh）。
  *  - SDK 没有 token 级 delta：run() 结束后一次性 final；在此之前只发状态。
  *  - 同一时刻只跑一个提问，其余排队；取消/新会话/出错时关闭旧 harness，
@@ -63,7 +64,11 @@ const MAX_TOKENS = positiveInt(ENV.SIRI_BRAIN_MAX_TOKENS, 2048);
 const RAW_EFFORT = (ENV.SIRI_BRAIN_REASONING ?? 'low').trim().toLowerCase();
 const REASONING_EFFORT = ['off', 'low', 'high', 'max'].includes(RAW_EFFORT) ? RAW_EFFORT : undefined;
 const SDK_CLIENT = resolveSdkClient();
-const PATCH_FILE = path.resolve(ENV.SIRI_BRAIN_PATCH || path.join(ROOT, 'patches', 'siri-chat.patch.yml'));
+const PATCH_FILE = path.resolve(ENV.SIRI_BRAIN_PATCH || path.join(ROOT, 'patches', 'siri-agent.patch.yml'));
+const PRESET = PROFILE === 'sdk-preset' ? 'siri' : null;
+// 语音桌面助手无人值守，不能停下来等终端审批；DSH 工具在用户明确要求时
+// 需要真正执行。人设与工具目录仍由启动补丁限定，不扩大到子代理等无关能力。
+const PERMISSION_MODE = ENV.SIRI_BRAIN_PERMISSION_MODE || 'danger-full-access';
 const DSH_BIN = ENV.SIRI_DSH_BIN || ENV.DSH_BIN || undefined;
 const DSH_HOME = path.resolve(
   ENV.SIRI_BRAIN_DSH_HOME || ENV.DSH_HOME || path.join(os.homedir(), '.dsh'),
@@ -276,6 +281,7 @@ function buildDshEnv() {
     'ELECTRON_RUN_AS_NODE', 'ELECTRON_NO_ATTACH_CONSOLE', 'NODE_OPTIONS',
   ]) delete env[key];
   env.DSH_HOME = DSH_HOME;
+  env.DSH_PERMISSION_MODE = PERMISSION_MODE;
   return env;
 }
 
@@ -302,9 +308,9 @@ function makeHarness(mod) {
 function emitReady(rt) {
   const info = {
     type: 'ready',
-    detail: `Siri大脑已就绪（${PROFILE}${PROFILE === 'sdk-preset' ? ' · chat 预设' : ''} · ${PROVIDER} / ${MODEL}）`,
+    detail: `Siri大脑已就绪（${PROFILE}${PRESET ? ' · Siri 桌面智能体（可操作电脑）' : ''} · ${PROVIDER} / ${MODEL}）`,
     profile: PROFILE,
-    preset: PROFILE === 'sdk-preset' ? 'chat' : null,
+    preset: PRESET,
     provider: PROVIDER,
     model: MODEL,
     reasoningEffort: REASONING_EFFORT ?? 'default',
@@ -821,7 +827,7 @@ function handlePing(id) {
     queued: queue.length,
     sessionId: currentSessionId,
     profile: PROFILE,
-    preset: PROFILE === 'sdk-preset' ? 'chat' : null,
+    preset: PRESET,
     provider: PROVIDER,
     model: MODEL,
     reasoningEffort: REASONING_EFFORT ?? 'default',

@@ -28,6 +28,7 @@ const { SpeechService } = require('./main/services/speech.service.cjs')
 
 const APP_NAME = 'Siri'
 const APP_ID = 'com.siri.desktop'
+const BRAIN_GENERATION = 'siri-desktop-agent-v1'
 const ROOT = path.resolve(__dirname, '..')
 
 app.setName('Siri')
@@ -132,6 +133,7 @@ let activeAskIds = new Set()
 let doneTimers = new Set()
 let automationService = null
 let lastWakeError = null
+let pendingWakeDuringLaunch = null
 
 function info() {
   const w = winSrv?.describe() || { expanded: false, hidden: false, launching: false }
@@ -285,6 +287,7 @@ async function handleAsk(payload) {
     }
     if (!activeAskIds.has(id)) return { id, cancelled: true }
     if (local && local.handled && local.answer) {
+      logInfo('routed to local fast path', { skillId: local.skillId || null, ms: local.ms ?? null })
       publishAnswer({
         id,
         text: String(local.answer),
@@ -295,9 +298,13 @@ async function handleAsk(payload) {
       })
       return { id, local: true, skillId: local.skillId || null }
     }
+    if (local && local.fallbackToDsh) {
+      logInfo('local fast path deferred to DSH', { skillId: local.skillId || null, reason: local.reason || null, ms: local.ms ?? null })
+    }
   }
 
   if (!activeAskIds.has(id)) return { id, cancelled: true }
+  logInfo('routed to DSH desktop agent', { chars: text.length })
   emit({ kind: 'status', id, state: 'thinking', detail: null })
   brainSvc.ask({ id, text, sessionId: state.sessionId || undefined })
   return { id, queued: true }
@@ -337,7 +344,9 @@ function newSession() {
 function expandFromSystem(reason, { command = null, source = 'system' } = {}) {
   if (!winSrv || winSrv.isLaunching()) return { expanded: false, launching: true }
   const wasHidden = winSrv.showOrb().wasHidden
-  if (wasHidden || command !== null) {
+  // 语音唤醒即使灵珠还看得见（只是心语幕收拢了）也必须通知渲染层：
+  // 只展开面板而不播放轻铃/开始聆听，是“说 Siri 没反应”的一个隐蔽来源。
+  if (wasHidden || command !== null || source === 'voice') {
     winSrv.send({ kind: 'wake', reason, source, command: command || null, fromHidden: wasHidden })
   }
   const res = winSrv.expandPanel(reason)
@@ -352,9 +361,19 @@ function toggleFromSystem() {
 
 function handleWakeDetected(payload) {
   if (!state.wakeEnabled) return { ignored: true, reason: 'wake-disabled' }
-  if (winSrv.isLaunching()) return { ignored: true, reason: 'launching' }
   let command = String(payload?.command || '').trim().slice(0, 1500)
   command = command.replace(/^[,，、。.!！?？\s]+/, '').trim()
+  if (winSrv.isLaunching()) {
+    // 起飞慢动画约 4 秒；用户很可能在刚点开/刚启动时就开口。不要丢掉这次唤醒，
+    // 先记下（多次只保留最新），落地后立刻展开并交给正常语音流程。
+    pendingWakeDuringLaunch = {
+      command,
+      transcript: String(payload?.transcript || '').slice(0, 300),
+      at: Date.now(),
+    }
+    logInfo('wake queued during launch', { command: command || '(listen)', transcript: String(payload?.transcript || '').slice(0, 120) })
+    return { queued: true, reason: 'launching' }
+  }
   logInfo('wake detected', { command: command || '(listen)', transcript: String(payload?.transcript || '').slice(0, 120) })
   return expandFromSystem('voice', { command: command || null, source: 'voice' })
 }
@@ -630,6 +649,11 @@ async function boot() {
   logSkills = logger.child(logger.files.skills)
   store = new JsonStore(path.join(stateDir, 'state.json'), defaultState(config), logger)
   state = store.load()
+  if (state.brainGeneration !== BRAIN_GENERATION) {
+    if (state.sessionId) logInfo('DSH preset upgraded; dropping the legacy chat-only session once')
+    state.brainGeneration = BRAIN_GENERATION
+    state.sessionId = null
+  }
   if (!state.voiceName) state.voiceName = config.voice.defaultVoice
   if (typeof state.wakeEnabled !== 'boolean') state.wakeEnabled = config.wake.enabledByDefault
   if (typeof state.autoHideEnabled !== 'boolean') state.autoHideEnabled = true
@@ -652,7 +676,19 @@ async function boot() {
     initialLaunch, initialHidden,
     onAnchorChange: () => store.save(state),
   })
-  winSrv.on('state', () => rebuildTrayMenu())
+  winSrv.on('state', () => {
+    rebuildTrayMenu()
+    if (pendingWakeDuringLaunch && !winSrv.isLaunching()) {
+      const queued = pendingWakeDuringLaunch
+      pendingWakeDuringLaunch = null
+      if (state.wakeEnabled && Date.now() - queued.at < 10000) {
+        logInfo('launch landed; delivering queued wake', { waitedMs: Date.now() - queued.at, command: queued.command || '(listen)' })
+        setImmediate(() => {
+          try { handleWakeDetected(queued) } catch (error) { logInfo('queued wake failed:', error?.message || error) }
+        })
+      }
+    }
+  })
   winSrv.on('renderer-log', line => logger.child(logger.files.renderer).raw(line))
   winSrv.on('collapsed', ({ reason }) => {
     if (reason !== 'relaunch') stopSpeech(reason)

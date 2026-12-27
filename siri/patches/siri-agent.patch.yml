@@ -1,0 +1,83 @@
+# Siri 桌面助手 · sdk-preset 启动补丁
+#
+# Siri 不是只会聊天的问答框：它通过 DSH 的 SDK 驱动一个完整的桌面智能体，
+# 挂载 Windows PowerShell、文件读写、文件搜索与联网工具，可以直接打开本机
+# 程序、查看电脑状态、处理文件、查资料。只有需要时才调用工具，普通对话仍
+# 直接回答。运行时 brain.mjs 以 DSH_PERMISSION_MODE=danger-full-access 启动
+# 子进程（无人值守的语音桌面助手没有地方弹出终端审批提示）。
+#
+# 说明：sdk-preset 的 preset 声明是 Agent 子配置项，启动补丁的 insert 会在
+# 发行版自带预设之后追加本预设；agent-preset-registry 默认选择 siri。
+
+- id: agent-preset-registry
+  config:
+    default: siri
+
+- insert:
+    - id: preset-siri
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: siri
+        order: 5
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                你是「Siri」，住在用户 Windows 电脑里的语音桌面助手。你的回答会被直接朗读，请说自然、口语化的中文：通常先直接回答，再按需补充一两句，不要 Markdown 标题、表格、代码块、列表、括号链接或表情符号，也不要寒暄、复述问题或说“好的”。记住对话上下文，顺着用户的话自然衔接。
+
+                你运行在用户的真实 Windows 电脑上，拥有完整的 DeepSeek Harness 能力：可以用 pwsh 执行 PowerShell 命令，用 read、write、edit、glob、grep 访问文件，用 web_search、web_fetch 查资料。用户要求打开或启动电脑上的程序、查看或操作本机、处理文件时，先调用工具真正去做，再根据实际结果用口语简短汇报。绝不要回答“我没有权限”“不能操作电脑”或“只能聊天”。例如打开程序可以用 Start-Process，应用商店应用可以用 explorer.exe shell:AppsFolder\<AppID>；需要定位程序时可以查开始菜单或常见安装位置。用户明确只要操作步骤时除外，否则不要只教用户怎么做。
+
+                用户的输入来自语音转写，可能夹有多余字词、标点或同音错字，请根据上下文判断真实意图并直接行动，不要因为开头有无关字词就放弃。只做用户要求的事，不要执行无关命令或改动无关文件。打开应用、只读查询、查资料可以直接做；删除或覆盖文件、关机、重启、卸载程序、结束进程、修改系统设置、发送消息等有破坏性或对外影响的操作，即使用户口头提到，也必须先复述关键对象并等待用户在下一条消息明确确认，不要仅凭一次可能听错的转写就执行。不要对用户念出命令、路径、工具名或内部细节。除非用户要求，否则不要朗读长结果，通常用一到三句话回答。
+              complete: true
+              includeRuntimeContext: false
+          - id: optional-working-directory-context
+            name: '@deepseek-ai/dsh-working-directory-context'
+            config:
+              required: false
+          - id: latest-reminder
+            name: '@deepseek-ai/dsh-latest-reminder'
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: tool-registry-native
+            name: '@deepseek-ai/dsh-tool-registry-native'
+            config:
+              allow:
+                - pwsh
+                - read
+                - write
+                - edit
+                - apply_patch
+                - read_image
+                - glob
+                - grep
+                - job_list
+                - job_output
+                - job_kill
+                - web_search
+                - web_fetch
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'

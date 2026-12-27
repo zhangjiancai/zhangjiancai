@@ -77,7 +77,7 @@ function recordAnswer(target, { id, kind, prompt, sentSessionId, response }) {
 }
 
 try {
-  console.log('[smoke] 启动真实大脑桥（sdk-preset / chat / deepseek-account / deepseek-flash / reasoning=low）…');
+  console.log('[smoke] 启动真实大脑桥（sdk-preset / siri 桌面智能体 / deepseek-account / deepseek-flash / reasoning=low）…');
   client = new BrainClient({ label: 'smoke-main', env: { SIRI_BRAIN_REASONING: 'low' } }).start();
 
   const ready = await client.waitFor(message => message.type === 'ready', {
@@ -101,7 +101,7 @@ try {
   console.log(`[smoke] ready：${ready.detail}；握手 ${ready.warmMs}ms，进程起到就绪 ${ready.startupMs}ms`);
   check('冷启动输出 ready，profile/preset/provider/model 正确', () => {
     assert.equal(ready.profile, 'sdk-preset');
-    assert.equal(ready.preset, 'chat');
+    assert.equal(ready.preset, 'siri');
     assert.equal(ready.provider, 'deepseek-account');
     assert.equal(ready.model, 'deepseek-flash');
     assert.ok(Number.isFinite(ready.startupMs) && ready.startupMs > 0);

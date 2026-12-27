@@ -172,7 +172,32 @@ class IntentRouter {
         if (!isPlainObject(outcome)) {
           throw invalidResult('SKILL_INVALID_RESULT', 'execute must resolve to a plain object')
         }
-        if (outcome.handled === false) continue // skill abstained
+        if (outcome.fallbackToDsh !== undefined && typeof outcome.fallbackToDsh !== 'boolean') {
+          throw invalidResult('SKILL_INVALID_RESULT', 'fallbackToDsh must be a boolean when provided')
+        }
+        if (outcome.handled === false) {
+          // Explicit deferral for the uncertain cases: unknown/ambiguous app,
+          // discovery or launch failure. `{ handled:false, fallbackToDsh:true,
+          // reason?, data? }` ends the local chain immediately and is returned
+          // as { handled:false, fallbackToDsh:true, skillId, reason?, data?, ms }
+          // so main hands the utterance to the DSH desktop agent. Lower-priority
+          // skills are NOT consulted (e.g. web open failure must not let
+          // app.skill retry "打开百度" as an app). Plain `{ handled:false }`
+          // abstains silently and lets the next matching skill try.
+          if (outcome.fallbackToDsh === true) {
+            const result = {
+              handled: false,
+              fallbackToDsh: true,
+              skillId: skill.id,
+              ...(typeof outcome.reason === 'string' && outcome.reason.trim() ? { reason: outcome.reason.trim() } : {}),
+              ...(outcome.data !== undefined ? { data: outcome.data } : {}),
+              ms: elapsed(),
+            }
+            try { this.logger.info(`[router] deferred to DSH by ${skill.id}: ${result.reason || 'explicit'} in ${result.ms}ms`) } catch { /* ignore */ }
+            return this._finish(result)
+          }
+          continue
+        }
         if (outcome.handled !== undefined && outcome.handled !== true) {
           throw invalidResult('SKILL_INVALID_RESULT', 'handled must be true or false when provided')
         }

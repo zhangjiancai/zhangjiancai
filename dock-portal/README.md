@@ -4,7 +4,7 @@
 
 渡口 DOCK 是一个在本机独立运行的个人工具箱与系统控制台：集中导航现有功能，读取真实的进程、接口和 Windows 服务状态，并让每一件工具都能在页面上开启、关闭和调整常用选项。它不依赖 DSH 的网页进程。
 
-当前版本 **v2.0.0**（2026-12-27：第 10 件工具升级为 **Siri 2.0** 桌面语音助手——语音唤醒说 Siri、空闲自动隐藏、慢速优雅动效、可扩展技能（打开应用 / 浏览器 / 搜索 / 锁屏等）并连接 DSH；可从渡口启动、唤出，并通过总开关管理 `DSH-Siri` 登录自启与进程。更早已有 2026-12-26 眠声 1.3.0 后台守夜、2026-12-25 每周 DSH 自动更新、2026-12-24 晚 v1.4.1 修复实时频谱仪麦克风并新增局域网 HTTPS 入口 `3444`、UPS 守护、简洁界面、定时服务、实时功率与全量启停）。
+当前版本 **v2.0.0**（2026-12-27：第 10 件工具升级为 **Siri** 桌面语音助手。DOCK 已于当晚同步 **Siri 2.1** 展示口径：Siri 是 DSH 的语音桌面入口，本地唤醒 / 提示音隔离 / 空闲自动隐藏，常见应用指令走本地快速通道，未命中交给 DSH 桌面智能体调用 PowerShell、文件与联网工具真正操作电脑；可从渡口启动、唤出，并通过总开关管理 `DSH-Siri` 登录自启与进程。更早已有 2026-12-26 眠声 1.3.0 后台守夜、2026-12-25 每周 DSH 自动更新、2026-12-24 晚 v1.4.1 修复实时频谱仪麦克风并新增局域网 HTTPS 入口 `3444`、UPS 守护、简洁界面、定时服务、实时功率与全量启停）。
 
 ![总览](docs/overview.png)
 
@@ -20,7 +20,7 @@
 - 访问口令在 [`data/access-key.txt`](data/access-key.txt)。带口令的完整链接写在 `data/access-links.txt`（均只保存在本机，别转发给他人）。
 - 快捷方式位于真实桌面 `D:\OneDrive_Personal\OneDrive\Desktop\渡口 DOCK.url` 和开始菜单程序目录，搜索“渡口”也能打开。
 - 服务只面向本机 / 局域网 / tailnet，没有公网端口。
-- 升级后旧页面请刷新一次；新版本为 **v2.0.0**。直接用局域网 HTTP 打开频谱仪时，卡片会显示“需 HTTPS”，点“用 HTTPS 打开”会自动衔接登录并跳到安全入口；详见第 14 节。Siri 2.0 的启动、唤出、状态口径与总开关见第 18 节。
+- 升级后旧页面请刷新一次；新版本为 **v2.0.0**。直接用局域网 HTTP 打开频谱仪时，卡片会显示“需 HTTPS”，点“用 HTTPS 打开”会自动衔接登录并跳到安全入口；详见第 14 节。Siri 2.1 的定位、启动、唤出、状态口径与总开关见第 18 节。
 
 ## 2. 里面有什么
 
@@ -72,7 +72,7 @@
 
 工具设置保存后写入 [`data/tool-options.json`](src/tool-options.mjs)。其中 DexCast 的两个时间参数还会同步写入 `dexcast/portal-settings.json`，由 `dexcast-service.ps1` 启动时读取（只在没有显式传参时作为默认值，日志会记录实际生效的值）。UPS 的低电量阈值与监听共用 `mijia/ups/config.json`。
 
-Siri 的工具卡主按钮「启动 Siri / 唤出 Siri」独立于总开关：它调用 `siri.launch`，优先启动打包版 `siri\dist\Siri-win32-x64\Siri.exe`，尚未打包时回退到 `siri\node_modules\electron\dist\electron.exe` + `siri` 项目目录；已在运行时再次启动会由 Electron 单实例转交主实例重新唤出（重新浮现），不打开第二个窗口。左下角总开关另管 `DSH-Siri` 登录自启与进程，未找到该任务时不会假称已开启自启，只启动/退出进程并给出注册提示。Siri 2.0 的语音唤醒、空闲自动隐藏、慢速优雅动效与可扩展技能由 Siri 项目自身提供，DOCK 只负责启动与进程 / 自启管理；详见第 18 节。
+Siri 的工具卡主按钮「启动 Siri / 唤出 Siri」独立于总开关：它调用 `siri.launch`，优先启动打包版 `siri\dist\Siri-win32-x64\Siri.exe`，尚未打包时回退到 `siri\node_modules\electron\dist\electron.exe` + `siri` 项目目录；已在运行时再次启动会由 Electron 单实例转交主实例重新唤出（重新浮现），不打开第二个窗口。左下角总开关另管 `DSH-Siri` 登录自启与进程，未找到该任务时不会假称已开启自启，只启动/退出进程并给出注册提示。Siri 的本地唤醒、提示音隔离、语音识别、空闲自动隐藏、本地快速通道与 DSH 桌面智能体由 Siri 项目提供，DOCK 只负责启动与进程 / 自启管理；Siri 2.1 的定位、根因与验收见第 18 节。
 
 ### 自动更新与每周 DSH 更新（2026-12-25）
 
@@ -588,7 +588,21 @@ portal/
 
 ## 18. Siri 2.0 接入（v2.0.0，2026-12-27）
 
-> 第 10 件工具升级为 **Siri 2.0** 桌面语音助手：语音唤醒说「Siri」、空闲自动隐藏、慢速优雅动效、可扩展技能（打开应用 / 浏览器 / 搜索 / 锁屏等），并连接 DeepSeek Harness。Siri 2.0 的语音、动效与技能由独立的 Siri 项目提供；渡口 DOCK 只做启动 / 唤出、进程与登录自启管理，不代理或改写这些能力。
+> 第 10 件工具 **Siri** 的 2.0 接入记录见下；**2026-12-27 晚已按 Siri 2.1 同步 DOCK 展示与文档**（见「Siri 2.1 更新」）。Siri 是 **DSH 的语音桌面入口**：本地唤醒、外放提示音隔离、空闲自动隐藏；常见应用指令走可扩展技能的本地快速通道，未命中交给 DSH 桌面智能体，可按请求调用 PowerShell、文件与联网工具真正操作电脑。Siri 的语音、动效与技能由独立的 Siri 项目提供；渡口 DOCK 只做启动 / 唤出、进程与登录自启管理，不代理或改写这些能力。
+
+### Siri 2.1 更新（2026-12-27 晚）
+
+- **版本口径**：Siri 应用版本将升为 **2.1.0**；DOCK 展示同步不改变 DOCK 自身版本，`src/config.mjs` 的 `VERSION` 仍为 **2.0.0**。本轮只改 DOCK 的 catalog 文案、README 与受文案影响的测试断言，不改 `power` / `actions` 行为、不改 Siri 项目。
+- **定位纠正**：Siri 不是“完全本地、只会几个固定技能”的助手，也不是“DSH 只能聊天”的问答框。它是 DSH 的语音桌面入口：本地唤醒 + 可扩展的常用指令快速通道；未命中的请求交给 DSH，而 DSH 在 2.1 中运行于 **Siri 桌面智能体预设**，能按用户请求调用工具真正操作电脑。DOCK 工具卡、详情与设置说明同步为这一口径，不再沿用 2.0 的“开放问题交给 DSH 回答、本机指令只由技能处理”旧描述。
+- **2.1 修复的根因（Siri 项目侧）**：
+  1. **唤醒提示音被麦克风自拾取**：现场日志与真实会话原文确认，2.0 的唤醒提示音尚未播完就开麦，提示音被本机麦克风拾取并转写为“日本。”混入命令；主动聆听的起始门限偏高、句尾静音等待过长，用户说完后迟迟不提交，体感“不灵敏”。2.1 的修复是把唤醒轻铃缩短到约 0.49 秒并降低音量，只喊名字时等提示音结束并留出约 200ms 耳保护间隔后才开麦（不是音频回声消除）；同时降低主动聆听与唤醒门限、缩短尾部静音等待，让正常音量/轻声与正常停顿的中文更快落定；**语音侧最终结果见下方验收记录（已回填）**。
+  2. **灵珠可见但心语幕收拢时不进入聆听**：2.0 中灵珠仍在屏幕上（心语幕已收拢）时，语音唤醒只把面板重新展开，却没通知渲染层开始聆听；2.1 改为只要来源是语音唤醒，即使灵珠可见也发送 `wake` 事件，展开后自动聆听。若恰逢启动入场动画（约数秒），唤醒会暂存，动画落地后 10 秒内补送，不再丢掉刚开口的那一句。
+  3. **DSH 只能聊天**：2.0 的 Siri 大脑使用纯 chat 预置，没有电脑操作工具，用户想“打开电脑上的程序”时只能说不会或给出步骤。2.1 改为 `sdk-preset` + `patches/siri-agent.patch.yml` 的 `siri` 桌面智能体预设，挂载 `pwsh`、文件读写 / 搜索、`web_search` / `web_fetch` 等工具，以 `DSH_PERMISSION_MODE=danger-full-access` 运行；Siri 人格提示要求先调用工具真正去做再口语汇报，语音转写里夹带多余字词或同音错字也要按上下文理解意图。语音 / 技能异常容错同步加强，不因一次识别或技能失败卡死整个链路。
+- **能力边界与安全口径**（务必按此理解，不夸大）：
+  - **本地**：唤醒词检测、VAD / 语音识别（SenseVoice）、提示音隔离、TTS 外放、空闲自动隐藏，以及 identity / time / app / web / system 等可扩展本地技能在本机完成；常见应用打开 / 关闭（本地关闭仅白名单四应用）、查时间、打开网站、锁屏可本地即答。不是“所有事都不出本机”：复杂问题、工具调用与联网查资料依赖 DSH 及其使用的模型 / 工具；Edge TTS 可能联网并回退本机语音。
+  - **未命中交给 DSH**：本地快速通道只覆盖常见指令，未命中（包括没登记的应用、更复杂的电脑操作）由 DSH 桌面智能体处理，回答与工具结果再经 Siri 朗读。DOCK 不缓存、不展示 DSH 的模型、语音或技能内部状态。
+  - **全权限工具**：DSH 桌面智能体拥有与 DSH 本机会话同等的 `danger-full-access` 权限（PowerShell、文件、联网工具），能在用户请求下真正操作电脑。安全约束来自 Siri 人格提示与 DSH 会话规则（只做用户要求的事、不做无关命令或文件改动、删除 / 格式化 / 关机 / 重启除非用户明确具体要求否则先确认、不向用户念命令 / 路径 / 内部细节），**不是只读沙箱，也没有“危险操作白名单”可神化**；提示词约束不等于系统级封闭保证。能唤醒 Siri 的声音都可能触发请求，请在可信环境下使用并谨慎对待敏感指令；不使用时可用 Siri 托盘 / 设置关闭语音唤醒，或用 DOCK 总开关停用整个 Siri。
+- **DOCK 侧不变项**：本轮 DOCK 只同步展示文案、文档与受文案影响的测试断言；`siri.launch`、`power.set {target:"siri"}`、`DSH-Siri` 登录自启、`install.ps1`、服务卡 / 进程识别 / 设置只读说明的**行为与 2.0 完全一致**。DOCK 自身版本仍为 `2.0.0`（`config.VERSION` 未改）；Siri 应用版本由 Siri 项目打包决定（见其 README / 验收）。
 
 ### 入口与操作
 
@@ -623,7 +637,7 @@ portal/
   - 未运行且任务未注册：工具「未启动」（idle），如实提示登录自启未安装，仍可启动；服务卡「未安装自启」。
   - 主机快照不可用：工具 / 服务「状态未知」；工具仍保留启动 / 唤出按钮。
 - 服务状态页第 10 张卡「Siri」（kind 桌面语音助手），状态与工具同源；dashboard 的 `toolsTotal` / `servicesTotal` 均为 10。
-- Siri 2.0 的唤醒、隐藏、动效和技能状态属于 Siri 主进程自身；DOCK 只以「Siri.exe / electron.exe」进程与 `DSH-Siri` 任务为口径，不读取 Siri 的模型、语音或技能状态。
+- Siri 2.x 的唤醒、隐藏、动效、技能与 DSH 桌面智能体状态属于 Siri 主进程自身；DOCK 只以「Siri.exe / electron.exe」进程与 `DSH-Siri` 任务为口径，不读取 Siri 的模型、语音或技能状态。
 
 ### 动作与接口
 
@@ -652,7 +666,7 @@ portal/
 - **升级 Siri 后**：可用 `siri\scripts\install.ps1` 重建快捷方式与任务（`-NoShortcuts` / `-NoDesktop` / `-NoTask` 可跳过对应步骤）。DOCK 通过实时进程 / 任务快照即可看到新状态；但 DOCK 自身代码改动需统一重启 DOCK 后才生效（旧的快照助手进程不会热加载新脚本）。
 - **旧工具迁移**：原 `lingxi` / 「灵犀」工具、`src/lingxi.mjs`、`lingxi` 图标键与 `DSH-Lingxi` 任务条目已从渡口移除并替换为 `siri` / Siri；旧任务目前仍为 Disabled，由 lead 清理，DOCK 不再读取或展示它。
 
-### 验证结果（2026-12-27，DOCK 侧）
+### 验证结果（Siri 2.0 接入，2026-12-27，DOCK 侧）
 
 - 完整测试 `node --test tests\unit.test.mjs tests\api.test.mjs tests\energy.test.mjs` → **29/29 通过**（上一版的 28 项基线全部保留并改为 Siri 断言 + 1 项迁移清理测试）。覆盖：
   - catalog 10 件；`siri` 的 name `Siri` / en `SIRI` / category `desktop` / icon `siri` / tone `indigo`；描述含“语音唤醒说 Siri”“自动隐藏”“可扩展技能”，长描述含 DSH 与 2.0 能力；置末尾。
@@ -663,6 +677,21 @@ portal/
   - 迁移清理测试：扫描 `server.mjs`、`src/*.mjs`、前端 `app.js` / `icons.js`、`scripts/snapshot-agent.ps1` 不含旧工具标识；旧辅助模块已删除、`src/siri.mjs` 存在、catalog / power / scheduled 不再暴露旧 id，README 第 18 章标题为 Siri 2.0。
 - 只读实机探针：直接执行 `scripts\snapshot-agent.ps1` 输出 `ok=True tasks=28`，其中 `DSH-Siri` 本轮实测时 `registered=false / state=Missing`（Siri 2.0 尚未由 lead 安装注册，不虚假显示为运行）；进程表当时无 `Siri.exe` / `electron.exe`。`node --check` 通过所有改动的 `.mjs` 与前端 `app.js` / `icons.js`；PowerShell 解析通过。
 - **未在本轮执行（移交 lead 打包、统一重启 DOCK 后做线上验证；本轮未重启生产 DOCK、未启动 Siri、未改 Siri 项目与系统任务）**：真实打包版 `Siri.exe` 的启动与再次唤出；`DSH-Siri` 注册后 `power.set on/off` 的真实任务 / 进程树切换；浏览器里 Siri 卡片与设置抽屉的渲染截图；`/api/health` 返回 `2.0.0` 与生产 dashboard 10 / 10 / 28 的确认；Siri 2.0 的语音唤醒、空闲自动隐藏、动效与技能实测。DOCK 侧测试不依赖真实 Siri 启动即可保持原 9 件工具功能与全部守卫。
+
+### Siri 2.1 验收记录（2026-12-27 晚，lead 已回填最终结果）
+
+**根因与修复**
+- [x] **现场根因**：真实会话原文是「日本。打开记事本。」。2.0 的唤醒轻铃约 1.06 秒，但只喊唤醒词后 0.36–0.52 秒就启动主动聆听，提示音被麦克风拾取并被 SenseVoice 转写成「日本。」混入命令；句首杂音使本地技能未命中，而 DSH 当时是纯 chat 预设（只有 web 工具），只能回答不能操作电脑。另：灵珠可见但心语幕收拢时旧代码只展开面板不发聆听事件；起飞期间唤醒被直接忽略；唤醒/聆听 VAD 门限偏高、尾部静音偏长。
+- [x] **DSH 桌面智能体预设（实测）**：`siri/patches/siri-agent.patch.yml` 以 `sdk-preset` 注册并默认选择 `siri` 预设；`siri/src/brain.mjs` 只给 Siri 子进程设置 `DSH_PERMISSION_MODE=danger-full-access`。会话事件实测 `permission/preset danger-full-access`、`sandbox/mode danger-full-access`、`approval/policy never`。工具目录实测 13 个：`pwsh`、`read`、`write`、`edit`、`apply_patch`、`read_image`、`glob`、`grep`、`job_list`、`job_output`、`job_kill`、`web_search`、`web_fetch`（无子代理、插件管理、计划任务）。真实 harness：`pwsh "Start-Process calc.exe"` 打开计算器，19.943s（含冷启动）；`pwsh "Start-Process notepad.exe"` 打开 **可见 Notepad 窗口**，24.503s（含冷启动；句柄 68421404，标题 `access-key.txt - Notepad`，之后仅关闭测试启动的进程）。证据：`siri/tests/brain/evidence/agent-tools.json`、`siri/docs/proofs/agent-tools-evidence.json`、`brain-smoke.json`、`brain-controls.json`。
+- [x] **界面级 DSH 实操**：`siri/tests/e2e/agent-action.mjs` 通过 Siri 界面输入「帮我打开电脑上的字符映射表」→ 本地快速通道 19ms 显式让渡（`app-not-found`）→ DSH 13.812s 回答「字符映射表已经帮你打开了。」（非本地即答）→ 真实出现可见 **Character Map** 窗口（PID 19376、句柄 16057454、标题 Character Map），测试后已关闭。截图 `siri/docs/proofs/agent-veil-agent-answer.png`，结果 `e2e-agent-results.json`。
+- [x] **提示音不自拾取 / 更灵敏**：轻铃重写为约 0.49 秒的更轻三音；只喊“Siri”时等提示音结束 + 约 200ms 耳保护间隔后才开麦。实测 `active-listen-e2e`：chime 490ms、铃结束→开麦请求 206–210ms、实际采集中位仅再 2ms、请求提示音→开麦约 723–736ms；转写「现在几点了？」无“日本”杂字，time 本地回答。轻声夹具（命令段 RMS≈0.012，为正常 16% 振幅，低于旧门限 0.016）也转写成功。wake E2E 转写「中国的首都是哪里？」→ DSH「中国的首都是北京。」；带完整命令的唤醒 `captureStarts=0`。唤醒词扩到 89 个近音写法/20 个问候，防误触边界与“西里尔/斯里兰卡”等负向保护保留。结果：`e2e-wake-results.json`、`active-listen-results.json`、`active-listen-soft-results.json`、`wake-launch-results.json`。
+- [x] **折叠态 / 起飞中唤醒**：`main.cjs` 在语音来源时即使灵珠可见也发送 `wake`；起飞/relaunch 中唤醒排队、落地 10 秒内补发，渲染层在 launching/expanding 期间保留 pendingWake。renderer 注入测试：早到唤醒跨过旧 2.6s 保护线，6.24s 落地后自动展开并开始采集（无多余延迟）。**主进程真实飞行排队 E2E**：`siri/tests/e2e/wake-launch-main.mjs` 通过——正常启动 + 3s 延迟/9s 飞行，假麦克风在飞行中说「Siri，中国的首都是哪里？」→ `wake queued during launch` → 落地（已等 4081ms）自动 `delivering queued wake` → 路由 DSH → 面板展开并答「中国的首都是北京。」，0 页面错误。结果：`siri/docs/proofs/wake-launch-main-results.json`、截图 `wake-launch-queued-answer.png`。
+- [x] **本地快速通道容错与让渡**：`日本。打开记事本。` → 打开记事本；口语变体/设备前缀/重复 Siri 已覆盖；未知应用（字符映射表）、歧义、启动失败、发现失败/预算耗尽 → `{handled:false, fallbackToDsh:true}`，主进程不朗读本地拒绝而交给 DSH；能力问句「你能打开电脑上的程序吗」由 identity 肯定介绍（Through DSH）；疑问/陈述句不执行。技能/自动化测试 **71/71** 通过。
+- [x] **2.1.0 打包与上线**：`siri/dist/Siri-win32-x64/Siri.exe` 版本 **2.1.0**（约 372.8 MB，包内为 `patches/siri-agent.patch.yml`，旧 chat 补丁已移除）。打包版 E2E：`Siri.exe` 2.1.0 启动，DSH 7.152s 答上海，speaking，语音问答答「中国的首都是北京。」，0 错误。全链路 E2E 74.95s（DSH 首问 6.902s、续问 1.292s、语音答「北京，咱们中国的首都。」、0 页面/控制台错误）；记忆 E2E 验证 relaunch 与完全退出冷重启后恢复同一 sessionId；autohide 3320ms/3463ms。证据：`siri/docs/proofs/e2e-packaged-results.json`、`e2e-full-results.json`、`e2e-memory-results.json`、`e2e-autohide-results.json`、`e2e-skills-results.json`（时间 400ms、打开记事本 208ms 可见、关闭 1502ms 确认退出）。升级首次启动写入 `brainGeneration:"siri-desktop-agent-v1"` 并作废旧 chat sessionId 一次。
+- [x] **DOCK 展示线上验收**：只重启 `DSH-Personal-Portal`（未动 3080 的 DSH-Web-GUI）；`GET /api/health` → `version:"2.0.0"`；dashboard 工具 10 / 服务 10；Siri 卡/详情/设置说明显示 2.1 口径（DSH 语音桌面入口、外放提示音隔离、本地快速通道未命中交 DSH、PowerShell/文件/联网真正操作电脑），无“完全本地/DSH 只聊天”误导。真实 Chrome 生产入口 0 页面/控制台错误；截图 `siri/docs/proofs/dock-siri-running.png`、`dock-siri-service.png`；结果 `dock-proof-results.json`。DOCK 测试 **29/29**。`siri.launch` / `power.set` 行为与 2.0 一致：`power.set on` 后 `DSH-Siri` Enabled+Running、Siri 2.1.0 进程 5 个、静默 autostart 增量 1、`brain.log` 出现「Siri 桌面智能体（可操作电脑）」就绪（10.488s）；再 `siri.launch` 返回“正在重新唤出…不会打开第二个实例”，`launch flight landed` 增量 1。结果：`siri/docs/proofs/dock-live-results.json`。
+- [x] **安全边界复核**：`DSH_PERMISSION_MODE` 仅写入 Siri 的 brain 子进程 env，未改共享 `~/.dsh/profiles` 或 Web 会话语义；新预设工具白名单仅 13 个，未挂子代理/插件/计划任务。Siri 人设要求只做用户请求，破坏性/对外影响操作（删除/覆盖、关机/重启、卸载、结束进程、改系统设置、发消息）必须先复述并等用户下一条消息确认；普通打开程序/只读查询可直接执行。这是真实电脑操作权限与提示词约束，**不是系统级只读沙箱**。能唤醒 Siri 的声音可能触发请求，可信环境使用；可用托盘关语音唤醒或用 DOCK 总开关退出。已知边界：本轮未见真人真实扬声器/麦克风实测（自动化为假麦克风 + 真机进程实测）；蓝牙/强混响下若尾音超过耳保护间隔，仍可能有少量残留；DSH 冷启动/首轮工具调用 10–25s。
+
+> 证据目录：`D:\zjc20\Documents\computer\siri\docs\proofs\`（所有 PNG/JSON 已随统一仓库归档）。DOCK 侧只同步展示文案与文档，`power/actions` 行为未改。
 
 ### Lead 线上验收（Siri 2.0，2026-12-27 17:14–17:17）
 

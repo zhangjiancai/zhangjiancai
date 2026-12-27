@@ -1,0 +1,35 @@
+{
+  "ok": true,
+  "startedAt": "2026-12-27T10:14:56.247Z",
+  "pageErrors": [],
+  "checks": {
+    "normalLaunchWithFlight": true,
+    "wakeQueuedDuringLaunch": true,
+    "queuedWakeDeliveredAfterLanding": true,
+    "panelExpandedAfterLanding": true,
+    "dshAnswerAfterQueuedWake": true,
+    "noPageErrors": true
+  },
+  "answer": "中国的首都是北京。",
+  "mainRelevant": [
+    "[2026-12-27T10:14:57.431Z] launch flight begins {\"from\":{\"x\":-68,\"y\":536,\"width\":240,\"height\":240},\"to\":{\"x\":1040,\"y\":0,\"width\":240,\"height\":240},\"delay\":3000,\"duration\":9000}",
+    "[2026-12-27T10:15:05.362Z] wake queued during launch {\"command\":\"中国的首都是哪里？\",\"transcript\":\"siri中国的首都是哪里？\"}",
+    "[2026-12-27T10:15:09.442Z] launch flight landed",
+    "[2026-12-27T10:15:09.444Z] launch landed; delivering queued wake {\"waitedMs\":4081,\"command\":\"中国的首都是哪里？\"}",
+    "[2026-12-27T10:15:09.445Z] wake detected {\"command\":\"中国的首都是哪里？\",\"transcript\":\"siri中国的首都是哪里？\"}",
+    "[2026-12-27T10:15:09.541Z] routed to DSH desktop agent {\"chars\":9}",
+    "[2026-12-27T10:15:24.900Z] brain ready: Siri大脑已就绪（sdk-preset · Siri 桌面智能体（可操作电脑） · deepseek-account / deepseek-flash）",
+    "[2026-12-27T10:15:24.904Z] brain ready: Siri大脑已就绪（sdk-preset · Siri 桌面智能体（可操作电脑） · deepseek-account / deepseek-flash）"
+  ],
+  "finishedAt": "2026-12-27T10:15:34.708Z",
+  "relevant": [
+    "[2026-12-27T10:14:57.431Z] launch flight begins {\"from\":{\"x\":-68,\"y\":536,\"width\":240,\"height\":240},\"to\":{\"x\":1040,\"y\":0,\"width\":240,\"height\":240},\"delay\":3000,\"duration\":9000}",
+    "[2026-12-27T10:15:05.362Z] wake queued during launch {\"command\":\"中国的首都是哪里？\",\"transcript\":\"siri中国的首都是哪里？\"}",
+    "[2026-12-27T10:15:09.442Z] launch flight landed",
+    "[2026-12-27T10:15:09.444Z] launch landed; delivering queued wake {\"waitedMs\":4081,\"command\":\"中国的首都是哪里？\"}",
+    "[2026-12-27T10:15:09.445Z] wake detected {\"command\":\"中国的首都是哪里？\",\"transcript\":\"siri中国的首都是哪里？\"}",
+    "[2026-12-27T10:15:09.541Z] routed to DSH desktop agent {\"chars\":9}",
+    "[2026-12-27T10:15:24.900Z] brain ready: Siri大脑已就绪（sdk-preset · Siri 桌面智能体（可操作电脑） · deepseek-account / deepseek-flash）",
+    "[2026-12-27T10:15:24.904Z] brain ready: Siri大脑已就绪（sdk-preset · Siri 桌面智能体（可操作电脑） · deepseek-account / deepseek-flash）"
+  ]
+}

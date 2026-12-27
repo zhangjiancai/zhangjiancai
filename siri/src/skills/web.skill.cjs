@@ -9,7 +9,7 @@
  * / URL; everything else falls through to app.skill or DSH.
  */
 
-const { prepareText, stripTrailingParticles, normalizeKey } = require('./lib/text.cjs')
+const { commandCandidates, stripTrailingParticles, normalizeKey } = require('./lib/text.cjs')
 const { DEFAULT_SEARCH_URL_TEMPLATE } = require('../main/automation/apps.cjs')
 
 const MAX_QUERY_LENGTH = 200
@@ -143,23 +143,24 @@ function buildSearchUrl(template, query) {
 }
 
 function match(rawText) {
-  const text = prepareText(rawText)
-  if (!text) return null
+  for (const text of commandCandidates(rawText)) {
+    if (!text) continue
 
-  let m = text.match(SEARCH_RE)
-  if (m) {
-    let query = String(m[1] || '').trim().replace(/^[“”"'「」『』]+|[“”"'「」『』]+$/gu, '').trim()
-    if (/^[吧呗呀啊哦嘛啦]+$/u.test(query)) query = ''
-    if (query.length > MAX_QUERY_LENGTH) query = query.slice(0, MAX_QUERY_LENGTH)
-    return { kind: 'search', query }
-  }
+    let m = text.match(SEARCH_RE)
+    if (m) {
+      let query = String(m[1] || '').trim().replace(/^[“”"'「」『』]+|[“”"'「」『』]+$/gu, '').trim()
+      if (/^[吧呗呀啊哦嘛啦]+$/u.test(query)) query = ''
+      if (query.length > MAX_QUERY_LENGTH) query = query.slice(0, MAX_QUERY_LENGTH)
+      return { kind: 'search', query }
+    }
 
-  m = text.match(OPEN_RE)
-  if (m) {
-    const rawTarget = cleanupSiteTarget(m[1])
-    if (!rawTarget) return null
-    const site = resolveSite(rawTarget)
-    if (site) return { kind: 'open', url: site.url, name: site.name }
+    m = text.match(OPEN_RE)
+    if (m) {
+      const rawTarget = cleanupSiteTarget(m[1])
+      if (!rawTarget) continue
+      const site = resolveSite(rawTarget)
+      if (site) return { kind: 'open', url: site.url, name: site.name }
+    }
   }
 
   return null
@@ -170,6 +171,11 @@ function warn(ctx, message, error) {
     const detail = error && (error.code || error.message) ? `${error.code ? `[${error.code}] ` : ''}${error.message || ''}` : ''
     if (ctx.logger && typeof ctx.logger.warn === 'function') ctx.logger.warn(`[web.skill] ${message}${detail ? `: ${detail}` : ''}`)
   } catch { /* logging is best effort */ }
+}
+
+function launchFailed() {
+  // Uncertain execution -> let the DSH desktop agent (which has real tools) take over.
+  return { handled: false, fallbackToDsh: true, reason: 'launch-failed' }
 }
 
 async function execute(ctx) {
@@ -183,24 +189,28 @@ async function execute(ctx) {
       return { answer: '你想搜索什么？', data: { kind: 'search', ok: false, reason: 'empty-query' } }
     }
     const url = buildSearchUrl(config.searchUrlTemplate, query)
+    let opened
     try {
-      await launcher.openUri(url)
+      opened = await launcher.openUri(url)
     } catch (error) {
       warn(ctx, 'openUri(search) failed', error)
-      return { answer: '浏览器没能打开，稍后再试一次好吗？', data: { kind: 'search', ok: false, reason: 'launch-failed' } }
+      return launchFailed()
     }
+    if (opened && opened.ok === false) return launchFailed()
     const shown = query.length > 30 ? `${query.slice(0, 30)}…` : query
     return { answer: `好的，正在帮你搜索「${shown}」。`, data: { kind: 'search', ok: true } }
   }
 
   if (matchResult.kind === 'open') {
     const name = matchResult.name || '网站'
+    let opened
     try {
-      await launcher.openUri(matchResult.url)
+      opened = await launcher.openUri(matchResult.url)
     } catch (error) {
       warn(ctx, 'openUri(site) failed', error)
-      return { answer: '浏览器没能打开，稍后再试一次好吗？', data: { kind: 'open', ok: false, reason: 'launch-failed' } }
+      return launchFailed()
     }
+    if (opened && opened.ok === false) return launchFailed()
     return { answer: `好的，正在打开${name}。`, data: { kind: 'open', ok: true } }
   }
 

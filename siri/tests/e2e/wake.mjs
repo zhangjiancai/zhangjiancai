@@ -11,11 +11,17 @@ import { fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright-core'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-const out = path.join(ROOT, '.tmp', 'e2e-wake')
-const stateDir = path.join(ROOT, '.tmp', 'e2e-wake-state')
+// SIRI_E2E_TAG lets concurrent runs (lead + voice engineer) use disjoint .tmp
+// folders. A dedicated Chromium user-data-dir keeps the test's single-instance
+// lock separate from the production Siri app.
+const tag = process.env.SIRI_E2E_TAG ? `-${String(process.env.SIRI_E2E_TAG).replace(/[^a-zA-Z0-9_-]/g, '_')}` : ''
+const out = path.join(ROOT, '.tmp', `e2e-wake${tag}`)
+const stateDir = path.join(ROOT, '.tmp', `e2e-wake-state${tag}`)
+const userDataDir = path.join(ROOT, '.tmp', `e2e-wake-userdata${tag}`)
 const fixture = path.join(ROOT, 'tests', 'wake', 'fixtures', 'siri-question-loop.wav')
 fs.rmSync(out, { recursive: true, force: true })
 fs.rmSync(stateDir, { recursive: true, force: true })
+fs.rmSync(userDataDir, { recursive: true, force: true })
 fs.mkdirSync(out, { recursive: true })
 
 const report = { ok: false, steps: [], pageErrors: [], consoleErrors: [] }
@@ -44,6 +50,7 @@ const snap = () => page.evaluate(() => ({
   answers: [...document.querySelectorAll('[data-role="answer"]')].map(el => el.textContent.trim()),
   users: [...document.querySelectorAll('.turn--user')].map(el => el.textContent.trim()),
   wake: window.__siriWake ? window.__siriWake.getDiagnostics() : null,
+  voice: typeof window.__siriVoiceDiag === 'function' ? window.__siriVoiceDiag() : null,
 }))
 try {
   app = await electron.launch({
@@ -53,6 +60,7 @@ try {
       '--use-fake-ui-for-media-stream',
       '--use-fake-device-for-media-stream',
       `--use-file-for-fake-audio-capture=${fixture}`,
+      `--user-data-dir=${userDataDir}`,
       '--hidden',
       ROOT,
     ],
@@ -75,7 +83,8 @@ try {
   await poll(() => document.querySelector('#app').classList.contains('is-expanded') && !document.querySelector('#app').classList.contains('is-hidden') && innerWidth === 520, 8000, 'veil revealed')
   await page.waitForTimeout(1150)
   await page.screenshot({ path: path.join(out, '01-wake-expanded.png'), omitBackground: true })
-  step('wake-revealed', await snap())
+  const revealed = await snap()
+  step('wake-revealed', revealed)
   await poll(() => document.querySelectorAll('[data-role="answer"]').length >= 1, 120000, 'wake command answer')
   // Let the ink reveal finish for a useful screenshot.
   await page.waitForTimeout(3000)
@@ -84,7 +93,19 @@ try {
   step('wake-answer', final)
   report.transcript = final.users[0] || null
   report.answer = final.answers[0] || null
-  report.ok = !!wakeDiag && wakeDiag.wakeCount >= 1 && /北京/.test(report.answer || '') && final.input === '' && report.pageErrors.length === 0
+  const voice = revealed.voice || {}
+  report.voice = voice
+  report.assertions = {
+    wakeDetected: !!wakeDiag && wakeDiag.wakeCount >= 1,
+    oldConfigNormalized: voice.wakeTiming?.endSilenceMs === 470 && voice.wakeTiming?.maxSpeechMs === 3800 && voice.wakeTiming?.minSpeechMs === 260 && voice.wakeTiming?.onsetFrames === 1 && voice.wakeTiming?.preRollFrames === 2 && voice.wakeTiming?.words > 70 && voice.wakeTiming?.greetings >= 20,
+    chimeAudibleAndShort: voice.chimeAudible === true && voice.chimeMs >= 450 && voice.chimeMs <= 600,
+    commandWakeNeverOpensCapture: voice.captureStarts === 0 && voice.recording === false && voice.capturing === false && final.voice?.captureStarts === 0,
+    commandOnlyTranscript: /^中国的首都是哪里[？?]?$/.test(report.transcript || ''),
+    dshAnswerDisplayed: /北京/.test(report.answer || ''),
+    composerCleared: final.input === '',
+    noPageErrors: report.pageErrors.length === 0,
+  }
+  report.ok = Object.values(report.assertions).every(Boolean)
   report.finishedAt = new Date().toISOString()
 } catch (error) {
   report.error = String(error.stack || error)

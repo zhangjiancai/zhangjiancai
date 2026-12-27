@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { makeAutomation, assertCleanReply, assertCleanData, callNames } from './_helpers.mjs'
+import { makeAutomation, assertCleanReply, assertCleanData, callNames, callsOf } from './_helpers.mjs'
 
 test('identity.skill handles greetings, self-intro, help, thanks, dismiss and goodnight', async (t) => {
   const { automation, launcher, system } = makeAutomation(t)
@@ -19,6 +19,8 @@ test('identity.skill handles greetings, self-intro, help, thanks, dismiss and go
   assert.equal(who.skillId, 'identity')
   assert.match(who.answer, /Siri/)
   assert.match(who.answer, /助手/)
+  assert.match(who.answer, /DSH/)
+  assert.match(who.answer, /打开或关闭电脑上的应用/)
   for (const phrase of ['你叫什么名字', '介绍一下你自己', '你是什么']) {
     const result = await automation.handle(phrase)
     assert.equal(result.handled, true, phrase)
@@ -31,8 +33,14 @@ test('identity.skill handles greetings, self-intro, help, thanks, dismiss and go
     const result = await automation.handle(phrase)
     assert.equal(result.handled, true, phrase)
     assert.equal(result.skillId, 'identity')
-    assert.match(result.answer, /打开应用/)
+    assert.match(result.answer, /DSH/)
+    assert.match(result.answer, /回答问题和查资料/)
+    assert.match(result.answer, /打开或关闭电脑上的应用/)
+    assert.match(result.answer, /查时间/)
+    assert.match(result.answer, /打开网站/)
+    assert.match(result.answer, /搜索/)
     assert.match(result.answer, /锁屏/)
+    assert.match(result.answer, /处理电脑上的事情/)
     assertCleanReply(assert, result.answer)
   }
 
@@ -61,6 +69,43 @@ test('identity.skill handles greetings, self-intro, help, thanks, dismiss and go
   // No OS or launcher calls for pure conversation.
   assert.deepEqual(callNames(launcher), [])
   assert.deepEqual(system.calls, [])
+})
+
+test('capability questions get an affirmative, truthful Siri+DSH introduction and never execute', async (t) => {
+  const { automation, launcher, system } = makeAutomation(t)
+
+  const capabilityPhrases = [
+    '你能打开电脑上的程序吗',
+    '你可以帮我开程序吗',
+    '能打开电脑上的程序吗',
+    '你能不能打开电脑上的程序吗',
+    '你能打开应用吗',
+    '你会打开网站吗',
+    '你能帮我关掉程序吗',
+    '你可以操作电脑吗',
+  ]
+  for (const phrase of capabilityPhrases) {
+    const result = await automation.handle(phrase)
+    assert.equal(result.handled, true, phrase)
+    assert.equal(result.skillId, 'identity', phrase)
+    assert.match(result.answer, /^能[。，]/, phrase)
+    assert.match(result.answer, /DSH/, phrase)
+    assert.match(result.answer, /打开或关闭电脑上的应用/, phrase)
+    assert.ok(!/不能|不会|没办法|无法/.test(result.answer), `capability reply must be affirmative: ${result.answer}`)
+    assertCleanReply(assert, result.answer)
+    assertCleanData(assert, result.data)
+  }
+  // None of the capability questions may launch or lock anything.
+  assert.deepEqual(callsOf(launcher, 'openApp'), [])
+  assert.deepEqual(callsOf(launcher, 'openUri'), [])
+  assert.deepEqual(callsOf(launcher, 'closeApp'), [])
+  assert.deepEqual(system.calls, [])
+
+  // A capability question about a SPECIFIC app is not executed either; it is a
+  // question (falls back to DSH), not an order to open Notepad.
+  const specific = await automation.handle('你能帮我打开记事本吗')
+  assert.equal(specific.handled, false)
+  assert.deepEqual(callsOf(launcher, 'openApp'), [])
 })
 
 test('identity.skill does not swallow knowledge questions or other skills', async (t) => {

@@ -1,6 +1,6 @@
-# Siri 2.0 架构
+# Siri 2.1 架构
 
-> 目标：**可扩展**（加能力不改内核）、**稳定**（每个外部依赖都可失败、可恢复）、**高效**（本地操作毫秒级，通用问答留给 DSH）。
+> 目标：**可扩展**（加能力不改内核）、**稳定**（每个外部依赖都可失败、可恢复）、**高效**（本地确定性操作毫秒级快速通道；通用问答与未命中的电脑操作交给 DSH 桌面智能体真正执行）。
 
 ## 1. 总览
 
@@ -11,7 +11,7 @@
 │       │                                                                                       │
 │       ├─ WindowService ── 透明窗 / 命中图 / 点击穿透 / 起飞 / 展开收拢 / 渐隐 / 拖拽         │
 │       ├─ AutomationService ── SkillRegistry + IntentRouter + 技能插件（src/skills/*.skill.cjs）│
-│       ├─ BrainService ── DSH SDK 子进程（stdio JSON）──▶ dsh --profile sdk-preset（chat）     │
+│       ├─ BrainService ── DSH SDK 子进程 ──▶ sdk-preset（siri 桌面智能体：pwsh/文件/联网）     │
 │       ├─ SttService ── SenseVoice ONNX 子进程（stdio JSON）                                   │
 │       └─ SpeechService ── Edge 自然语音 → 本机 System.Speech 回退                             │
 │                                                                                               │
@@ -19,9 +19,9 @@
                 │ contextBridge `window.siri`（白名单 API）
 ┌───────────────┴──────────────────────── Renderer（沙箱页面，无 Node） ───────────────────────┐
 │  经典脚本：services/wake.js → voice.js → mock.js → orb.js → app.js                           │
-│  · WakeWordDetector：持续麦克风 → 能量 VAD → SttService 转写 → 唤醒词匹配 → wakeDetected      │
+│  · WakeWordDetector：持续麦克风 → 低门限 VAD → SttService 转写 → 唤醒词匹配 → wakeDetected   │
 │  · OrbEngine：活光灵珠 Canvas（状态、呼吸、诞生、视线、声纹、慢节奏）                         │
-│  · VoiceIO：主动聆听 PCM16 采集 + TTS 播放 + Analyser 振幅                                   │
+│  · VoiceIO：提示音结束再采集 PCM16 + TTS 播放 + Analyser 振幅                                │
 │  · app.js：状态机、心语幕 DOM、墨入、自动隐藏计时器、键盘/可访问性                           │
 └───────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -44,11 +44,11 @@
 | `src/main/services/speech.service.cjs` | 朗读文本清洗/截断、TTS 模块懒加载、在途请求失效 |
 | `src/main/automation/` | 技能框架：注册表、意图路由、应用启动器、系统操作、用户技能目录（见 `docs/SKILLS.md`） |
 | `src/skills/*.skill.cjs` | 内置技能：`identity`、`time`、`app`、`web`、`system` |
-| `src/brain.mjs` | DSH SDK 桥（Node 子进程）：chat 预设+Siri 人设、续聊恢复、取消/失败后作废旧会话 |
+| `src/brain.mjs` | DSH SDK 桥（Node 子进程）：`siri` 桌面智能体预设 + 全权限无审批、续聊恢复、取消/失败后作废旧会话 |
 | `src/voice/` | SenseVoice worker、WAV 工具、Edge/System.Speech TTS、重试/回退；独立 README |
 | `src/renderer/services/wake.js` | 本地唤醒词引擎（VAD + 转写 + 匹配）与纯函数匹配器 |
 | `src/renderer/voice.js` / `orb.js` / `app.js` | 主动语音播放/采集、灵珠 Canvas、界面状态机与自动隐藏 |
-| `patches/siri-chat.patch.yml` | `sdk-preset` 启动补丁：选 chat 预设并写 Siri 人设；无终端/文件工具 |
+| `patches/siri-agent.patch.yml` | `sdk-preset` 启动补丁：新增并默认选择 `siri` 桌面智能体预设；Siri 人设 + `pwsh`/文件/搜索/联网/job 工具 |
 | `config` | 所有可调参数在 `src/main/core/config.cjs` 与 `%APPDATA%\Siri\state.json`，环境变量可覆盖测试值 |
 
 ## 3. 启动与生命周期
@@ -89,24 +89,26 @@
 ```
 麦克风 ── getUserMedia ── AudioContext(16k) ── AudioWorklet(pcm-worklet.js) ── 128ms/帧
    └─ WakeWordDetector（services/wake.js）
-        自适应底噪阈值 → 起音 2 帧 + 256ms 预卷 → 静音 700ms 或 4.2s 上限 → PCM16
+        自适应底噪阈值（约 max(0.008, 底噪×2+0.0015)）→ 起音 1 帧 + 2 帧前导卷 → 静音约 470ms 或 3.8s 上限 → PCM16
         → bridge.transcribe → SttService（SenseVoice，本地）→ matchWakeWord()
         → onWake({command, transcript}) → bridge.wakeDetected()
-        → 主进程：showOrb() + 发送 wake + expandPanel()
-        → Renderer：三音轻铃、心语幕慢展、灵珠重生（隐藏时）
-             ├─ 同一句带命令：“Siri，中国的首都是哪里？” → 520ms 后 submitText(command)
-             └─ 只喊唤醒词：进入主动聆听（VoiceIO），说完自动收尾
+        → 主进程：飞行/relaunch 中先排队，落地后补发；showOrb() + 发送 wake + expandPanel()
+        → Renderer：短三音轻铃（约 0.5s、更低音量）、心语幕慢展、灵珠重生（隐藏时）
+             ├─ 同一句带命令：“Siri，中国的首都是哪里？” → 立即 submitText(command)，不开麦
+             └─ 只喊唤醒词：等提示音结束 + 200ms 耳朵保护后才开 VoiceIO 采集，说完约 0.9s 静音收尾
 ```
 
-- 匹配规则（`matchWakeWord`，纯函数）：唤醒词必须在句首，允许 1 个问候前缀（`hey/hi/ok/he/嗨/嘿/喂/嗯…`）与标点；拉丁变体后必须是边界（避免 `serious` 误触 `seri`），汉字可直接紧随（SenseVoice 常省略逗号：`siri中国…`）。
-- 变体覆盖实测转写：`Siri`、`siri`、`sri`（开头轻微吞音）、`he siri`、`Hi, Siri`、`西礼` 等。用户自定义在 `config.wake.words` / `greetings`。
-- **抑制窗口**：启动飞行期间、主动聆听/转写、Siri 思考/组织答案、朗读、墨入、尚未执行的唤醒命令期间暂停识别；朗读结束后 800ms 冷却并清空缓冲，避免自己的声音触发自己。
+- 匹配规则（`matchWakeWord`，纯函数）：唤醒词必须在句首，允许 1 个问候前缀（`hey/hi/ok/he/嗨/嘿/喂/嗯/呃/额/你好/哈喽…`）与标点；拉丁变体后必须是边界（避免 `serious` 误触 `seri`），汉字可直接紧随（SenseVoice 常省略逗号：`siri中国…`），并对“西里尔/斯里兰卡”等真实词加跟随负向保护。
+- 变体覆盖实测转写：`Siri`、`siri`、`sri`（开头吞音）、`Sri`、`he siri`、`Hi, Siri`、`西礼` 及西/希/思/斯/丝/熙 × 里/礼/丽/莉/睿/瑞等常见近音组合。用户自定义在 `config.wake.words` / `greetings`；renderer 会把旧主进程下发的较短 Siri 词表与旧时序（700/4200/350ms）规范化到新值。
+- **提示音自拾取防护**：唤醒后的轻铃缩短至约 0.5s、音量降低；只喊“Siri”时在轻铃结束 + 200ms 后才开麦，铃音不会被转写进命令。实测旧版这一环节把提示音转成“日本。打开记事本。”的句首杂音。
+- **不再丢唤醒**：起飞/relaunch 动画期间唤醒引擎继续监听，主进程暂存并在落地后补发；心语幕收拢但灵珠仍可见时，语音唤醒也会发 `wake` 并进入聆听（此前只展开面板而不听）。
+- **抑制窗口**：主动聆听/转写、Siri 思考/组织答案、朗读、墨入、尚未执行的唤醒命令期间暂停识别；朗读结束后 800ms 冷却并清空缓冲，避免自己的声音触发自己。
 - 隐藏时唤醒引擎继续监听（窗口透明度 0、页面仍可见），灵珠 rAF 停止省电；唤醒后恢复。
 - 隐私/开关：托盘“语音唤醒「Siri」”可随时关掉；关闭会立即释放麦克风并持久化；DOCK 亮灯状态不依赖麦克风。麦克风权限只授予 Siri 自己的页面（主进程 permission handler 白名单）。
 
 ### 5.2 主动聆听与朗读
 
-- `VoiceIO`（voice.js）沿用已验证的 AudioWorklet PCM 采集、VAD/静音自动收尾（约 1 秒无语音）、16k PCM。
+- `VoiceIO`（voice.js）沿用已验证的 AudioWorklet PCM 采集；更灵敏的自适应 VAD：门限约 `max(0.008, 底噪×2.2+0.0015)`、起音约 40–60ms、约 0.9s 静音自动收尾、9s 无语音提示、最长 16s；16k PCM 完整交给 SenseVoice（不固定裁掉开头）。
 - TTS 在 `SpeechService` 中合成，返回 `Uint8Array` 给渲染层，用 WebAudio `decodeAudioData` 播放；`AnalyserNode` 驱动灵珠搏动和底部声纹。主进程不直接播放，方便随时打断与功率反馈。
 - 朗读失败（网络+本机都失败）只 toast 提示，文字保留。
 
@@ -145,11 +147,11 @@
 
 ## 8. 意图路由与电脑操作（高效）
 
-- 一次提问先进入 `automation.handle(text)`；路由器按 priority 顺序询问每个技能的纯 `match(text)`，命中后执行并返回说话用答案 + 结构化数据。
+- 一次提问先进入 `automation.handle(text)`；路由器按 priority 顺序询问每个技能的纯 `match(text)`，命中后执行并返回说话用答案 + 结构化数据。技能共享 `src/skills/lib/text.cjs` 的语音容错规范化：可从前导杂音、重复唤醒词、礼貌填充和标点中提取真正命令（例如“日本。打开记事本。”仍会打开记事本），但“怎么打开…/打开是什么意思”等知识/疑问句不会误执行。
 - **本地即答**（不碰网络/DSH）：时间日期、身份/帮助/感谢/退下、打开/关闭白名单应用、打开常用网站/域名、明确的搜索请求、锁屏。典型耗时毫秒级。
-- 无匹配 → 回退 `BrainService.ask()`（DSH chat）。因此“现在几点”“打开记事本”不被 10 秒的模型延迟拖慢，而知识问答仍由 DSH 负责。
+- **本地只做快速通道，不垄断电脑操作**：对“打开应用”但目标未知/模糊、开始菜单发现失败/超时、启动失败，技能返回 `{handled:false, fallbackToDsh:true, reason}`；main 看到 `handled` 为 false 就交给 `BrainService.ask()`。所以在本地别名表之外的程序（例如“字符映射表”、设备管理器、任意安装路径的程序）也由 DSH 桌面智能体用 `pwsh` 真正打开，不由本地回一句“没找到”。其它技能无匹配同样交给 DSH。
 - 技能安全边界：不提供关机/重启/删除/发消息；关闭只允许记事本/计算器/画图/任务管理器；应用发现过滤卸载器/重置/恢复工具；应用/URL 统一经 `explorer.exe` GUI trampoline（detached + stdio ignore + unref，**不传 windowsHide**，否则 libuv 会把目标 GUI 窗口一起隐藏；explorer 是 GUI 子系统不产生控制台），PowerShell/taskkill 继续隐藏；用户技能执行 8s 超时且错误不外泄路径。
-- 应用发现：启动时后台预热 `Get-StartApps` 缓存（约 600ms 后，在空闲时运行），第一次打开任意应用无需等待 PowerShell；找不到时给短句建议，不把“打开未知应用”误送给模型。
+- 应用发现：启动时后台预热 `Get-StartApps` 缓存（约 600ms 后，在空闲时运行）；常见内置应用有已验证的静态 AUMID 兜底。找不到/不确定时让渡给 DSH，而不是本地给终点答复。真机“打开微信”可能依本机 StartApps 是否有 `Weixin` 条目而由本地或 DSH 完成。
 - 扩展方式见 `docs/SKILLS.md`：把 `*.skill.cjs` 放到 `%APPDATA%\Siri\skills\` 或 `src/skills/`，无需改内核。
 
 ## 9. IPC 合约（preload `window.siri`）
@@ -177,19 +179,23 @@
 - Renderer：`contextIsolation:true, nodeIntegration:false`，仅暴露 `window.siri` 白名单；严格 CSP，无远程脚本/字体/CDN；外链一律 `shell.openExternal` 打开系统默认浏览器。
 - 麦克风只授予 Siri 窗口；唤醒词和主动聆听的音频在本机内存中交给本地 SenseVoice，**不上传云端**。
 - Edge TTS 需要联网，会把最终朗读文本发给微软；离线回退是本机 System.Speech；关闭“自动朗读”可完全避免文本外发。
-- 问题与回答按现有 DSH 账号配置发送给 DeepSeek；DSH 只挂 chat 预设（人设 + `web_search`/`web_fetch`），没有终端/文件/桌面操作工具。
-- 所有应用启动/锁屏/关闭都经技能注册表白名单；技能无法直接执行任意 shell 字符串（`openUri` 仅 http/https；appId 校验字符集；关闭仅白名单进程）。
+- 问题与回答按现有 DSH 账号配置发送给 DeepSeek。Siri 的 DSH 会话使用启动补丁新增的 `siri` 桌面智能体预设：人设为 Siri，工具严格限为 `pwsh`、`read`/`write`/`edit`/`apply_patch`/`read_image`、`glob`/`grep`、`job_list`/`job_output`/`job_kill`、`web_search`/`web_fetch`，不挂子代理、插件管理、计划任务或对话问答工具。`src/brain.mjs` 以 `DSH_PERMISSION_MODE=danger-full-access` 启动子进程（新会话 `sandbox: danger-full-access`、`approval: never`），否则无人值守的语音助手会被审批提示卡住。这是**真实的电脑操作权限，不是只读沙箱**；能唤醒 Siri 的声音都可能触发请求。安全靠：Siri 人设要求只做用户要求的事、删除/覆盖/关机/卸载等破坏性操作需复述并等用户下一条明确确认、不执行无关命令；本机可信环境使用，可用托盘关掉语音唤醒或用 DOCK 总开关退出。提示约束不等于系统级封闭。
+- 本地技能侧：所有本机启动/锁屏/关闭都经技能注册表；技能无法直接执行任意 shell 字符串（`openUri` 仅 http/https；appId 校验字符集；关闭仅白名单进程）。DSH 工具调用不走本地白名单，由模型按人设与 DSH 规则决定并执行。
 - 不向日志写入麦克风音频；日志只含事件、耗时与错误。
 
 ## 12. 测试矩阵（可复跑）
 
 | 层 | 命令 | 覆盖 |
 | --- | --- | --- |
-| 唤醒匹配 | `node --test tests/wake/wake-match.test.mjs` | 实测 SenseVoice 转写、误触、边界、命令提取 |
+| 唤醒匹配 | `node --test tests/wake/wake-match.test.mjs` | 实测 SenseVoice 转写、误触、边界、命令提取、近音变体 |
 | 技能/自动化 | `node --test tests/skills/*.test.mjs` | 各技能计划、路由优先级、坏技能、超时、用户技能热加载、安全边界 |
+| 大脑冒烟 | `node tests/brain/brain-smoke.mjs` | 新 `siri` 预设下的真实问答、续聊、newSession、跨进程 resume |
+| DSH 实操 | `node tests/brain/agent-tools.mjs` | `siri` 预设暴露 13 个工具、全权限无审批、pwsh 实际打开可见 Notepad 窗口 |
 | 真机语音唤醒 | `node tests/e2e/wake.mjs` | 隐藏启动→假麦克风说 Siri→本地转写→显示→DSH→朗读 |
 | 自动隐藏 | `node tests/e2e/autohide.mjs` | 面板自动收拢→灵珠渐隐→热键/唤醒恢复并开始聆听 |
 | 全链路功能 | `node tests/e2e/full.mjs` | 起飞、展开、即答（技能）、DSH、续问、朗读、主动语音、收起、relaunch |
+| DSH 实操 E2E | `node tests/e2e/agent-action.mjs` | 通过 Siri 界面请求打开“字符映射表”→非本地即答→DSH pwsh 打开真实窗口 |
+| 起飞中唤醒 E2E | `node tests/e2e/wake-launch-main.mjs`、`node tests/voice/wake-launch-e2e.mjs`、`node tests/voice/active-listen-e2e.mjs` | 长飞行中假麦克风唤醒→主进程排队→落地补发→DSH 答北京；铃后开麦时序与轻声（16% 振幅）转写；提示音不被收进命令 |
 | 记忆 | `node tests/e2e/memory.mjs` | relaunch 不清会话；退出冷重启恢复同一 sessionId |
 | 打包版 | `node tests/e2e/packaged.mjs` | 打包 exe 的 DSH、朗读、语音问答 |
 | 大脑/语音/渲染/DOCK | 各目录 README 中命令 | DSH SDK 边界、TTS 回退、Canvas/交互回归、DOCK 29 项 |

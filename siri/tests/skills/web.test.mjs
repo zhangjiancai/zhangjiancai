@@ -123,23 +123,27 @@ test('web.skill leaves knowledge questions and non-web commands to DSH / other s
   }
 })
 
-test('web.skill reports browser launch failure without leaking internals', async (t) => {
+test('web.skill browser launch failure defers to DSH without leaking internals', async (t) => {
   const { automation, launcher } = makeAutomation(t, {
     launcherOptions: { openUriError: new Error('spawn failed at C:\\secret\\explorer.exe') },
   })
   const site = await automation.handle('打开百度')
-  assert.equal(site.handled, true)
+  assert.equal(site.handled, false)
+  assert.equal(site.fallbackToDsh, true)
   assert.equal(site.skillId, 'web')
-  assert.equal(site.answer, '浏览器没能打开，稍后再试一次好吗？')
-  assertCleanReply(assert, site.answer)
-  assertCleanData(assert, site.data)
+  assert.equal(site.reason, 'launch-failed')
+  assert.equal(site.answer, undefined)
+  assert.deepEqual(Object.keys(site).sort(), ['fallbackToDsh', 'handled', 'ms', 'reason', 'skillId'])
 
   const search = await automation.handle('搜索一下天气')
-  assert.equal(search.handled, true)
+  assert.equal(search.handled, false)
+  assert.equal(search.fallbackToDsh, true)
   assert.equal(search.skillId, 'web')
-  assert.equal(search.answer, '浏览器没能打开，稍后再试一次好吗？')
-  assert.equal(launcher.calls.length, 2)
+  assert.equal(search.reason, 'launch-failed')
+  assert.equal(search.answer, undefined)
+  assert.equal(callsOf(launcher, 'openUri').length, 2)
   assert.equal(JSON.stringify(site).includes('secret'), false)
+  assert.equal(JSON.stringify(search).includes('secret'), false)
 })
 
 test('web.skill truncates very long search queries in the spoken reply', async (t) => {

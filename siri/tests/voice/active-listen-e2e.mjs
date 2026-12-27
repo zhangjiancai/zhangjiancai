@@ -1,0 +1,161 @@
+/**
+ * Voice wake → active-listen E2E (real Electron, Chromium fake microphone).
+ *
+ * Fixture timeline (tests/wake/fixtures/active-listen-loop.wav, rebuilt by
+ * tests/wake/make-active-listen-fixture.mjs):
+ *   1.10 s lead | "Siri." | 4.6 s speech gap | "现在几点了？" | 6 s tail, looping.
+ * The bare wake must reveal Siri, play the short chime, wait for it to end + a
+ * ~200 ms ear guard, then open VoiceIO; the later local-skill question must be
+ * transcribed as the user turn and answered without any wake-word text leaking in.
+ * All Chromium/Siri state lives in run-specific .tmp folders; production Siri and
+ * other runs' state are never touched.
+ */
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { _electron as electron } from 'playwright-core'
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
+const tag = process.env.SIRI_VOICE_E2E_TAG ? `-${String(process.env.SIRI_VOICE_E2E_TAG).replace(/[^a-zA-Z0-9_-]/g, '_')}` : ''
+const variant = process.env.SIRI_ACTIVE_VARIANT === 'soft' ? 'soft' : 'normal'
+const variantSuffix = variant === 'soft' ? '-soft' : ''
+const out = path.join(ROOT, '.tmp', `voice-active-listen${variantSuffix}${tag}`)
+const stateDir = path.join(ROOT, '.tmp', `voice-active-listen-state${variantSuffix}${tag}`)
+const userDataDir = path.join(ROOT, '.tmp', `voice-active-listen-userdata${variantSuffix}${tag}`)
+const fixture = path.join(ROOT, 'tests', 'wake', 'fixtures', variant === 'soft' ? 'active-listen-soft-loop.wav' : 'active-listen-loop.wav')
+fs.rmSync(out, { recursive: true, force: true })
+fs.rmSync(stateDir, { recursive: true, force: true })
+fs.rmSync(userDataDir, { recursive: true, force: true })
+fs.mkdirSync(out, { recursive: true })
+
+const report = { ok: false, variant, steps: [], pageErrors: [], consoleErrors: [], assertions: {} }
+const started = Date.now()
+let app
+let page
+const step = (name, extra = {}) => {
+  report.steps.push({ name, atMs: Date.now() - started, ...extra })
+  console.log('STEP', name, JSON.stringify(extra))
+}
+async function poll(fn, timeout, label, arg) {
+  const end = Date.now() + timeout
+  while (Date.now() < end) {
+    try { const value = await page.evaluate(fn, arg); if (value) return value } catch { /* loading */ }
+    await page.waitForTimeout(80)
+  }
+  throw new Error('timeout waiting for ' + label)
+}
+const diag = () => page.evaluate(() => window.__siriVoiceDiag ? window.__siriVoiceDiag() : null)
+const snap = () => page.evaluate(() => ({
+  inner: [innerWidth, innerHeight],
+  expanded: document.querySelector('#app').classList.contains('is-expanded'),
+  hiddenClass: document.querySelector('#app').classList.contains('is-hidden'),
+  visual: document.querySelector('#app').dataset.visual,
+  input: document.querySelector('#input')?.value,
+  answers: [...document.querySelectorAll('[data-role="answer"]')].map(el => el.textContent.trim()),
+  users: [...document.querySelectorAll('.turn--user')].map(el => el.textContent.trim()),
+  notes: [...document.querySelectorAll('.turn--note')].map(el => el.textContent.trim()),
+  wake: window.__siriWake ? window.__siriWake.getDiagnostics() : null,
+  voice: window.__siriVoiceDiag ? window.__siriVoiceDiag() : null,
+}))
+try {
+  app = await electron.launch({
+    executablePath: path.join(ROOT, 'node_modules', 'electron', 'dist', 'electron.exe'),
+    args: [
+      '--mute-audio',
+      '--use-fake-ui-for-media-stream',
+      '--use-fake-device-for-media-stream',
+      `--use-file-for-fake-audio-capture=${fixture}`,
+      `--user-data-dir=${userDataDir}`,
+      '--hidden',
+      ROOT,
+    ],
+    cwd: ROOT,
+    env: {
+      ...process.env, SIRI_STATE_DIR: stateDir, SIRI_DEBUG: '1',
+      SIRI_WAKE_ENABLED: '1', SIRI_AUTO_HIDE_ENABLED: '0',
+    },
+    timeout: 30000,
+  })
+  page = await app.firstWindow({ timeout: 20000 })
+  await page.waitForURL(/index\.html/, { timeout: 15000 })
+  await page.waitForSelector('#orb-stage')
+  page.on('pageerror', error => report.pageErrors.push(error.message))
+  page.on('console', msg => { if (msg.type() === 'error') report.consoleErrors.push(msg.text()) })
+  // Keep the test fast and offline for the answer: no need to synthesize speech.
+  await page.evaluate(() => window.siri?.call('setAutoSpeak', { enabled: false })).catch(() => {})
+  await poll(() => window.__siriWake && window.__siriWake.getDiagnostics().state === 'listening' && typeof window.__siriVoiceDiag === 'function', 15000, 'wake detector listening')
+  await page.waitForTimeout(150)
+  const baseline = await diag()
+  step('wake-listening', { voice: baseline, wake: await page.evaluate(() => window.__siriWake.getDiagnostics()) })
+
+  // Poll through wake → chime → guard → active capture, keeping the first snapshot
+  // with a real capture open.
+  let arming = null
+  let chimeSeen = null
+  const deadline = Date.now() + 25000
+  while (Date.now() < deadline) {
+    const current = await diag()
+    if (current) {
+      if (!chimeSeen && current.chimeCount > baseline.chimeCount) chimeSeen = current
+      if (current.recording && current.captureActiveAt > (baseline.captureActiveAt || 0) && current.captureStarts > baseline.captureStarts) {
+        arming = current
+        break
+      }
+    }
+    await page.waitForTimeout(20)
+  }
+  if (!arming) throw new Error('timeout waiting for active capture after bare wake')
+  const wakeAtCapture = await page.evaluate(() => window.__siriWake.getDiagnostics())
+  step('active-capture-open', { voice: arming, wake: wakeAtCapture })
+  await page.screenshot({ path: path.join(out, '01-wake-listening.png'), omitBackground: true })
+
+  const chimeMs = Math.round(arming.chimeUntil - arming.chimeStartedAt)
+  const guardMs = Math.round(arming.recStartedAt - arming.chimeUntil)
+  const activeGuardMs = Math.round(arming.captureActiveAt - arming.chimeUntil)
+  const chimeToStartMs = Math.round(arming.recStartedAt - arming.chimeRequestedAt)
+  report.timings = { chimeMs, guardMs, activeGuardMs, chimeToStartMs, chimeAudible: arming.chimeAudible }
+
+  await poll(() => document.querySelectorAll('[data-role="answer"]').length >= 1, 20000, 'local time-skill answer after active listening')
+  await page.waitForTimeout(350)
+  await page.screenshot({ path: path.join(out, '02-active-answer.png'), omitBackground: true })
+  const final = await snap()
+  step('active-answer', final)
+  report.final = final
+
+  const user = final.users[0] || ''
+  const answer = final.answers[0] || ''
+  const closeToOldDefault = arming.wakeTiming && arming.wakeTiming.endSilenceMs >= 600
+  report.assertions = {
+    wakeTimingNormalized: !!(arming.wakeTiming && arming.wakeTiming.endSilenceMs === 470 && arming.wakeTiming.maxSpeechMs === 3800 && arming.wakeTiming.minSpeechMs === 260 && arming.wakeTiming.onsetFrames === 1 && arming.wakeTiming.preRollFrames === 2 && arming.wakeTiming.words > 70),
+    chimeAudibleAndShort: arming.chimeAudible === true && chimeMs >= 450 && chimeMs <= 600,
+    waitsForChimeEndPlusGuard: guardMs >= 180 && guardMs <= 300 && activeGuardMs >= 180 && activeGuardMs <= 350,
+    captureOpened: arming.capturing === true && arming.recording === true && arming.captureStarts === (baseline.captureStarts || 0) + 1,
+    pendingWakeClearedWhenListening: arming.pendingWake === null && arming.expanded === true,
+    userTurnIsCommandOnly: /现在几点/.test(user) && !/日本|Siri|思瑞|西里|丝瑞|斯瑞/i.test(user),
+    localTimeSkillAnswered: /点/.test(answer),
+    revealedAndListening: final.expanded === true && final.hiddenClass === false,
+    noPageErrors: report.pageErrors.length === 0,
+    noOldMainTiming: !closeToOldDefault,
+  }
+  report.transcript = user || null
+  report.answer = answer || null
+  report.ok = Object.values(report.assertions).every(Boolean)
+  report.finishedAt = new Date().toISOString()
+} catch (error) {
+  report.error = String(error.stack || error)
+  console.error('ACTIVE LISTEN E2E FAILED:', error)
+  try { if (page) { await page.screenshot({ path: path.join(out, 'failure.png'), omitBackground: true }); console.error('DIAG', await diag()); console.error('SNAP', await snap()) } } catch { /* ignore */ }
+} finally {
+  fs.writeFileSync(path.join(out, 'results.json'), JSON.stringify(report, null, 2))
+  const logDir = path.join(stateDir, 'logs')
+  if (fs.existsSync(logDir)) {
+    for (const file of ['main.log', 'stt.log']) {
+      const p = path.join(logDir, file)
+      if (!fs.existsSync(p)) continue
+      console.log(`--- ${file} (tail) ---\n` + fs.readFileSync(p, 'utf8').split(/\r?\n/).filter(Boolean).slice(-12).join('\n'))
+    }
+  }
+  if (app) await app.close().catch(() => {})
+}
+console.log('RESULT', JSON.stringify({ ok: report.ok, variant, timings: report.timings, assertions: report.assertions, transcript: report.transcript, answer: report.answer, pageErrors: report.pageErrors }))
+process.exit(report.ok ? 0 : 1)

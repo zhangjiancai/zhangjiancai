@@ -271,13 +271,14 @@ test('config.dryRun makes the real default launcher/system pure no-ops (curated 
   assert.equal(locked.answer, '好的，正在锁屏。')
   assert.equal(locked.data.ok, true)
 
-  // Discovery-only apps do not wait either in dryRun: listApps is a pure [].
+  // Discovery-only apps do not wait either in dryRun: listApps is a pure [] ->
+  // the open is uncertain and defers to DSH (handled:false, fallbackToDsh:true).
   const wechat = await automation.handle('打开微信')
-  assert.equal(wechat.handled, true)
+  assert.equal(wechat.handled, false)
+  assert.equal(wechat.fallbackToDsh, true)
   assert.equal(wechat.skillId, 'app')
-  assert.equal(wechat.data.ok, false)
-  assert.equal(wechat.data.reason, 'not-found')
-  assertCleanReply(assert, wechat.answer)
+  assert.equal(wechat.reason, 'app-not-found')
+  assert.equal(wechat.answer, undefined)
 
   // No auto warm-up is scheduled in dry-run mode; a short grace period simply
   // proves timers aren't keeping the test alive.
@@ -323,14 +324,16 @@ test('spoken-copy corpus through the real router (fake OS) stays short, clean an
   const { automation, launcher, system } = makeAutomation(t, { launcherOptions: { apps: APPS } })
   const handledPrompts = [
     '你好', '嗨，Siri', '你是谁', '你叫什么名字', '你能做什么', '你会什么', '帮助', '谢谢', '退下', '晚安',
+    '你能打开电脑上的程序吗', '你可以帮我开程序吗',
     '现在几点', '今天几号', '今天星期几', '今天几号星期几', '报时',
     '打开设置', '打开终端', '打开资源管理器', '打开记事本', '打开计算器', '打开画图', '打开浏览器', '打开Edge', '打开 Microsoft Edge',
-    '打开微信', '打开 WeChat', '打开任务管理器', '打开QQ', '打开网易云音乐', '打开 Visual Studio Code', '打开 Visual Studio',
-    '打开火星浏览器', '打开', '打开应用', '开微信', '开一下设置',
+    '打开微信', '打开 WeChat', '打开任务管理器', '打开QQ', '打开网易云音乐', '打开 Visual Studio Code',
+    '打开', '打开应用', '开微信', '开一下设置',
     '关闭记事本', '关闭计算器', '关闭画图', '关闭任务管理器', '关闭微信', '关闭Edge', '关闭所有应用', '关闭',
     '打开百度', '打开B站', '打开知乎官网', '打开 github.com', '访问淘宝', '打开 example.com/a?b=1',
     '百度一下杭州天气', '搜索一下 杭州 天气', '帮我用百度搜一下今天的新闻', '搜一下',
     '锁屏', '帮我锁定电脑', '查一下现在几点',
+    '日本。打开记事本。', '嗯，那个，帮我开一下电脑上的记事本', 'Siri，打开一下微信', '帮我开一下电脑上的计算器吧',
   ]
   for (const prompt of handledPrompts) {
     const result = await automation.handle(prompt, { source: 'test-corpus' })
@@ -341,7 +344,18 @@ test('spoken-copy corpus through the real router (fake OS) stays short, clean an
     assert.ok(!/[A-Za-z]:\\\\/u.test(json), `result leaks a drive path for ${prompt}: ${json}`)
     assert.ok(!/Program Files|WindowsApps|AppData/u.test(json), `result leaks a filesystem path for ${prompt}: ${json}`)
   }
-  const fallbackPrompts = ['杭州今天天气怎么样', '查一下杭州天气', '帮我写一首诗', '关机', '重启电脑', '怎么锁屏', '打开网页为什么这么慢']
+  // Uncertain opens are deferred to the DSH desktop agent: handled:false, no answer.
+  for (const prompt of ['打开火星浏览器']) {
+    const result = await automation.handle(prompt, { source: 'test-corpus' })
+    assert.equal(result.handled, false, `${prompt} -> ${JSON.stringify(result)}`)
+    assert.equal(result.fallbackToDsh, true, prompt)
+    assert.equal(result.skillId, 'app', prompt)
+    assert.equal(result.answer, undefined, prompt)
+    const json = JSON.stringify(result)
+    assert.ok(!/[A-Za-z]:\\\\/u.test(json), `deferral leaks a drive path for ${prompt}: ${json}`)
+    assert.ok(!/Program Files|WindowsApps|AppData/u.test(json), `deferral leaks a filesystem path for ${prompt}: ${json}`)
+  }
+  const fallbackPrompts = ['杭州今天天气怎么样', '查一下杭州天气', '帮我写一首诗', '关机', '重启电脑', '怎么锁屏', '打开网页为什么这么慢', '怎么打开任务管理器？', '如何打开这个文件', '打开是什么意思']
   for (const prompt of fallbackPrompts) {
     const before = launcher.calls.length
     const beforeLocks = system.calls.length

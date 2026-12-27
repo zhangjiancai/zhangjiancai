@@ -1,9 +1,11 @@
-# Siri · DSH 会话大脑桥（task-1）真机验证结果
+# Siri · DSH 会话大脑桥真机验证结果
 
-- 结论：**PASS**。最终代码于 **2026-12-27 16:21:52–16:25:14（Asia/Shanghai）** 在本机真实运行两套测试：冒烟 18/18 项、控制路径 10/10 项，全部通过。
-- 方案：**`profile: 'sdk-preset'` + 启动补丁选择 `chat` 预设 + 「Siri」人设**，真机验证通过；**没有使用** sdk/lean 回退方案。
-- 主要交付：`src/brain.mjs`（行分隔 JSON stdio 桥）、`patches/siri-chat.patch.yml`（chat 预设与Siri人设）、`tests/brain/`（可复跑脚本与原始证据）。
-- 真实证据原始文件：[evidence/smoke.json](evidence/smoke.json)、[evidence/controls.json](evidence/controls.json)、[evidence/session-busy-probe.txt](evidence/session-busy-probe.txt)。
+> **2.1 更新（2026-12-27 晚，当前有效）**：Siri 的 DSH 会话已从纯 `chat` 问答预设切换为 **`siri` 桌面智能体预设**（`patches/siri-agent.patch.yml`）：人设为 Siri，挂载 `pwsh`、`read`/`write`/`edit`/`apply_patch`/`read_image`、`glob`/`grep`、`job_list`/`job_output`/`job_kill`、`web_search`/`web_fetch` 共 13 个工具；`src/brain.mjs` 以 `DSH_PERMISSION_MODE=danger-full-access` 启动（会话权限 `danger-full-access` + `approval: never`），否则语音助手无人值守时会被审批阻塞。**2.1 实测**：`node tests/brain/brain-smoke.mjs` → **18/18**，`node tests/brain/brain-controls.mjs` → **10/10**，`node tests/brain/agent-tools.mjs` → **ok**：工具目录 13 个、`tool/call pwsh "Start-Process notepad.exe"`、24.5s 后出现可见 Notepad 窗口（见 [evidence/agent-tools.json](evidence/agent-tools.json)）。旧纯 `chat` 会话（无电脑工具）由主进程 `brainGeneration` 在升级后首次启动一次性丢弃。下文 1–8 节保留 2.0 的完整记录，其中已把当前生效的预设/路径/安全口径改为 2.1；标注为 2.0 历史的数字不替代上面的 2.1 结果。
+
+- 2.0 历史结论：**PASS**。最终代码于 **2026-12-27 16:21:52–16:25:14（Asia/Shanghai）** 在本机真实运行两套测试：冒烟 18/18 项、控制路径 10/10 项，全部通过。
+- 当前方案：**`profile: 'sdk-preset'` + 启动补丁选择 `siri` 桌面智能体预设 + 「Siri」人设**，真机验证通过；**没有使用** sdk/lean 回退方案。
+- 主要交付：`src/brain.mjs`（行分隔 JSON stdio 桥）、`patches/siri-agent.patch.yml`（`siri` 桌面智能体预设与Siri人设）、`tests/brain/`（可复跑脚本与原始证据，含 `agent-tools.mjs`）。
+- 真实证据原始文件：[evidence/smoke.json](evidence/smoke.json)、[evidence/controls.json](evidence/controls.json)、[evidence/agent-tools.json](evidence/agent-tools.json)、[evidence/session-busy-probe.txt](evidence/session-busy-probe.txt)。
 
 ---
 
@@ -15,14 +17,14 @@
 | Node | v24.22.3（系统 `node.exe`，非 Electron ABI） |
 | DSH | 0.4.0-alpha.1，源码 `C:\Users\zjc20\deepseek-harness` |
 | SDK 入口 | `file:///C:/Users/zjc20/deepseek-harness/packages/sdk/client/lib/index.js`（`DeepSeekHarness`） |
-| Profile / 预设 | `sdk-preset` / `chat`（启动补丁重写 `agent-preset-registry.config.default: chat`） |
+| Profile / 预设 | `sdk-preset` / **`siri`**（启动补丁设置 `agent-preset-registry.config.default: siri` 并 insert `preset-siri`；2.0 历史为 `chat`） |
 | Provider / Model | `deepseek-account` / `deepseek-flash`（账号登录态来自 `$DSH_HOME/.credentials.yaml`） |
 | 生成参数 | `reasoningEffort: 'low'`、`maxTokens: 2048`（可通过环境变量覆盖） |
 | 初始化 / 单问上限 | `initializeTimeoutMs: 180000`；单问从入队到出结果 230000ms（比主进程 240s 看门狗先到） |
 | 工作目录 / DSH home | `SIRI_WORKSPACE` 或 `siri/`；`DSH_HOME` 或 `~/.dsh` |
-| 人设 | `patches/siri-chat.patch.yml` 整体替换 `preset-chat` 的 `persona.prefix`，`complete: true`；只保留 chat 预设的 `web_search` / `web_fetch`，无终端/文件/电脑操作工具 |
+| 人设与工具 | `patches/siri-agent.patch.yml` 的 `preset-siri`：Siri 人设 `complete: true`；13 个工具（`pwsh`/文件/搜索/联网/job）；`DSH_PERMISSION_MODE=danger-full-access` → 会话 `sandbox: danger-full-access`、`approval: never`。人设要求用户明确要求时真正调用工具操作电脑，破坏性操作先复述确认 |
 
-> `siri-chat.patch.yml` 之所以写全 `id / order / plugins`，是因为 sdk-preset 的启动补丁会整体替换 `preset-chat` 的 `config`；基线来自 `@deepseek-ai/dsh-sdk-preset@0.4.0-alpha.1/presets/chat.patch.yml`。以后升级 DSH 若 chat 预设的插件列表变化，需要同步这个文件。
+> `siri-agent.patch.yml` 用 `insert` 追加 `preset-siri`（不覆盖发行版自带预设），并把 `agent-preset-registry.config.default` 设为 `siri`。它依赖发行版 `sdk-preset` 里已有的工具插件包；升级 DSH 后若插件名/ID 变化，需要对照 `packages/bundle/sdk-preset/presets/standard.patch.yml` 同步并重跑 `tests/brain/agent-tools.mjs`。权限默认值来自 `packages/bundle/base/cordis.patch.yml` 的 `approval` 行读取 `DSH_PERMISSION_MODE`。
 
 人设正文（中文字符串，实际回答已验证为自然口语）：
 
@@ -154,10 +156,10 @@
 4. **跨进程 resume 的前提**：同一 `$DSH_HOME`（默认 `~/.dsh`）与同一工作目录（sessions 按项目目录分桶；本机为 `SIRI_WORKSPACE` 或 `siri/`）。正常关闭（stdin 关闭 / SIGTERM）后重启可恢复（smoke Q6 已验证）；若上次异常退出或旧写者占用，先在 8s 内重试，再降级 `session-busy` 新会话。若改用 node 直接杀进程（非优雅关闭），也可能触发占用；建议主进程退出时像 `main.cjs` 现在这样正常结束子进程或让 brain 处理 stdin EOF。
 5. **取消/newSession 不退出 brain 进程**：只内部关闭并重启 DSH harness，完成后重新发 `ready`。主进程 `brainReady` 保持 true；`cancelled` 之后可立即继续 `ask`（排队到新 harness 就绪）。`main.cjs` 的 `cancelActiveAsk()` 里 `brainIntentionalStop = true` 是按「brain 会退出」写的；目前功能正常，但该标志要等进程真正退出才复位，建议不要依赖它、或在收到 `ready` 时一并复位（main 侧可选项）。
 6. **账号与网络**：依赖 `deepseek-account` 登录态与网络；账号失效、限额、网络错误时会把 SDK 错误文本作为 `error.message` 交给主进程的 `friendlyBrainError()` 映射；本桥不做账号重新登录。未测网络断开后的自动恢复（错误后会重置 harness，下次提问可重试）。
-7. **Profile 回退**：由于 `sdk-preset` 实测可用，没有启用 sdk+lean fallback；若要手动切换，需同时设置 `SIRI_BRAIN_PROFILE` 和对应的 `SIRI_BRAIN_PATCH`（当前只随包提供 `patches/siri-chat.patch.yml`）。
-8. **打包/路径**：`brain.mjs` 会从 `SIRI_DSH_SDK` / `SIRI_DSH_REPO` / `DSH_REPO_ROOT` / `DSH_REPO` / `DSH_INSTALL_DIR` / `~/deepseek-harness` / 固定路径依次找 SDK，并要求 `patches/siri-chat.patch.yml` 存在。打包成 asar 时请确保这两者可从磁盘读取（或设 `SIRI_DSH_SDK`、`SIRI_BRAIN_PATCH`）；`SIRI_WORKSPACE` 作为会话 cwd，none 时回退 `siri/`。`DSH_HOME` 在桌面启动（无 DSH 环境变量）时默认 `~/.dsh`，账号凭据需在那里。
+7. **Profile 回退**：由于 `sdk-preset` 实测可用，没有启用 sdk+lean fallback；若要手动切换，需同时设置 `SIRI_BRAIN_PROFILE` 和对应的 `SIRI_BRAIN_PATCH`（当前随包提供 `patches/siri-agent.patch.yml`）。
+8. **打包/路径**：`brain.mjs` 会从 `SIRI_DSH_SDK` / `SIRI_DSH_REPO` / `DSH_REPO_ROOT` / `DSH_REPO` / `DSH_INSTALL_DIR` / `~/deepseek-harness` / 固定路径依次找 SDK，并要求 `patches/siri-agent.patch.yml` 存在。打包成 asar 时请确保这两者可从磁盘读取（或设 `SIRI_DSH_SDK`、`SIRI_BRAIN_PATCH`）；`SIRI_WORKSPACE` 作为会话 cwd，none 时回退 `siri/`。`DSH_HOME` 在桌面启动（无 DSH 环境变量）时默认 `~/.dsh`，账号凭据需在那里。
 9. **配置覆盖项**：`SIRI_BRAIN_REASONING`（默认 `low`；`off/low/high/max` 以外值不显式指定）、`SIRI_BRAIN_MAX_TOKENS`（2048）、`SIRI_BRAIN_INIT_TIMEOUT_MS`（180000）、`SIRI_BRAIN_ASK_TIMEOUT_MS`（230000）、`SIRI_BRAIN_RESUME_BUSY_RETRY_MS`（8000）、`SIRI_BRAIN_RESUME_TIMEOUT_MS`（30000）、`SIRI_BRAIN_PROFILE`、`SIRI_BRAIN_PATCH`、`SIRI_BRAIN_PROVIDER`、`SIRI_BRAIN_MODEL`、`SIRI_BRAIN_CWD`、`SIRI_BRAIN_LOG`。
-10. **未覆盖/未测**：`session-busy` 的脚本化稳定复现（仅手动探测，见 4.3）；多实例主进程并发（main 单实例）、断网/登出场景、长时间空闲后的内存占用、asar 打包后的路径验证。仅用 `chat` 预设的 web 工具，不执行电脑操作，与桌面助手定位一致。
+10. **未覆盖/未测**：`session-busy` 的脚本化稳定复现（仅手动探测，见 4.3）；多实例主进程并发（main 单实例）、断网/登出场景、长时间空闲后的内存占用、asar 打包后的路径验证（2.1 由 `tests/e2e/packaged.mjs` 覆盖打包版真实问答/语音）。**2.1 起 `siri` 预设是真实电脑操作权限**：`pwsh`/文件工具可改变本机状态，安全依赖人设与 DSH 规则（破坏性操作须复述确认），不是系统级只读沙箱；能唤醒 Siri 的声音都可能触发请求，请只在可信环境使用或关闭语音唤醒。
 
 ---
 
@@ -185,12 +187,13 @@ node tests/brain/brain-controls.mjs             # 控制路径测试
 | 文件 | 说明 |
 |---|---|
 | `src/brain.mjs` | DSH 会话大脑桥（单文件、零 npm 依赖，仅 Node 内置模块 + 动态 import 本机 SDK） |
-| `patches/siri-chat.patch.yml` | 启动补丁：选 chat 预设、替换Siri人设，保留 chat 的 web_search/web_fetch |
+| `patches/siri-agent.patch.yml` | 启动补丁：新增并默认选择 `siri` 桌面智能体预设、Siri 人设、13 个电脑操作/文件/联网工具 |
 | `tests/brain/lib.mjs` | 测试用最小协议客户端（带时间戳 transcript、waitFor、优雅退出） |
 | `tests/brain/brain-smoke.mjs` | 真实冒烟：冷启动/ping/坏输入/6 个真实问题/上下文/newSession/跨进程 resume（18 项断言） |
 | `tests/brain/brain-controls.mjs` | 真实控制路径：排队、cancel、newSession 进行中、not-found 降级（10 项断言） |
 | `tests/brain/evidence/smoke.json` | 最终冒烟原始证据（transcript/timings/stderr） |
 | `tests/brain/evidence/controls.json` | 最终控制路径原始证据（transcript/timings/stderr） |
+| `tests/brain/agent-tools.mjs` / `evidence/agent-tools.json` | 2.1 真机实操：工具目录、权限、`pwsh` 打开可见 Notepad 窗口与清理 |
 | `tests/brain/evidence/session-busy-probe.txt` | `session-busy` 重试后降级新会话的手动探测输出摘录 |
 | `tests/brain/RESULTS.md` | 本文件 |
 

@@ -7,6 +7,21 @@
 
 const TARGET_RATE = 16000;
 const WAVE_N = 72;
+// Active-listening VAD tuning (2026-12-27): softer threshold and faster onset/tail stop
+// so whispered or short replies are captured, while the adaptive noise floor still
+// rejects steady room noise. All captured chunks are kept from capture start onward.
+const VOICE_VAD = Object.freeze({
+  noiseFloorMin: 0.0015,
+  noiseFloorMax: 0.04,
+  minThreshold: 0.008,
+  noiseMultiplier: 2.2,
+  thresholdBias: 0.0015,
+  onsetMs: 48,
+  speechHoldRatio: 0.72,
+  endSilenceMs: 900,
+  emptyTimeoutMs: 9000,
+  maxCaptureMs: 16000,
+});
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -273,13 +288,16 @@ class VoiceIO {
         for (let i = 0; i < arr.length; i++) sum += arr[i] * arr[i];
         const rms = Math.sqrt(sum / arr.length);
         if (rms < cap.noiseFloor * 1.8) cap.noiseFloor = cap.noiseFloor * 0.965 + rms * 0.035;
-        cap.noiseFloor = clamp(cap.noiseFloor, 0.0015, 0.04);
-        const threshold = Math.max(0.016, cap.noiseFloor * 3.2);
+        cap.noiseFloor = clamp(cap.noiseFloor, VOICE_VAD.noiseFloorMin, VOICE_VAD.noiseFloorMax);
+        const threshold = Math.max(VOICE_VAD.minThreshold, cap.noiseFloor * VOICE_VAD.noiseMultiplier + VOICE_VAD.thresholdBias);
         if (rms > threshold) {
           cap.lastVoiceAt = now;
           cap.loudMs += dt;
-          if (!cap.speech && cap.loudMs > 70) cap.speech = true;
+          if (!cap.speech && cap.loudMs >= VOICE_VAD.onsetMs) cap.speech = true;
         } else {
+          // Hold the last-voice timestamp on quiet trailing syllables (hysteresis),
+          // so a gentle ending isn't cut off by the 900ms silence tail.
+          if (cap.speech && rms > threshold * VOICE_VAD.speechHoldRatio) cap.lastVoiceAt = now;
           cap.loudMs = Math.max(0, cap.loudMs - dt * 1.3);
         }
         const level = Math.min(1, Math.pow(rms * 6.4, 0.7));
@@ -294,9 +312,9 @@ class VoiceIO {
         if (!this._autoFired) {
           const elapsed = now - cap.startedAt;
           const sinceVoice = now - (cap.lastVoiceAt || cap.startedAt);
-          if (cap.speech && elapsed > 600 && sinceVoice > 1250) this._fireAuto('silence');
-          else if (elapsed > 14000) this._fireAuto('max');
-          else if (!cap.speech && elapsed > 6800) this._fireAuto('silence-empty');
+          if (cap.speech && elapsed > 600 && sinceVoice >= VOICE_VAD.endSilenceMs) this._fireAuto('silence');
+          else if (elapsed >= VOICE_VAD.maxCaptureMs) this._fireAuto('max');
+          else if (!cap.speech && elapsed >= VOICE_VAD.emptyTimeoutMs) this._fireAuto('silence-empty');
         }
       } else {
         const el = now - cap.startedAt;
@@ -488,5 +506,7 @@ class VoiceIO {
   }
 }
 
-  window.SiriVoice = { VoiceIO, WAVE_N, toArrayBuffer, sampleSpeechPlan };
+  const voiceApi = { VoiceIO, WAVE_N, VOICE_VAD, toArrayBuffer, sampleSpeechPlan };
+  if (typeof window !== 'undefined') window.SiriVoice = voiceApi;
+  if (typeof module !== 'undefined' && module.exports) module.exports = voiceApi;
 })();

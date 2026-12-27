@@ -125,6 +125,18 @@ const state = {
   },
   idleTimer: 0,
   wakeActionTimer: 0,
+  wakeTimer: 0,
+  chimeUntil: 0,
+  chimeStartedAt: 0,
+  chimeRequestedAt: 0,
+  chimeMs: 0,
+  chimeAudible: false,
+  chimeCount: 0,
+  wakeListenDueAt: 0,
+  wakeListenDispatchedAt: 0,
+  listenRequestedAt: 0,
+  captureActiveAt: 0,
+  captureStarts: 0,
 };
 
 /* ==========================================================================
@@ -157,20 +169,59 @@ voice = new VoiceIO({ onSpeechStart, onSpeechEnd, onAutoStop });
  * 1.5 Siri 2.0：语音唤醒、空闲自动隐藏、慢节奏辅助
  * ========================================================================== */
 
+// The main process can still hand the renderer the older 700/4200/350 ms wake
+// timings (and a shorter word list) until its defaults are updated. Normalize only
+// the wake timings here so the sensitivity fix takes effect with old and new main.
+const WAKE_TIMING_TARGET = Object.freeze({
+  endSilenceMs: { fallback: 470, min: 450, max: 500, legacy: 700 },
+  maxSpeechMs: { fallback: 3800, min: 3400, max: 3800, legacy: 4200 },
+  minSpeechMs: { fallback: 260, min: 250, max: 300, legacy: 350 },
+})
+const WAKE_PENDING_GUARD_MS = 2600
+const WAKE_CHIME_EAR_GUARD_MS = 200
+const WAKE_CHIME_LEAD_S = 0.02
+const WAKE_CHIME_MASTER_GAIN = 0.03 // previous 0.05: a lighter, softer cue
+const WAKE_CHIME_NOTES = Object.freeze([
+  { freq: 1318.51, offset: 0.0, dur: 0.18, peak: 0.9 },   // E6
+  { freq: 1760.0, offset: 0.105, dur: 0.2, peak: 0.85 },  // A6
+  { freq: 2093.0, offset: 0.225, dur: 0.255, peak: 0.78 }, // C7
+])
+const WAKE_CHIME_SPAN_S = 0.48 // last note ends at 0.225 + 0.255
+
+function normalizeWakeTimingMs(key, raw) {
+  const target = WAKE_TIMING_TARGET[key]
+  if (!target) return raw
+  const n = Number(raw)
+  if (!Number.isFinite(n) || n === target.legacy) return target.fallback
+  return Math.round(clamp(n, target.min, target.max))
+}
+
 function wakeTimingPatch() {
   const patch = {}
   const map = { wakeEndSilenceMs: 'endSilenceMs', wakeMaxSpeechMs: 'maxSpeechMs', wakeMinSpeechMs: 'minSpeechMs', wakeCooldownMs: 'cooldownMs' }
   for (const [from, to] of Object.entries(map)) {
-    if (Number.isFinite(state.timing[from])) patch[to] = state.timing[from]
+    const raw = state.timing[from]
+    if (to === 'cooldownMs') { if (Number.isFinite(raw)) patch[to] = raw; continue }
+    patch[to] = normalizeWakeTimingMs(to, raw)
   }
-  if (state.wakeWords) patch.words = state.wakeWords
-  if (state.wakeGreetings) patch.greetings = state.wakeGreetings
+  if (state.wakeWords) {
+    const defaults = (SiriWake && SiriWake.DEFAULT_WORDS) || []
+    const defaultSet = new Set(defaults.map(word => String(word).toLowerCase()))
+    const siriFamily = state.wakeWords.some(word => defaultSet.has(String(word).toLowerCase()))
+    patch.words = siriFamily ? [...new Set([...state.wakeWords, ...defaults])] : state.wakeWords.slice()
+    if (state.wakeGreetings) {
+      const greetings = (SiriWake && SiriWake.DEFAULT_GREETINGS) || []
+      patch.greetings = siriFamily ? [...new Set([...state.wakeGreetings, ...greetings])] : state.wakeGreetings.slice()
+    }
+  } else if (state.wakeGreetings) {
+    patch.greetings = state.wakeGreetings.slice()
+  }
   return patch
 }
 
 function isBusyForWake() {
   return !!(
-    state.launching || state.recording || state.transcribing || state.speaking || state.speakPending ||
+    state.recording || state.transcribing || state.speaking || state.speakPending ||
     state.revealing || state.ponderingEl || state.pendingWake || state.wakeActionTimer ||
     state.brain === 'warming' || state.brain === 'thinking' || state.brain === 'answering'
   )
@@ -282,49 +333,122 @@ function touchActivity() {
   scheduleIdleTimers()
 }
 
+/**
+ * Play a brief, soft three-note bell cue and record when it really ends.
+ * Returns the wall-clock end timestamp in performance.now() milliseconds.
+ * The waveform spans ~0.50 s (short exponentially-damped bell notes with a faint
+ * octave shimmer, not sustained pure tones); the recorded end also includes setup
+ * time, output latency, and is used by performPendingWake() before opening the mic.
+ */
 function playWakeChime() {
-  if (reducedQuery.matches) return
+  const requestedAt = performance.now()
+  let registeredStart = requestedAt
+  let endsAt = requestedAt
+  let audible = false
   try {
-    const AC = window.AudioContext || window.webkitAudioContext
-    if (!AC) return
-    const ctx = new AC()
-    if (ctx.state === 'suspended') { try { ctx.resume().catch(() => {}) } catch { /* ignore */ } }
-    const t0 = ctx.currentTime + 0.03
-    const master = ctx.createGain()
-    master.gain.value = 0.05
-    master.connect(ctx.destination)
-    const notes = [[1046.5, 0.0, 0.7], [1568.0, 0.17, 0.85], [2093.0, 0.36, 0.7]]
-    for (const [freq, offset, dur] of notes) {
-      const osc = ctx.createOscillator()
-      const g = ctx.createGain()
-      osc.type = 'sine'
-      osc.frequency.value = freq
-      g.gain.setValueAtTime(0.0001, t0 + offset)
-      g.gain.linearRampToValueAtTime(1, t0 + offset + 0.035)
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + offset + dur)
-      osc.connect(g)
-      g.connect(master)
-      osc.start(t0 + offset)
-      osc.stop(t0 + offset + dur + 0.05)
+    if (!reducedQuery.matches) {
+      const AC = window.AudioContext || window.webkitAudioContext
+      if (AC) {
+        const ctx = new AC({ latencyHint: 'interactive' })
+        if (ctx.state === 'running') {
+          const t0 = ctx.currentTime + WAKE_CHIME_LEAD_S
+          const master = ctx.createGain()
+          master.gain.value = WAKE_CHIME_MASTER_GAIN
+          master.connect(ctx.destination)
+          for (const note of WAKE_CHIME_NOTES) {
+            const start = t0 + note.offset
+            const osc = ctx.createOscillator()
+            const g = ctx.createGain()
+            osc.type = 'sine'
+            osc.frequency.value = note.freq
+            g.gain.setValueAtTime(0.0001, start)
+            g.gain.linearRampToValueAtTime(note.peak, start + 0.012)
+            g.gain.exponentialRampToValueAtTime(0.0001, start + note.dur)
+            osc.connect(g)
+            g.connect(master)
+            osc.start(start)
+            osc.stop(start + note.dur + 0.025)
+            // Faint quickly-decaying octave overtone lends a light bell shimmer.
+            const shimmer = ctx.createOscillator()
+            const shimmerGain = ctx.createGain()
+            shimmer.type = 'sine'
+            shimmer.frequency.value = note.freq * 2.003
+            shimmerGain.gain.setValueAtTime(0.0001, start)
+            shimmerGain.gain.linearRampToValueAtTime(note.peak * 0.15, start + 0.008)
+            shimmerGain.gain.exponentialRampToValueAtTime(0.0001, start + note.dur * 0.6)
+            shimmer.connect(shimmerGain)
+            shimmerGain.connect(master)
+            shimmer.start(start)
+            shimmer.stop(start + note.dur * 0.6 + 0.025)
+          }
+          // Map AudioContext clock to wall clock; include output latency as part of
+          // the audible tail. Cap the latency cushion so the cue stays < 0.6 s here.
+          const latencySeconds = clamp(Number(ctx.outputLatency) || Number(ctx.baseLatency) || 0.015, 0, 0.08)
+          const audioStartAt = performance.now() + Math.max(0, t0 - ctx.currentTime) * 1000
+          registeredStart = audioStartAt
+          endsAt = audioStartAt + (WAKE_CHIME_SPAN_S + latencySeconds) * 1000
+          audible = true
+          const closeIn = Math.max(80, Math.ceil((endsAt - performance.now()) + 220))
+          setTimeout(() => { try { ctx.close() } catch { /* ignore */ } }, closeIn)
+        } else {
+          // Never schedule on a suspended clock: it could start sounding later,
+          // after active listening has already opened the microphone.
+          try { ctx.resume().catch(() => {}) } catch { /* ignore */ }
+          try { ctx.close().catch(() => {}) } catch { /* ignore */ }
+        }
+      }
     }
-    setTimeout(() => { try { ctx.close() } catch { /* ignore */ } }, 2000)
   } catch { /* sound is a nicety, never required */ }
+  state.chimeRequestedAt = requestedAt
+  state.chimeStartedAt = registeredStart
+  state.chimeUntil = endsAt
+  state.chimeMs = Math.max(0, Math.round(endsAt - registeredStart))
+  state.chimeAudible = audible
+  state.chimeCount = (state.chimeCount || 0) + 1
+  return endsAt
 }
 
-function performPendingWake(waitMs = 480) {
-  if (!state.pendingWake || !state.expanded) return
+function finishPendingWake(pending) {
+  if (state.pendingWake !== pending || !state.expanded || state.launching) return
+  state.wakeActionTimer = 0
+  state.pendingWake = null
+  state.wakeListenDispatchedAt = performance.now()
+  if (pending.command) {
+    // A full command already arrived with the wake word: never open VoiceIO.
+    submitText(pending.command, { fromPrompt: true })
+  } else {
+    startListening()
+  }
+}
+
+function performPendingWake() {
   const pending = state.pendingWake
+  if (!pending || !state.expanded || state.launching) return
   clearTimeout(state.wakeActionTimer)
-  state.wakeActionTimer = setTimeout(() => {
-    state.wakeActionTimer = 0
-    if (state.pendingWake !== pending || !state.expanded) return
-    state.pendingWake = null
-    if (pending.command) {
-      submitText(pending.command, { fromPrompt: true })
-    } else {
-      startListening()
+  state.wakeActionTimer = 0
+  // Commands are already transcribed and must not start capture. A bare wake waits
+  // for the audible chime to finish plus a 200 ms ear guard, then opens the mic ASAP.
+  const delayMs = pending.command
+    ? 0
+    : Math.max(0, Math.ceil((pending.chimeUntil || 0) + WAKE_CHIME_EAR_GUARD_MS - performance.now()))
+  state.wakeListenDueAt = performance.now() + delayMs
+  state.wakeActionTimer = setTimeout(() => finishPendingWake(pending), delayMs)
+}
+
+// Keep a pending wake through launch/flight/expansion (which can exceed the old
+// 2.6 s timer). If the panel still has not opened after landing, expire as before.
+function armWakePendingGuard(pending, ms = WAKE_PENDING_GUARD_MS) {
+  clearTimeout(state.wakeTimer)
+  state.wakeTimer = setTimeout(() => {
+    state.wakeTimer = 0
+    if (state.pendingWake !== pending) return
+    if (state.launching || state.expanding) {
+      armWakePendingGuard(pending, 1000)
+      return
     }
-  }, Math.max(0, waitMs))
+    state.pendingWake = null
+    syncVisual()
+  }, Math.max(50, ms))
 }
 
 function handleWake(evt) {
@@ -339,20 +463,17 @@ function handleWake(evt) {
     engine.setState(computeVisual())
     engine.birth()
   }
-  playWakeChime()
   const command = evt && evt.command ? String(evt.command).trim() : null
-  state.pendingWake = { command, fromHidden }
+  clearTimeout(state.wakeActionTimer)
+  state.wakeActionTimer = 0
+  const chimeUntil = playWakeChime()
+  const pending = { command, fromHidden, queuedAt: performance.now(), chimeUntil }
+  state.pendingWake = pending
   state.wakeState = wakeDetector ? wakeDetector.state : state.wakeState
-  if (state.expanded) {
-    performPendingWake(360)
+  if (state.expanded && !state.launching) {
+    performPendingWake()
   } else {
-    clearTimeout(state.wakeTimer)
-    state.wakeTimer = setTimeout(() => {
-      if (state.pendingWake && !state.expanded) {
-        state.pendingWake = null
-        syncVisual()
-      }
-    }, 2600)
+    armWakePendingGuard(pending)
   }
   syncVisual()
 }
@@ -840,7 +961,7 @@ function openVeil() {
       try { els.input.focus({ preventScroll: true }); } catch { /* ignore */ }
     }
   }, 480);
-  if (state.pendingWake) performPendingWake(520);
+  if (state.pendingWake) performPendingWake();
 }
 
 async function requestExpand() {
@@ -864,6 +985,8 @@ function finalizeCollapse() {
   state.pendingWake = null;
   clearTimeout(state.wakeActionTimer);
   state.wakeActionTimer = 0;
+  clearTimeout(state.wakeTimer);
+  state.wakeTimer = 0;
   state.closing = false;
   state.expanded = false;
   state.expanding = false;
@@ -885,6 +1008,8 @@ async function requestCollapse(reason = 'user') {
   state.pendingWake = null;
   clearTimeout(state.wakeActionTimer);
   state.wakeActionTimer = 0;
+  clearTimeout(state.wakeTimer);
+  state.wakeTimer = 0;
   state.closing = true;
   els.app.classList.remove('is-expanded'); // CSS 播放更慢的收拢过场
   els.veil.inert = true;
@@ -1137,12 +1262,16 @@ async function startListening() {
     if (state.brain === 'thinking' || state.brain === 'warming' || state.brain === 'answering') state.brain = 'done';
   }
   state.recording = true;
-  state.recStartedAt = performance.now();
+  const listenAt = performance.now();
+  state.recStartedAt = listenAt;
+  state.listenRequestedAt = listenAt;
+  state.captureStarts = (state.captureStarts || 0) + 1;
   state.autoScroll = true;
   syncVisual();
   announce('正在聆听');
   try {
     await voice.startCapture({ allowSimulation: MOCK_MODE, simDuration: 2900 });
+    if (state.recording) state.captureActiveAt = voice.cap?.startedAt || performance.now();
   } catch (error) {
     if (!state.recording) return;
     state.recording = false;
@@ -1369,6 +1498,8 @@ function handleRelaunch() {
   state.pendingWake = null;
   clearTimeout(state.wakeActionTimer);
   state.wakeActionTimer = 0;
+  clearTimeout(state.wakeTimer);
+  state.wakeTimer = 0;
   stopSpeaking({ notifyMain: false });
   state.recording = false;
   voice.cancelCapture();
@@ -1435,6 +1566,7 @@ function onBridgeEvent(evt) {
       engine.landed();
       syncVisual();
       scheduleIdleTimers();
+      if (state.pendingWake && state.expanded) performPendingWake();
       break;
     case 'wake': handleWake(evt); break;
     case 'hidden': handleHidden(); break;
@@ -1819,6 +1951,45 @@ async function boot() {
   applyWakeEnabled();
   try { await bridge.call('rendererReady'); } catch (error) { console.warn('[siri] rendererReady failed', error); }
 }
+
+// Read-only diagnostics for wake/chime e2e tests and support logs. No microphone
+// data or conversation text is exposed here beyond the pending command flag.
+window.__siriVoiceDiag = () => ({
+  hidden: !!state.hidden,
+  expanded: !!state.expanded,
+  expanding: !!state.expanding,
+  launching: !!state.launching,
+  recording: !!state.recording,
+  transcribing: !!state.transcribing,
+  capturing: !!(voice && voice.capturing),
+  chimeCount: state.chimeCount || 0,
+  chimeAudible: !!state.chimeAudible,
+  chimeRequestedAt: state.chimeRequestedAt || 0,
+  chimeStartedAt: state.chimeStartedAt || 0,
+  chimeUntil: state.chimeUntil || 0,
+  chimeMs: state.chimeMs || 0,
+  pendingWake: state.pendingWake
+    ? { command: state.pendingWake.command || '', fromHidden: !!state.pendingWake.fromHidden, queuedAt: state.pendingWake.queuedAt, chimeUntil: state.pendingWake.chimeUntil }
+    : null,
+  wakeActionTimer: !!state.wakeActionTimer,
+  wakeListenDueAt: state.wakeListenDueAt || 0,
+  wakeListenDispatchedAt: state.wakeListenDispatchedAt || 0,
+  listenRequestedAt: state.listenRequestedAt || 0,
+  recStartedAt: state.recStartedAt || 0,
+  captureActiveAt: state.captureActiveAt || 0,
+  captureStarts: state.captureStarts || 0,
+  wakeState: state.wakeState,
+  wakeTiming: wakeDetector ? {
+    endSilenceMs: wakeDetector.config.endSilenceMs,
+    maxSpeechMs: wakeDetector.config.maxSpeechMs,
+    minSpeechMs: wakeDetector.config.minSpeechMs,
+    cooldownMs: wakeDetector.config.cooldownMs,
+    onsetFrames: wakeDetector.config.onsetFrames,
+    preRollFrames: wakeDetector.config.preRollFrames,
+    words: wakeDetector.config.words ? wakeDetector.config.words.length : 0,
+    greetings: wakeDetector.config.greetings ? wakeDetector.config.greetings.length : 0,
+  } : null,
+})
 
 /* ---- 开始 ---- */
 bridge.onEvent(onBridgeEvent);
