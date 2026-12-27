@@ -29,7 +29,7 @@ function createLogger({ logDir, debug = false }) {
     info: main.info,
     warn: main.warn,
     error: main.error,
-    files: { main: 'main.log', brain: 'brain.log', stt: 'stt.log', renderer: 'renderer.log', skills: 'skills.log' },
+    files: { main: 'main.log', brain: 'brain.log', stt: 'stt.log', kws: 'kws.log', renderer: 'renderer.log', skills: 'skills.log' },
   }
 }
 

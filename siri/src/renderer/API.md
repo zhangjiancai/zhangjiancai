@@ -270,3 +270,26 @@ Mock 语义要点：`ask` 90ms 后发 thinking，约 1.05–1.7s 后发 answerin
 * **布局**（520×700 CSS px，1.5 DPR）：`docSW=bodySW=520`；dock row 414px：sonar x54..166、motion pill x186.4..279.4（93×27；内部 scrollWidth 91≤clientWidth 91）、新对话 281.4..342.9、朗读 343.9..416.6、收起 417.6..468；间距 20.4/2/1/1px；最坏录音计时文案「聆听中·0:59」仍留 6px；按钮高度均 27px、可用。
 * **reduced-motion**：`inkScale=1`、`inkSample.revealMs=4667`（未放大）、`--m-veil-open-clip=1020ms`、CSS 实测 `.ink` 0.22s/0s、`.tether` transition 0.01ms、`class is-reduced-motion` + `engine.reduced`；选 slowest 后 `inkSample` 仍 4667ms、clip 仍 1020ms；reduced 下展开与提问流程正常。
 * **设计 proof（2.2）**：`.preview/proofs-2.2/01-idle.png … 09-orb-states.png`（06/07/02/03/04/05 的 dock 已显示「很慢 1.9×」新控件；08 诞生序列按默认 1.9× 重拍含落定涟漪；09 七态重拍）。供 lead 审核后复制到 `docs/proofs/`（本任务未改 docs 顶层）。
+
+### 9.7 Siri 2.3 专用声学唤醒（KWS）契约
+
+默认唤醒是 `src/renderer/services/wake-kws.js` 的 `AcousticWakeDetector`（`window.SiriWakeKws.AcousticWakeDetector`），激活后即 `window.__siriWake`。旧 `services/wake.js` 的 `WakeWordDetector` 仅作为自动兜底或测试强制路径。
+
+**IPC 与数据流**
+
+* `window.siri.call('wakeStart', null)` → `{engine:'sherpa-onnx-kws', model:'sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20', threshold:0.2, score:2, keywordsCount:18, chunkMs:80, loadMs, ...}`。等待 KWS worker 就绪后**新建/重置**原生唤醒流；模型缺失或 worker 退出时 reject，渲染层据此回退旧 ASR。
+* `window.siri.call('wakeFeed', { pcm, sampleRate: 16000 })` → `{type:'result', keyword, tokens, timestamps, startTime, audioMs, ms}`。`pcm` 是 16 kHz、单声道、PCM16 的 `ArrayBuffer`（帧大小 2048 采样 ≈128 ms，单块上限 4 s）；`keyword` 为空串表示本块未命中，命中时为 `@` 前的 label：`siri / hi_siri / hey_siri / xili / sirui / sili / xirui`。Renderer **严格串行**发送，一次只有一个 `wakeFeed` 在途，本地队列有界（默认 4 帧，满时丢最旧并计 `droppedFrames`）；`wakeStart` 成功前不喂音频、不抢麦克风。音频不会写到日志或离开本机。
+* 命中后 `AcousticWakeDetector` 立刻置 `holding=true`、清空队列并使在途结果失效，只发一次 `onWake({command:'', transcript:keyword, matched:keyword, keyword, source:'kws', engine})`；Renderer 通过 `window.siri.call('wakeDetected', {command:'', transcript:keyword, matchedKeyword:keyword})` 通知主进程，然后走既有“展开 → 约 0.49s 轻铃 → 铃后 200ms 耳保护 → VoiceIO 采集 → SenseVoice 转写命令 → 本地快速通道 / DSH”流程。**默认 KWS 不解析同一句里的命令。**
+* 主进程返回 `ignored` 或 `wakeDetected` reject 时 Renderer 调 `cancelHold()` 重新开始；返回 `queued:true`（飞行/relaunch 中）时保持 holding，待落地后主进程补发的 `wake` 事件再进入正常流程。思考 / 朗读 / 录音 / 正在回答期间 `setSuppressed(true)`：停止喂流、清空队列；解除后自动调用 `wakeStart` 新建流。托盘关闭“语音唤醒”时 `setEnabled(false)` 释放麦克风并置 `off`；重新开启才重新采集并 `wakeStart`。
+* 失败回退：KWS 类缺失/构造抛错、`wakeStart` reject、**连续两次** `wakeFeed` reject（`maxConsecutiveFeedFailures`，单次瞬时失败容忍并清零）、麦克风 track 结束，都会触发 `onError` → `app.js` 安装旧 `WakeWordDetector`、重新套用当前 config / suppression / enabled，并记 `state.wakeFallbackReason`；不弹 toast。仅漏检不会触发回退。
+
+**只读诊断**
+
+* `window.__siriWake.getDiagnostics()`（KWS）：`engine:'sherpa-onnx-kws'`、`model`、`enabled`、`suppressed`、`state`（`off / starting / listening / error`）、`active`、`feeding`、`holding`、`streamReady`、`ctxState`、`inRate`、`framesSeen`、`lastRms`、`lastFrameAt`、`captureOpenedAt`、`queued`、`inFlight`、`peakQueue`、`droppedFrames`、`wakeCount`、`lastKeyword`、`lastTranscript`、`lastError`、`lastKeywordAt`、`lastFeedMs`、`lastFeedAt`、`lastStartAt`、`wakeStartCount`、`wakeFeedCount`、`feedFailures`、`threshold`、`keywordsCount`、`chunkMs`、`useWorklet`、`queuedLimit`、`maxFeedFailures`。`state` 在 suppressed 时可仍为 `listening`，看 `feeding` / `holding` / `suppressed` 判断是否真的在喂音频。旧 ASR 的 `getDiagnostics()` 字段保持原样（`wakeTiming` 仅旧 ASR 有值）。
+* `window.__siriVoiceDiag()` 新增：`wakeEngineMode`（`kws / legacy / none`）、`wakeFallbackReason`、`wakeFallbackCount`、`wakeForceLegacy`、`wakeAckAt`、`wakeAck`、`wake`（当前 detector 的完整诊断）、`wakeTiming`（仅 legacy 有值，来自旧 detector config）。
+* `window.__siriWakeMode`：`kws / legacy-forced / legacy-fallback / legacy`。
+* 测试开关：`window.__siriForceLegacyWake = true` **必须在 app 初始化前设置**（Playwright `addInitScript` + reload），强制走旧 ASR；运行时再设不会即时生效。KWS 路径没有旧 ASR 的 `wakeTiming`（470/3800/260、89 词、20 问候只属于兜底）。
+
+**测试入口**
+
+`node --test tests/wake/kws-detector.test.mjs`（7 项纯逻辑）、`node --test tests/kws/kws-worker.test.mjs`（真实 KWS worker，7 项）、`node tests/e2e/wake.mjs`（默认 KWS；`SIRI_WAKE_E2E_MODE=legacy|fallback` 分别测强制旧 ASR 与缺 encoder 的真实故障回退）、`node tests/voice/active-listen-e2e.mjs`（`SIRI_ACTIVE_VARIANT=soft` 轻声命令）、`node tests/voice/wake-launch-e2e.mjs`、`node tests/wake/kws-state-e2e.mjs`（托盘启停 + 思考/TTS 抑制）。各脚本用独立 `.tmp` 状态目录和 `--user-data-dir`，不会碰生产 Siri。

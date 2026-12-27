@@ -1,0 +1,18 @@
+S IH1 R IY0 @siri
+S IY1 R IY0 @siri
+S EH1 R IY0 @siri
+S IH1 R IY1 @siri
+S ER1 R IY0 @siri
+HH AY1 S IH1 R IY0 @hi_siri
+HH AY1 S IY1 R IY0 @hi_siri
+HH EY1 S IH1 R IY0 @hey_siri
+HH EY1 S IY1 R IY0 @hey_siri
+x ī l ǐ @xili
+x ī l ì @xili
+x í l ǐ @xili
+x ǐ l ǐ @xili
+s ī r uì @sirui
+s ī r uǐ @sirui
+s ī l ì @sili
+s ī l ǐ @sili
+x ī r uì @xirui

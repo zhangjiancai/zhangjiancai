@@ -1,4 +1,4 @@
-// Rebuild tests/wake/fixtures/active-listen-loop.wav (+ active-listen-soft-loop.wav):
+// Rebuild tests/wake/fixtures/active-listen-loop.wav (+ soft / legacy-gap variants):
 //   lead silence -> "Siri." -> 3.6 s gap -> "现在几点了？" -> 6 s tail -> loop
 // The wake segment comes from the already-committed siri-hi-sapi.wav ("Siri."); the
 // command-only segment is synthesized via Windows System.Speech by the sibling .ps1.
@@ -59,6 +59,14 @@ try {
   const softOut = path.join(FIXTURES, 'active-listen-soft-loop.wav')
   fs.writeFileSync(softOut, softWav)
   console.log(`wrote ${softOut} (${softWav.length} bytes; command scaled to ${SOFT * 100}% => RMS ~${(0.0756 * SOFT).toFixed(4)})`)
+
+  // Longer gap for the legacy ASR fallback test: ASR loading/transcription can delay
+  // the first wake by a second or two, so leave 7 s before the command instead of 3.6 s.
+  const legacyParts = parts.map(part => part.name === 'gap' ? { ...part, ms: 7000, pcm: silence(7000) } : part)
+  const legacyWav = encodeWav(Buffer.concat(legacyParts.map(part => part.pcm)), { sampleRate: SAMPLE_RATE })
+  const legacyOut = path.join(FIXTURES, 'active-listen-legacy-loop.wav')
+  fs.writeFileSync(legacyOut, legacyWav)
+  console.log(`wrote ${legacyOut} (${legacyWav.length} bytes; 7 s gap before command for legacy ASR fallback)`)
 } finally {
   fs.rmSync(tempDir, { recursive: true, force: true })
 }

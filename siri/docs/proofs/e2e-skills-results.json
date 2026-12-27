@@ -3,38 +3,38 @@
   "steps": [
     {
       "name": "time-skill",
-      "atMs": 4906,
-      "answer": "晚上好，现在是 19 点 35 分。",
-      "ms": 250
+      "atMs": 6024,
+      "answer": "夜深了，现在是 1 点 31 分。",
+      "ms": 466
     },
     {
       "name": "open-notepad-answer",
-      "atMs": 5209,
+      "atMs": 6374,
       "answer": "好的，正在打开记事本。",
-      "ms": 303
+      "ms": 350
     },
     {
       "name": "notepad-process",
-      "atMs": 13233,
+      "atMs": 14649,
       "processes": [
         {
-          "Id": 1924,
+          "Id": 21160,
           "MainWindowHandle": {
-            "value": 2166210
+            "value": 5309298
           },
-          "MainWindowTitle": "access-key.txt - Notepad"
+          "MainWindowTitle": "Notepad"
         }
       ]
     },
     {
       "name": "close-notepad-answer",
-      "atMs": 19567,
+      "atMs": 24219,
       "answer": "好的，已经帮你关掉记事本了。",
-      "ms": 992
+      "ms": 791
     },
     {
       "name": "after-close",
-      "atMs": 24427,
+      "atMs": 31935,
       "remaining": 0
     }
   ],
@@ -44,5 +44,5 @@
     "access-key.txt - Notepad"
   ],
   "closeConfirmed": true,
-  "finishedAt": "2026-12-27T11:35:29.455Z"
+  "finishedAt": "2026-12-27T17:32:09.486Z"
 }

@@ -1,0 +1,168 @@
+{
+  "suite": "tests/kws/kws-worker.test.mjs",
+  "command": "node --test tests\\kws\\kws-worker.test.mjs",
+  "finishedAt": "2026-12-27T17:39:55.016Z",
+  "ok": true,
+  "tests": 7,
+  "passed": 7,
+  "failed": 0,
+  "durationMs": 11238.6,
+  "runtime": {
+    "engine": "sherpa-onnx-kws",
+    "nodeApi": "KeywordSpotter",
+    "model": "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20",
+    "precision": "int8",
+    "threshold": 0.2,
+    "score": 2,
+    "maxActivePaths": 4,
+    "numThreads": 1,
+    "keywordsCount": 18,
+    "sampleRate": 16000,
+    "feedChunkSamples": 2048,
+    "feedChunkMs": 128
+  },
+  "workerProbe": {
+    "directStartupLog": ".tmp/kws-research/kws-worker-direct.log",
+    "loadMs": 2168,
+    "startupMs": 2200
+  },
+  "thresholdsSweep": {
+    "0.10": {
+      "positives": "7/7",
+      "falseWakes": 0,
+      "negatives": 16
+    },
+    "0.15": {
+      "positives": "7/7",
+      "falseWakes": 0,
+      "negatives": 16
+    },
+    "0.20": {
+      "positives": "7/7",
+      "falseWakes": 0,
+      "negatives": 16
+    },
+    "0.25": {
+      "positives": "6/7",
+      "missed": [
+        "tests/wake/fixtures/siri-hi-sapi.wav"
+      ],
+      "falseWakes": 0,
+      "negatives": 16
+    }
+  },
+  "positives": [
+    {
+      "fixture": "tests/wake/fixtures/siri-hi-sapi.wav",
+      "expectedKeyword": "siri",
+      "detected": true
+    },
+    {
+      "fixture": "tests/wake/fixtures/siri-open-zh.wav",
+      "expectedKeyword": "siri",
+      "detected": true
+    },
+    {
+      "fixture": "tests/wake/fixtures/siri-question-zh.wav",
+      "expectedKeyword": "siri",
+      "detected": true
+    },
+    {
+      "fixture": "tests/wake/fixtures/hi-siri-en.wav",
+      "expectedKeyword": "hi_siri",
+      "detected": true
+    },
+    {
+      "fixture": "tests/wake/fixtures/hey-siri-open-zh.wav",
+      "expectedKeyword": "hey_siri",
+      "detected": true
+    },
+    {
+      "fixture": "tests/wake/fixtures/xili-open-zh.wav",
+      "expectedKeyword": "xili",
+      "detected": true
+    },
+    {
+      "fixture": "tests/wake/fixtures/active-listen-loop.wav",
+      "expectedKeyword": "siri",
+      "detected": true
+    }
+  ],
+  "negatives": [
+    {
+      "fixture": "tests/wake/fixtures/silence-3s.wav",
+      "falseWake": false
+    },
+    {
+      "fixture": "tests/fixtures/fake-ask-capital.wav",
+      "falseWake": false
+    },
+    {
+      "fixture": "tests/fixtures/fake-ask-capital-loop.wav",
+      "falseWake": false
+    },
+    {
+      "fixture": "tests/voice/fixtures/en-hello-sapi.wav",
+      "falseWake": false
+    },
+    {
+      "fixture": "tests/voice/fixtures/zh-short-hi-sapi.wav",
+      "falseWake": false
+    },
+    {
+      "fixture": "tests/voice/fixtures/zh-weather-sapi.wav",
+      "falseWake": false
+    },
+    {
+      "fixture": "tests/voice/fixtures/zh-weather-quiet-sapi.wav",
+      "falseWake": false
+    },
+    {
+      "fixture": "tests/kws/fixtures/upstream/en_0.wav",
+      "falseWake": false
+    },
+    {
+      "fixture": "tests/kws/fixtures/upstream/en_1.wav",
+      "falseWake": false
+    },
+    {
+      "fixture": "tests/kws/fixtures/upstream/zh_0.wav",
+      "falseWake": false
+    },
+    {
+      "fixture": "tests/kws/fixtures/upstream/zh_1.wav",
+      "falseWake": false
+    },
+    {
+      "fixture": "tests/kws/fixtures/upstream/zh_2.wav",
+      "falseWake": false
+    },
+    {
+      "fixture": "tests/kws/fixtures/upstream/zh_3.wav",
+      "falseWake": false
+    },
+    {
+      "fixture": "tests/kws/fixtures/upstream/zh_4.wav",
+      "falseWake": false
+    },
+    {
+      "fixture": "tests/kws/fixtures/upstream/zh_5.wav",
+      "falseWake": false
+    },
+    {
+      "fixture": "tests/kws/fixtures/upstream/zh_6.wav",
+      "falseWake": false
+    }
+  ],
+  "assertions": [
+    "assets and 18 keywords/tokens valid",
+    "no # comment lines in keywords.txt",
+    "KwsService starts separate KWS worker process",
+    "7/7 positives labelled correctly",
+    "16 negatives 0 false wakes",
+    "wakeStart resets stream and detects again",
+    "invalid audio/sample rate/oversized chunks rejected",
+    "missing KWS model rejects readiness for legacy fallback"
+  ],
+  "notes": "Fixed-fixture result only; not a claim of 100% accuracy on arbitrary accents, noise or far field. Native KeywordSpotter and OfflineRecognizer must run in separate processes on this machine."
+}

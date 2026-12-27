@@ -138,7 +138,7 @@
     {
       "name": "default orbScale = 1.9 & orbit birth duration ≈ 8s",
       "ok": true,
-      "detail": "{\"motionScale\":1.9,\"birthActive\":true,\"birthStoryT\":0.114,\"birthStoryDuration\":2.95,\"birthTimeScale\":1.42,\"birthMs\":7959,\"ambientTempo\":1.3,\"effectiveAmbientDivisor\":2.47}"
+      "detail": "{\"motionScale\":1.9,\"birthActive\":true,\"birthStoryT\":0.113,\"birthStoryDuration\":2.95,\"birthTimeScale\":1.42,\"birthMs\":7959,\"ambientTempo\":1.3,\"effectiveAmbientDivisor\":2.47}"
     },
     {
       "name": "default timing fallback is 1.9× scaled (flight 6460 / delay 798 / relaunchBirth 1710 / relaunchFlight 6080 / shrink 1292 / fade 3420) while auto-hide stays 12000/45000",
@@ -228,7 +228,7 @@
     {
       "name": "select \"slowest\": OrbEngine.motionScale=2.8, birth≈11.729s",
       "ok": true,
-      "detail": "{\"motionScale\":2.8,\"birthActive\":false,\"birthStoryT\":2.955,\"birthStoryDuration\":2.95,\"birthTimeScale\":1.42,\"birthMs\":11729,\"ambientTempo\":1.3,\"effectiveAmbientDivisor\":3.64}"
+      "detail": "{\"motionScale\":2.8,\"birthActive\":false,\"birthStoryT\":2.951,\"birthStoryDuration\":2.95,\"birthTimeScale\":1.42,\"birthMs\":11729,\"ambientTempo\":1.3,\"effectiveAmbientDivisor\":3.64}"
     },
     {
       "name": "select \"normal\": state/diag/dataset/select/orbScale all = 1",
@@ -253,7 +253,7 @@
     {
       "name": "select \"normal\": OrbEngine.motionScale=1, birth≈4.189s",
       "ok": true,
-      "detail": "{\"motionScale\":1,\"birthActive\":false,\"birthStoryT\":2.955,\"birthStoryDuration\":2.95,\"birthTimeScale\":1.42,\"birthMs\":4189,\"ambientTempo\":1.3,\"effectiveAmbientDivisor\":1.3}"
+      "detail": "{\"motionScale\":1,\"birthActive\":false,\"birthStoryT\":2.951,\"birthStoryDuration\":2.95,\"birthTimeScale\":1.42,\"birthMs\":4189,\"ambientTempo\":1.3,\"effectiveAmbientDivisor\":1.3}"
     },
     {
       "name": "select \"gentle\": state/diag/dataset/select/orbScale all = 1.4",
@@ -278,7 +278,7 @@
     {
       "name": "select \"gentle\": OrbEngine.motionScale=1.4, birth≈5.865s",
       "ok": true,
-      "detail": "{\"motionScale\":1.4,\"birthActive\":false,\"birthStoryT\":2.955,\"birthStoryDuration\":2.95,\"birthTimeScale\":1.42,\"birthMs\":5865,\"ambientTempo\":1.3,\"effectiveAmbientDivisor\":1.82}"
+      "detail": "{\"motionScale\":1.4,\"birthActive\":false,\"birthStoryT\":2.951,\"birthStoryDuration\":2.95,\"birthTimeScale\":1.42,\"birthMs\":5865,\"ambientTempo\":1.3,\"effectiveAmbientDivisor\":1.82}"
     },
     {
       "name": "select \"slow\": state/diag/dataset/select/orbScale all = 1.9",
@@ -303,7 +303,7 @@
     {
       "name": "select \"slow\": OrbEngine.motionScale=1.9, birth≈7.959s",
       "ok": true,
-      "detail": "{\"motionScale\":1.9,\"birthActive\":false,\"birthStoryT\":2.955,\"birthStoryDuration\":2.95,\"birthTimeScale\":1.42,\"birthMs\":7959,\"ambientTempo\":1.3,\"effectiveAmbientDivisor\":2.47}"
+      "detail": "{\"motionScale\":1.9,\"birthActive\":false,\"birthStoryT\":2.951,\"birthStoryDuration\":2.95,\"birthTimeScale\":1.42,\"birthMs\":7959,\"ambientTempo\":1.3,\"effectiveAmbientDivisor\":2.47}"
     },
     {
       "name": "live CSS transitions update after selecting slow again (veil 1.938s, tether line 2.565s)",
@@ -338,7 +338,7 @@
     {
       "name": "OrbEngine birth story clock slows with scale (normal ≈1/1.42/s, slow ≈1/(1.42×1.9)/s)",
       "ok": true,
-      "detail": "{\"normal\":\"0.708\",\"slow\":\"0.374\"}"
+      "detail": "{\"normal\":\"0.711\",\"slow\":\"0.373\"}"
     },
     {
       "name": "reduced-motion: detected; JS inkScale=1.0 (not amplified) while preset still slow",
@@ -538,7 +538,7 @@
       "orb": {
         "motionScale": 1.9,
         "birthActive": true,
-        "birthStoryT": 0.141,
+        "birthStoryT": 0.07,
         "birthStoryDuration": 2.95,
         "birthTimeScale": 1.42,
         "birthMs": 4189,
@@ -717,7 +717,7 @@
       "orb": {
         "motionScale": 2.8,
         "birthActive": true,
-        "birthStoryT": 1.021,
+        "birthStoryT": 0.915,
         "birthStoryDuration": 2.95,
         "birthTimeScale": 1.42,
         "birthMs": 4189,

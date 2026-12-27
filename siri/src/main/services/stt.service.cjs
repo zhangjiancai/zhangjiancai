@@ -16,8 +16,8 @@ function pcmToBuffer(pcm) {
 
 /**
  * SenseVoice worker client. Requests made while the 240 MB model is still
- * loading wait for readiness instead of failing, which makes wake-word startup
- * and a fast first voice command reliable.
+ * loading wait for readiness instead of failing, which makes the first voice
+ * command after wake reliable.
  */
 class SttService extends EventEmitter {
   constructor({ nodeExe, script, cwd, env, logFile, log, readyTimeoutMs = 60000 }) {

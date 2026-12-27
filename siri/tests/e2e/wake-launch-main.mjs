@@ -1,9 +1,14 @@
 /**
- * Full main-process launch-queue check: normal launch with a deliberately long
- * flight, fake microphone plays "Siri, 中国的首都是哪里？" while the orb is still
- * flying. The renderer should keep listening during launch; main queues the wake
- * and delivers it after landing, then the panel opens, submits the command and
- * DSH answers. Complements tests/voice/wake-launch-e2e.mjs (renderer-level).
+ * Full main-process launch-queue check for the Siri 2.3 wake flow.
+ *
+ * A normal launch uses a deliberately long flight. Once the renderer's KWS
+ * detector is listening, a bare wake is injected through the same IPC entry the
+ * detector uses (`wakeDetected { command: '', transcript: 'Siri' }`) while the
+ * orb is still flying. The fake microphone only plays the command question
+ * ("中国的首都是哪里？", no wake word), so after landing the delivered bare wake
+ * opens the veil, rings the chime and active listening picks up the question
+ * for DSH to answer. Real microphone -> KWS -> wake is covered separately by
+ * tests/e2e/wake.mjs and tests/voice/active-listen-e2e.mjs.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -14,9 +19,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const out = path.join(ROOT, '.tmp', 'e2e-wake-launch')
 const stateDir = path.join(ROOT, '.tmp', 'e2e-wake-launch-state')
 const userDataDir = path.join(stateDir, 'userdata')
-// This loop contains the wake word ("Siri，中国的首都是哪里？"), unlike the
-// active-listening fixture tests/fixtures/fake-ask-capital-loop.wav.
-const fixture = path.join(ROOT, 'tests', 'wake', 'fixtures', 'siri-question-loop.wav')
+// Command-only loop: the wake is injected below, so nothing in this fixture
+// can trigger the KWS detector and interfere with the active listen.
+const fixture = path.join(ROOT, 'tests', 'fixtures', 'fake-ask-capital-loop.wav')
 fs.rmSync(out, { recursive: true, force: true })
 fs.rmSync(stateDir, { recursive: true, force: true })
 fs.mkdirSync(out, { recursive: true })
@@ -52,7 +57,7 @@ try {
     cwd: ROOT,
     env: {
       ...process.env, SIRI_STATE_DIR: stateDir, SIRI_DEBUG: '1',
-      SIRI_FLIGHT_DELAY_MS: '3000', SIRI_FLIGHT_MS: '9000',
+      SIRI_FLIGHT_DELAY_MS: '3000', SIRI_FLIGHT_MS: '10000',
       SIRI_WAKE_ENABLED: '1', SIRI_AUTO_HIDE_ENABLED: '0',
     },
     timeout: 30000,
@@ -61,6 +66,18 @@ try {
   await page.waitForURL(/index\.html/, { timeout: 15000 })
   await page.waitForSelector('#orb-stage', { timeout: 10000 })
   page.on('pageerror', error => report.pageErrors.push(error.message))
+  await poll(() => window.__siriWake && window.__siriWake.getDiagnostics().state === 'listening', 15000, 'KWS wake detector listening')
+  const beforeInject = await page.evaluate(async () => ({
+    status: await window.siri.call('getStatus'),
+    wake: window.__siriWake.getDiagnostics(),
+  }))
+  report.beforeInject = beforeInject
+  if (!beforeInject.status?.launching) throw new Error('wake injection must happen while the launch flight is still in progress')
+  const injected = await page.evaluate(() => window.siri.call('wakeDetected', { command: '', transcript: 'Siri' }))
+  report.injected = injected
+  if (!injected?.queued) throw new Error(`expected the wake to be queued during launch, got ${JSON.stringify(injected)}`)
+  // DSH brain warm-up can outlast the flight; the wake is already queued, so
+  // only now wait for the brain before expecting the delivered question's answer.
   await poll(() => document.querySelector('#link-label')?.textContent.includes('DSH 在线'), 120000, 'DSH ready')
   await poll(() => document.querySelectorAll('[data-role="answer"]').length >= 1, 125000, 'queued wake DSH answer')
   await page.waitForTimeout(800)
@@ -74,6 +91,8 @@ try {
     wakeQueuedDuringLaunch: lines.some(l => l.includes('wake queued during launch')),
     queuedWakeDeliveredAfterLanding: lines.some(l => l.includes('launch landed; delivering queued wake')),
     panelExpandedAfterLanding: expanded,
+    wakeDetectorWasKws: beforeInject.wake?.engine === 'sherpa-onnx-kws',
+    wakeInjectedWhileLaunching: injected?.queued === true,
     dshAnswerAfterQueuedWake: answer.length > 0 && /北京/.test(answer),
     noPageErrors: report.pageErrors.length === 0,
   }

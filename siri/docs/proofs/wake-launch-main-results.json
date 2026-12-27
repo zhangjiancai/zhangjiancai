@@ -1,35 +1,243 @@
 {
   "ok": true,
-  "startedAt": "2026-12-27T11:33:58.839Z",
+  "startedAt": "2026-12-27T17:30:59.925Z",
   "pageErrors": [],
   "checks": {
     "normalLaunchWithFlight": true,
     "wakeQueuedDuringLaunch": true,
     "queuedWakeDeliveredAfterLanding": true,
     "panelExpandedAfterLanding": true,
+    "wakeDetectorWasKws": true,
+    "wakeInjectedWhileLaunching": true,
     "dshAnswerAfterQueuedWake": true,
     "noPageErrors": true
   },
-  "answer": "中国的首都是北京。",
+  "beforeInject": {
+    "status": {
+      "app": "Siri",
+      "version": "2.3.0",
+      "platform": "win32",
+      "brain": false,
+      "stt": false,
+      "kws": true,
+      "kwsModel": "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20",
+      "brainState": "warming",
+      "sttState": "warming",
+      "kwsState": "ready",
+      "expanded": false,
+      "hidden": false,
+      "launching": true,
+      "hotkeys": [
+        "Control+Alt+L",
+        "Control+Alt+Space"
+      ],
+      "config": {
+        "autoSpeak": true,
+        "wakeEnabled": true,
+        "autoHideEnabled": false,
+        "voiceName": "zh-CN-XiaoxiaoNeural",
+        "timing": {
+          "startDelayMs": 420,
+          "flightMs": 10000,
+          "flightDelayMs": 3000,
+          "relaunchBirthDelayMs": 900,
+          "relaunchFlightMs": 3200,
+          "windowShrinkDelayMs": 680,
+          "orbFadeMs": 1800,
+          "panelAutoHideMs": 12000,
+          "orbAutoHideMs": 45000,
+          "wakeCooldownMs": 800,
+          "wakeEndSilenceMs": 470,
+          "wakeMaxSpeechMs": 3800,
+          "wakeMinSpeechMs": 260
+        },
+        "motion": {
+          "preset": "normal",
+          "scale": 1,
+          "defaultPreset": "slow",
+          "presets": [
+            {
+              "key": "normal",
+              "label": "标准",
+              "scale": 1
+            },
+            {
+              "key": "gentle",
+              "label": "舒缓",
+              "scale": 1.4
+            },
+            {
+              "key": "slow",
+              "label": "很慢",
+              "scale": 1.9
+            },
+            {
+              "key": "slowest",
+              "label": "极慢",
+              "scale": 2.8
+            }
+          ]
+        },
+        "wake": {
+          "words": [
+            "siri",
+            "siry",
+            "sri",
+            "seri",
+            "seary",
+            "syri",
+            "西里",
+            "西礼",
+            "希里",
+            "希礼",
+            "思睿",
+            "思瑞",
+            "希瑞",
+            "西瑞",
+            "思丽",
+            "丝瑞",
+            "斯瑞",
+            "思莉"
+          ],
+          "greetings": [
+            "hey",
+            "hi",
+            "ok",
+            "okay",
+            "he",
+            "hay",
+            "嗨",
+            "嘿",
+            "喂",
+            "嗯",
+            "啊",
+            "你好"
+          ]
+        }
+      },
+      "anchor": {
+        "x": 1350,
+        "y": 120
+      },
+      "lastWakeError": null,
+      "services": {
+        "window": {
+          "state": "running",
+          "error": null,
+          "expanded": false,
+          "hidden": false,
+          "launching": true
+        },
+        "brain": {
+          "state": "running",
+          "error": null,
+          "ready": false,
+          "starting": true,
+          "active": 0,
+          "pid": 2348
+        },
+        "speech": {
+          "state": "running",
+          "error": null,
+          "loaded": false,
+          "seq": 0
+        },
+        "automation": {
+          "state": "running",
+          "error": null,
+          "skills": [
+            "system",
+            "identity",
+            "time",
+            "web",
+            "app"
+          ],
+          "userSkillsDir": "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-wake-launch-state\\skills"
+        },
+        "stt": {
+          "state": "running",
+          "error": null,
+          "ready": false,
+          "starting": true,
+          "pending": 0,
+          "pid": 18944
+        },
+        "kws": {
+          "state": "running",
+          "error": null,
+          "ready": true,
+          "starting": false,
+          "pending": 0,
+          "pid": 17008,
+          "model": "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20",
+          "engine": "sherpa-onnx-kws",
+          "keywordsCount": 18
+        }
+      }
+    },
+    "wake": {
+      "engine": "sherpa-onnx-kws",
+      "model": "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20",
+      "enabled": true,
+      "suppressed": false,
+      "state": "listening",
+      "active": true,
+      "feeding": true,
+      "holding": false,
+      "streamReady": true,
+      "ctxState": "running",
+      "inRate": 16000,
+      "framesSeen": 0,
+      "lastRms": 0,
+      "lastFrameAt": 0,
+      "captureOpenedAt": 6997.5999999940395,
+      "queued": 0,
+      "inFlight": 0,
+      "peakQueue": 0,
+      "droppedFrames": 0,
+      "wakeCount": 0,
+      "lastKeyword": "",
+      "lastTranscript": "",
+      "lastError": "",
+      "lastKeywordAt": 0,
+      "lastFeedMs": 0,
+      "lastFeedAt": 0,
+      "lastStartAt": 7161.0999999940395,
+      "wakeStartCount": 1,
+      "wakeFeedCount": 0,
+      "feedFailures": 0,
+      "threshold": 0.2,
+      "keywordsCount": 18,
+      "chunkMs": 80,
+      "useWorklet": true,
+      "queuedLimit": 4,
+      "maxFeedFailures": 2
+    }
+  },
+  "injected": {
+    "queued": true,
+    "reason": "launching"
+  },
+  "answer": "北京。",
   "mainRelevant": [
-    "[2026-12-27T11:33:59.955Z] launch flight begins {\"from\":{\"x\":-68,\"y\":536,\"width\":240,\"height\":240},\"to\":{\"x\":1040,\"y\":0,\"width\":240,\"height\":240},\"delay\":3000,\"duration\":9000}",
-    "[2026-12-27T11:34:06.282Z] wake queued during launch {\"command\":\"中国的首都是哪里？\",\"transcript\":\"siri中国的首都是哪里？\"}",
-    "[2026-12-27T11:34:11.970Z] launch flight landed",
-    "[2026-12-27T11:34:11.974Z] launch landed; delivering queued wake {\"waitedMs\":5693,\"command\":\"中国的首都是哪里？\"}",
-    "[2026-12-27T11:34:11.976Z] wake detected {\"command\":\"中国的首都是哪里？\",\"transcript\":\"siri中国的首都是哪里？\"}",
-    "[2026-12-27T11:34:12.063Z] routed to DSH desktop agent {\"chars\":9}",
-    "[2026-12-27T11:34:16.978Z] brain ready: Siri大脑已就绪（sdk-preset · Siri 桌面智能体（可操作电脑） · deepseek-account / deepseek-flash）",
-    "[2026-12-27T11:34:16.979Z] brain ready: Siri大脑已就绪（sdk-preset · Siri 桌面智能体（可操作电脑） · deepseek-account / deepseek-flash）"
+    "[2026-12-27T17:31:01.566Z] launch flight begins {\"from\":{\"x\":-68,\"y\":740,\"width\":240,\"height\":240},\"to\":{\"x\":1230,\"y\":0,\"width\":240,\"height\":240},\"delay\":3000,\"duration\":10000}",
+    "[2026-12-27T17:31:07.912Z] wake queued during launch {\"command\":\"(listen)\",\"transcript\":\"Siri\"}",
+    "[2026-12-27T17:31:14.575Z] launch flight landed",
+    "[2026-12-27T17:31:14.577Z] launch landed; delivering queued wake {\"waitedMs\":6665,\"command\":\"(listen)\"}",
+    "[2026-12-27T17:31:14.578Z] wake detected {\"command\":\"(listen)\",\"transcript\":\"Siri\"}",
+    "[2026-12-27T17:31:21.971Z] routed to DSH desktop agent {\"chars\":9}",
+    "[2026-12-27T17:31:24.260Z] brain ready: Siri大脑已就绪（sdk-preset · Siri 桌面智能体（可操作电脑） · deepseek-account / deepseek-flash）",
+    "[2026-12-27T17:31:24.260Z] brain ready: Siri大脑已就绪（sdk-preset · Siri 桌面智能体（可操作电脑） · deepseek-account / deepseek-flash）"
   ],
-  "finishedAt": "2026-12-27T11:34:25.185Z",
+  "finishedAt": "2026-12-27T17:31:33.651Z",
   "relevant": [
-    "[2026-12-27T11:33:59.955Z] launch flight begins {\"from\":{\"x\":-68,\"y\":536,\"width\":240,\"height\":240},\"to\":{\"x\":1040,\"y\":0,\"width\":240,\"height\":240},\"delay\":3000,\"duration\":9000}",
-    "[2026-12-27T11:34:06.282Z] wake queued during launch {\"command\":\"中国的首都是哪里？\",\"transcript\":\"siri中国的首都是哪里？\"}",
-    "[2026-12-27T11:34:11.970Z] launch flight landed",
-    "[2026-12-27T11:34:11.974Z] launch landed; delivering queued wake {\"waitedMs\":5693,\"command\":\"中国的首都是哪里？\"}",
-    "[2026-12-27T11:34:11.976Z] wake detected {\"command\":\"中国的首都是哪里？\",\"transcript\":\"siri中国的首都是哪里？\"}",
-    "[2026-12-27T11:34:12.063Z] routed to DSH desktop agent {\"chars\":9}",
-    "[2026-12-27T11:34:16.978Z] brain ready: Siri大脑已就绪（sdk-preset · Siri 桌面智能体（可操作电脑） · deepseek-account / deepseek-flash）",
-    "[2026-12-27T11:34:16.979Z] brain ready: Siri大脑已就绪（sdk-preset · Siri 桌面智能体（可操作电脑） · deepseek-account / deepseek-flash）"
+    "[2026-12-27T17:31:01.566Z] launch flight begins {\"from\":{\"x\":-68,\"y\":740,\"width\":240,\"height\":240},\"to\":{\"x\":1230,\"y\":0,\"width\":240,\"height\":240},\"delay\":3000,\"duration\":10000}",
+    "[2026-12-27T17:31:07.912Z] wake queued during launch {\"command\":\"(listen)\",\"transcript\":\"Siri\"}",
+    "[2026-12-27T17:31:14.575Z] launch flight landed",
+    "[2026-12-27T17:31:14.577Z] launch landed; delivering queued wake {\"waitedMs\":6665,\"command\":\"(listen)\"}",
+    "[2026-12-27T17:31:14.578Z] wake detected {\"command\":\"(listen)\",\"transcript\":\"Siri\"}",
+    "[2026-12-27T17:31:21.971Z] routed to DSH desktop agent {\"chars\":9}",
+    "[2026-12-27T17:31:24.260Z] brain ready: Siri大脑已就绪（sdk-preset · Siri 桌面智能体（可操作电脑） · deepseek-account / deepseek-flash）",
+    "[2026-12-27T17:31:24.260Z] brain ready: Siri大脑已就绪（sdk-preset · Siri 桌面智能体（可操作电脑） · deepseek-account / deepseek-flash）"
   ]
 }

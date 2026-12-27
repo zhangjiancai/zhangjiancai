@@ -4,7 +4,7 @@
 
 渡口 DOCK 是一个在本机独立运行的个人工具箱与系统控制台：集中导航现有功能，读取真实的进程、接口和 Windows 服务状态，并让每一件工具都能在页面上开启、关闭和调整常用选项。它不依赖 DSH 的网页进程。
 
-当前版本 **v2.0.0**（2026-12-27：第 10 件工具升级为 **Siri** 桌面语音助手。DOCK 已同步 **Siri 2.1 / 2.2** 展示口径（2.2 新增四档动画速率，默认很慢 1.9×，可在 Siri 面板底部与托盘设置）：Siri 是 DSH 的语音桌面入口，本地唤醒 / 提示音隔离 / 空闲自动隐藏，常见应用指令走本地快速通道，未命中交给 DSH 桌面智能体调用 PowerShell、文件与联网工具真正操作电脑；可从渡口启动、唤出，并通过总开关管理 `DSH-Siri` 登录自启与进程。更早已有 2026-12-26 眠声 1.3.0 后台守夜、2026-12-25 每周 DSH 自动更新、2026-12-24 晚 v1.4.1 修复实时频谱仪麦克风并新增局域网 HTTPS 入口 `3444`、UPS 守护、简洁界面、定时服务、实时功率与全量启停）。
+当前版本 **v2.0.0**（2026-12-27：第 10 件工具升级为 **Siri** 桌面语音助手。DOCK 已同步 **Siri 2.1 / 2.2 / 2.3** 展示口径（2.2 新增四档动画速率，默认很慢 1.9×，可在 Siri 面板底部与托盘设置；2.3 默认改用专用本地声学关键词检测 KWS，旧 ASR 仅作兜底）：Siri 是 DSH 的语音桌面入口，本地唤醒 / 提示音隔离 / 空闲自动隐藏，常见应用指令走本地快速通道，未命中交给 DSH 桌面智能体调用 PowerShell、文件与联网工具真正操作电脑；可从渡口启动、唤出，并通过总开关管理 `DSH-Siri` 登录自启与进程。更早已有 2026-12-26 眠声 1.3.0 后台守夜、2026-12-25 每周 DSH 自动更新、2026-12-24 晚 v1.4.1 修复实时频谱仪麦克风并新增局域网 HTTPS 入口 `3444`、UPS 守护、简洁界面、定时服务、实时功率与全量启停）。
 
 ![总览](docs/overview.png)
 
@@ -588,7 +588,7 @@ portal/
 
 ## 18. Siri 2.0 接入（v2.0.0，2026-12-27）
 
-> 第 10 件工具 **Siri** 的 2.0 接入记录见下；**2026-12-27 晚已按 Siri 2.1 同步 DOCK 展示与文档**（见「Siri 2.1 更新」），并已同步 **Siri 2.2 四档动画速率可调** 的展示与文档（见「Siri 2.2 更新」）。Siri 是 **DSH 的语音桌面入口**：本地唤醒、外放提示音隔离、空闲自动隐藏；常见应用指令走可扩展技能的本地快速通道，未命中交给 DSH 桌面智能体，可按请求调用 PowerShell、文件与联网工具真正操作电脑。Siri 的语音、动效与技能由独立的 Siri 项目提供；渡口 DOCK 只做启动 / 唤出、进程与登录自启管理，不代理或改写这些能力。
+> 第 10 件工具 **Siri** 的 2.0 接入记录见下；**2026-12-27 晚已按 Siri 2.1 同步 DOCK 展示与文档**（见「Siri 2.1 更新」），并已同步 **Siri 2.2 四档动画速率可调** 的展示与文档（见「Siri 2.2 更新」）；**Siri 2.3 的默认唤醒改为专用本地声学关键词检测（KWS），旧 ASR 仅作兜底**（见「Siri 2.3 更新」）。Siri 是 **DSH 的语音桌面入口**：本地唤醒、外放提示音隔离、空闲自动隐藏；常见应用指令走可扩展技能的本地快速通道，未命中交给 DSH 桌面智能体，可按请求调用 PowerShell、文件与联网工具真正操作电脑。Siri 的语音、动效与技能由独立的 Siri 项目提供；渡口 DOCK 只做启动 / 唤出、进程与登录自启管理，不代理或改写这些能力。
 
 ### Siri 2.1 更新（2026-12-27 晚）
 
@@ -621,6 +621,17 @@ portal/
 - **如何设置**：打开 Siri 自己**面板底部的「动画速率」选择控件**，或在 **Siri 托盘右键菜单** 里选择四档之一；选中后立即生效，并持久化写入 `%APPDATA%\Siri\state.json` 的 `motionPreset` 字段，重启 Siri 后保持。DOCK 的设置抽屉仍是只读的运行 / 登录自启说明，不代理、不保存该选项（`tool.saveSettings` 不接收 `siri`）；DOCK 也不读取 `motionPreset`。
 - **DOCK 侧不变项**：`siri.launch`、`power.set {target:"siri"}`、`DSH-Siri` 登录自启、`install.ps1`、服务卡 / 进程识别 / 总开关语义都与 2.0 / 2.1 一致。本轮仅同步工具卡与 README 的 2.2 展示口径。
 
+### Siri 2.3 更新（2026-12-28）
+
+- **版本口径**：Siri 应用版本将升为 **2.3.0**；DOCK 仍为 **2.0.0**（`src/config.mjs` 的 `VERSION` 未改）。本轮 DOCK 只同步展示文案与 README，不改 `power` / `actions` / 进程识别 / 计划任务；DOCK 只负责启动 / 唤出、运行状态与 `DSH-Siri` 登录自启，**不碰 KWS 引擎、模型、阈值或识别逻辑**。
+- **痛点与方案**：2.2 及以前，唤醒是“本地 VAD + SenseVoice ASR 先转写成文字，再做 `matchWakeWord` 近音匹配”；空闲唤醒也要先跑 240MB 的 ASR，较慢，且可能把声音转成 `The.`、`.` 之类再匹配失败。2.3 的**默认唤醒**改为专用本地声学关键词检测（KWS）：`sherpa-onnx-node` 的 `KeywordSpotter`，模型 `sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20`（chunk-8 int8，encoder 约 4.6MB + decoder / joiner，共约 **5.5MB**，Apache-2.0，随 Siri 离线打包在 `models/kws/`）。它直接对麦克风 16k PCM 声学帧做流式模式匹配，不先转成文字；空闲唤醒不再跑 SenseVoice。
+- **关键词与阈值**：`models/kws/keywords.txt` 共 **18** 个发音变体：`siri` 5 种英文 CMU 音素（`S IH1 R IY0`、`S IY1 R IY0`、`S EH1 R IY0`、`S IH1 R IY1`、`S ER1 R IY0`）、`hi siri` 2 种、`hey siri` 2 种；中文近音 `xili` 4、`sirui` 2、`sili` 2、`xirui` 1（按声母 + 带调韵母音素）。默认 `keywordsThreshold 0.20`、`keywordsScore 2.0`、`maxActivePaths 4`、单线程 CPU。
+- **已实测（仅固定样本）**：`node --test tests\kws\kws-worker.test.mjs` → **7/7 通过**（约 8.5s）：7/7 正例（SAPI 男声 “Siri.”、英文 “Hi Siri…”、中文 “西礼…” 等）全部命中对应 label；16 个负例（静音、旧 “日本” 夹具、普通中英语音、上游模型自带 9 段测试语音）**在这些固定样本上 0 误触**；128ms 分块喂入 RTF≈0.07；worker 冷加载≈2.2s。研究期在 0.10–0.20 扫描时正例 7/7、负例 0 误触；0.25 会漏。**这些只代表固定夹具，不代表对所有口音、噪声、远场“百分之百准确”或“永不误触”。**
+- **独立进程与回退**：KWS 在独立 Node 子进程 `siri\src\voice\kws-worker.mjs` 中加载（本机 `sherpa-onnx-node` 在同一进程同时创建 `OfflineRecognizer` 与 `KeywordSpotter` 会原生崩溃 `0xC0000409`；分开后空闲只有 KWS 小模型）。`siri\src\main\services\kws.service.cjs` 管理子进程就绪 / 超时 / 退出，主进程 `info()` 新增 `kws / kwsModel / kwsState`，日志新增 `%APPDATA%\Siri\logs\kws.log`。**KWS 启动或加载失败会自动回退旧的 ASR 转写 + 文本匹配唤醒**（渲染层 `window.__siriForceLegacyWake=true` 可强制回退测试）；回退路径仍支持一口气说“Siri，打开记事本”。
+- **新交互**：标准流程是 **“说 Siri → 听到轻音 → 说命令”**。KWS 只负责唤醒，不再保证“Siri 和命令一口气说完”；检测到 label 后展开心语幕 → 短轻音 → 等铃响 + 约 200ms 耳保护 → 才开始采集命令并交本地 SenseVoice → 本地快速通道 / DSH。唤醒后的命令识别、本地快速通道、DSH 桌面智能体、技能、提示音隔离、四档动画速率等都不变。
+- **如何看唤醒诊断（DOCK 不显示 KWS 状态）**：看 `%APPDATA%\Siri\logs\kws.log`（应出现 `KWS ready`，含 engine / model / threshold / keywords / loadMs；以及启动、进程退出、超时和错误）；再看 `main.log` 的 `wake detected` / `wake queued during launch`、`stt.log` 的命令识别、`renderer.log` 的页面错误。Siri 运行信息 `info().kws / kwsModel / kwsState` 可确认 KWS 是否 ready；若 KWS 加载失败 / 崩溃，日志会有 `KWS` 相关错误并自动回退旧 ASR 唤醒。模型文件在 `siri\models\kws\`（`encoder.onnx`、`decoder.onnx`、`joiner.onnx`、`tokens.txt`、`keywords.txt`），可用环境变量 `SIRI_KWS_DIR` 等覆盖（详见 Siri README / ARCHITECTURE）。DOCK 只读取 `Siri.exe` / `electron.exe` 进程与 `DSH-Siri` 任务，不读取 `kws.log`、`kwsState` 或模型。
+- **DOCK 侧不变项**：`siri.launch`、`power.set {target:"siri"}`、`DSH-Siri` 登录自启、`install.ps1`、服务卡 / 进程识别 / 总开关语义都与 2.0–2.2 一致。本轮仅同步工具卡与 README 的 2.3 展示口径。
+
 ### 入口与操作
 
 - **DOCK「全部工具 → 桌面」第 10 件工具卡「Siri」**：工具 id `siri`、英文名 `SIRI`，catalog 置末尾以保留原有 9 件工具顺序；icon `siri`（轨道星点图标，随迁移改名），tone `indigo`，分类 `desktop`。搜索「Siri / 语音唤醒 / 自动隐藏 / 可扩展技能 / 桌面语音助手」或命令面板也能找到。
@@ -636,7 +647,8 @@ portal/
 | Siri 项目 | `D:\zjc20\Documents\computer\siri`（可用环境变量 `DOCK_SIRI_DIR` 覆盖） |
 | 打包版（优先） | `siri\dist\Siri-win32-x64\Siri.exe` |
 | 开发回退 | `siri\node_modules\electron\dist\electron.exe`，参数为 `D:\zjc20\Documents\computer\siri`，cwd 同上 |
-| Siri 自身日志 / 状态 | `%APPDATA%\Siri\logs\main.log`（另有 `brain.log`、`stt.log`、`renderer.log`）、`%APPDATA%\Siri\state.json`（由 Siri 主进程管理，DOCK 不读取、不修改） |
+| Siri 自身日志 / 状态 | `%APPDATA%\Siri\logs\main.log`（另有 `brain.log`、`stt.log`、`kws.log`、`renderer.log`、`skills.log`）、`%APPDATA%\Siri\state.json`（由 Siri 主进程管理，DOCK 不读取、不修改） |
+| Siri 2.3 KWS 声学唤醒资产 | 模型与关键词表：`siri\models\kws\`（`encoder.onnx`、`decoder.onnx`、`joiner.onnx`、`tokens.txt`、`keywords.txt`，约 5.5MB，Apache-2.0，随 Siri 离线打包）；独立 worker `siri\src\voice\kws-worker.mjs`，服务 `siri\src\main\services\kws.service.cjs`；默认 `sherpa-onnx KeywordSpotter`、阈值 0.20、18 个发音变体、单线程 CPU；KWS 启动 / 加载失败自动回退旧 SenseVoice ASR + 文本近音匹配。DOCK 不读取、不调用这些文件。 |
 | 计划任务 | `DSH-Siri`：动作直接执行 `Siri.exe --autostart`，WorkingDirectory 为该 exe 目录，AtLogOn 当前用户 + 8 秒延迟，Limited / Interactive，不经 LaunchHidden；由 `siri\scripts\install.ps1` 注册，**默认注册为 Disabled**，`-EnableTask` 才启用，`-StartNow` 只立即启动。DOCK 不自动注册计划任务。 |
 | 进程识别 | `src/siri.mjs` 的 `isSiriProcess()`：仅当进程名为 `Siri.exe`（无命令行时也算）或 `electron.exe` 且命令行（`/`→`\` 规范化、忽略大小写）指向本项目目录及路径边界时才算 Siri。其他 Electron 应用、同前缀兄弟目录、`node.exe` 的大脑 / 语音子进程都不算；关闭开关时绝不按映像名 `electron.exe` 全杀。 |
 | 路径辅助 | `resolveSiriLaunch()` 打包版优先（无参数），仅开发回退存在时为 Electron + 项目目录，都不存在返回 `null`；`readSiriAvailability()` 只读报告 `packagedAvailable` / `devAvailable`。 |
@@ -654,7 +666,7 @@ portal/
   - 未运行且任务未注册：工具「未启动」（idle），如实提示登录自启未安装，仍可启动；服务卡「未安装自启」。
   - 主机快照不可用：工具 / 服务「状态未知」；工具仍保留启动 / 唤出按钮。
 - 服务状态页第 10 张卡「Siri」（kind 桌面语音助手），状态与工具同源；dashboard 的 `toolsTotal` / `servicesTotal` 均为 10。
-- Siri 2.x 的唤醒、隐藏、动效、技能与 DSH 桌面智能体状态属于 Siri 主进程自身；DOCK 只以「Siri.exe / electron.exe」进程与 `DSH-Siri` 任务为口径，不读取 Siri 的模型、语音或技能状态。
+- Siri 2.x 的唤醒（含 KWS 的 `kws / kwsModel / kwsState` 与 `kws.log`）、隐藏、动效、技能与 DSH 桌面智能体状态属于 Siri 主进程自身；DOCK 只以「Siri.exe / electron.exe」进程与 `DSH-Siri` 任务为口径，不读取 Siri 的模型、语音或技能状态。
 
 ### 动作与接口
 
@@ -722,7 +734,23 @@ portal/
 - [x] **设置入口与持久化**：真实 Electron 面板底部原生 `select#motion-select` 有四项（标准 1.0× / 舒缓 1.4× / 很慢 1.9× / 极慢 2.8×），打开时选中当前档；`selectOption('slowest')` 后 `state.json`、renderer diag（preset/scale/selectValue/dataset/orbScale）、CSS 变量、OrbEngine 均立即为 2.8×；Toast「动画节奏：极慢（2.8×）」；重启保持。托盘「动画速率」单选项与面板共用 `config.motion.presets` 与同一个 `setMotionPreset` IPC（代码/构建已验证；原生托盘菜单点击未做 UI 自动化，面板路径已完整实测）。DOCK 只读、不代理该选项。
 - [x] **非动画时长不回归**：`motion-test`/`motion` E2E 明确 auto-hide 仍 12000/45000，唤醒/STT/轻铃/耳保护不被倍率影响；`reduced-motion` 保持 1× 短降级（ink 0.22s、tether 0.01ms、CSS 基准值）。2.2 回归（旧 E2E 固定 normal 以保确定性）：motion、autohide（3253/3458ms）、wake（chime 490ms；含命令时 captureStarts=0；DSH 答北京）、active-listen（铃后 208ms 开麦、铃起 760ms；无杂音）、wake-launch（renderer 与主进程全链路，主进程真实飞行排队 5.7s 后补发→DSH 答北京）、full（65.97s，DSH 7.20s、续问 1.55s）、memory（relaunch/冷重启保持同一 sessionId）、agent-action（DSH 10.28s 打开 Character Map 可见窗口）、skills-live（系统空闲复跑：时间 250ms、打开记事本 303ms 后可见、关闭 992ms）全部通过；技能 71/71、唤醒/VAD 20/20、motion 单测 6/6、预览回归 57/57、motion 专项 51/51、bridge 11/11。`skills-live` 在整套回归并发时曾出现 Windows 延迟启动 Notepad（首轮 >6s，测试仍 ok；随后单跑清场后通过），非 2.2 动效回归。
 - [x] **DOCK 线上展示验收**：仅重启 `DSH-Personal-Portal`；`/api/health` 仍 **2.0.0**，dashboard 工具 10 / 服务 10；Siri 卡描述含「四档动画速率（默认很慢 1.9×，可在 Siri 面板底部与托盘切换）」与旧关键词，运行中 / 唤出 Siri；真实 Chrome 生产入口 0 pageerror / 0 console error，截图 `siri/docs/proofs/dock-siri-running.png`、`dock-siri-service.png` 已更新；`power.set {target:"siri",on:true}` 正常启用 `DSH-Siri` 并静默启动 2.2.0，`siri.launch` 正常重新唤出；DOCK 行为与 2.0/2.1 一致。
-- [x] **已知风险 / 备注**：默认很慢档的起飞约 7.26s、重新浮现（重生延迟+飞行）约 7.79s；线上 `siri.launch` 日志的飞行段为 `delay:70 + duration:6080`，约 6.16s 落地。想回原速选「标准 1.0×」；切换只影响之后开始的动画，已经进行中的飞行/墨入不追溯重排；极慢档超长回答墨入最久可达约 20s（语音朗读不等待墨入，用户可随时点击麦克风/Esc/热键打断；期间自动隐藏按 revealMs 延后）。飞行/展开期间唤醒继续沿用 2.1 排队策略；这些均为设计取舍，不阻断回答与唤醒。DOCK 不负责语音唤醒方式；Siri 当前唤醒为本地 VAD + SenseVoice ASR 转文字 + 文本音近匹配（非 OCR、非专用声学唤醒词模型，详见 Siri README）。
+- [x] **已知风险 / 备注**：默认很慢档的起飞约 7.26s、重新浮现（重生延迟+飞行）约 7.79s；线上 `siri.launch` 日志的飞行段为 `delay:70 + duration:6080`，约 6.16s 落地。想回原速选「标准 1.0×」；切换只影响之后开始的动画，已经进行中的飞行/墨入不追溯重排；极慢档超长回答墨入最久可达约 20s（语音朗读不等待墨入，用户可随时点击麦克风/Esc/热键打断；期间自动隐藏按 revealMs 延后）。飞行/展开期间唤醒继续沿用 2.1 排队策略；这些均为设计取舍，不阻断回答与唤醒。DOCK 不负责语音唤醒方式；2.2 当时唤醒为本地 VAD + SenseVoice ASR 转文字 + 文本音近匹配（非 OCR、非专用声学唤醒词模型）；2.3 已改为专用本地声学 KWS，详见 Siri README。
+
+### Siri 2.3 验收记录（2026-12-28，lead 已回填最终实测）
+
+**已实测 / 已确认**
+
+- [x] **KWS worker 7 项测试**：`node --test tests\kws\kws-worker.test.mjs` → **7/7 通过**（约 8.5s）。覆盖：资产与 18 条关键词 / tokens 校验；`KwsService` 启动独立 KWS 子进程（engine `sherpa-onnx-kws`、model `sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20`、int8、threshold 0.20、score 2、keywordsCount 18）；7/7 正例命中正确 label；16 个负例在这些固定样本上 0 误触；`wakeStart` 重置后可再次检出；非法音频 / 采样率 / 超大块被拒绝；模型缺失时启动失败可触发回退。冷加载≈2.2s、128ms 分块 RTF≈0.07；研究期阈值扫描 0.10–0.20 正例 7/7、负例 0 误触，0.25 会漏。
+- [x] **DOCK 展示与测试（2.3 同步）**：catalog 与 README 已写入 2.3 KWS 口径（KWS 默认、ASR 仅兜底、标准“说 Siri → 听到轻音 → 说命令”、18 变体 / 阈值 / 5.5MB 模型 / `kws.log`、固定样本不夸大）；保留 2.0 / 2.1 / 2.2 历史标题与既有测试关键词 / tags；DOCK `VERSION` 仍 2.0.0。`node --test tests\unit.test.mjs tests\api.test.mjs tests\energy.test.mjs` → **29/29 通过**（文案落盘后复跑，未改 tests）。
+- [x] **DOCK 行为未改**：dock-dev 同步展示阶段只改 `src\catalog.mjs` 与 `README.md`（DOCK 侧），未改 `power` / `actions` / 计划任务 / 进程识别；Siri 侧只改 README 与 ARCHITECTURE 文档。随后 lead 完成 2.3.0 打包、仅重启 DOCK 并上线，见下。
+
+**Siri 2.3.0 实测（lead 回填）**
+
+- [x] **Renderer / 默认 KWS E2E**：`src/renderer/services/wake-kws.js` 的默认 `AcousticWakeDetector` 已接入，实际测试文件是 `siri/tests/e2e/wake.mjs`（默认 KWS 模式，隐藏启动 + 假麦克风 `active-listen-loop.wav`）→ **ok**。`wakeEngineMode="kws"`、`engine="sherpa-onnx-kws"`、阈值 0.2、18 关键词、16k AudioWorklet；捕获开启→关键词 **2091ms**（距夹具「Siri.」说完约 +362ms），ack 31ms、chime 请求 8ms、轻铃 **490ms**、铃后 **204ms** 请求开麦（实际捕获 212ms）、onWake→开麦 734ms；VoiceIO 转写「现在几点了？」（无“日本/The/.”），本地 time 作答；只开一次主动采集、0 pageerror。**默认 KWS 只负责裸唤醒，不解析同一句命令**（新交互「说 Siri → 听到轻音 → 说命令」）。
+- [x] **旧 ASR 兜底 / 回归**：`SIRI_WAKE_E2E_MODE=legacy`（强制 `__siriForceLegacyWake=true`，旧 89 词/20 问候与 470/3800/260 时序）与 `fallback`（故意缺 `SIRI_KWS_ENCODER` → worker fatal → `wakeStart` reject → 自动回退 `legacy-fallback`，reason 记录）都 **ok**，旧 ASR 仍被唤醒、捕获「现在几点了？」并本地作答，0 pageerror。主动聆听 normal/soft 都 ok（soft 命令段 16% 振幅仍准确转写）；`kws-state-e2e` ok（wake off 释放麦克风并冻结 feed；on 重新 `wakeStart`、621ms 内恢复；thinking/TTS 朗读时 `suppressed/holding/feeding=false`，真实 TTS 期间只增 `framesSeen` 不增 `wakeFeedCount`，结束+reveal 后自动新建流恢复；无假唤醒）；`wake-launch-e2e` ok（早到裸唤醒跨过 2.6s 旧 guard，`injected→landed 9593ms`，落地展开→采集 238ms）；`wake-launch-main` ok（长飞行中注入裸唤醒 → `wake queued during launch` → `waitedMs=6665` 后落地补发 → DSH 答「北京。」，0 pageerror）。受影响 E2E 全部重跑通过：`autohide`（面板 3698ms 收拢、总空闲 7154ms 后光珠隐藏、唤醒后展开聆听）、`motion`（四档与持久化）、`full`、`memory`（relaunch/冷重启同会话）、`agent-action`（DSH 真开 Character Map）、`skills-live`（打开/关闭 Notepad；并发整套时曾因 Windows 延迟创建窗口失败一次，空闲复跑通过）。单测：KWS worker **7/7**（7/7 正例正确 label、16 个负例固定样本 0 误触、冷加载≈2.2–2.4s、RTF≈0.07）、KWS 检测器 **7/7**、旧唤醒/VAD+检测器合计 **27/27**、技能 **71/71**、语音/TTS **34/34**、动效配置 **6/6**、预览回归 **57/57**（修正一处 520→760ms 等待，原小于 640ms 的 veil 隐藏过渡延迟）、motion 专项 **51/51**、bridge **11/11**。
+- [x] **2.3.0 打包与升级**：`siri/dist/Siri-win32-x64/Siri.exe` 已重建为 **2.3.0**，总计 **378.1 MB**（较 2.2 约 **+5.3 MB**）；`resources/app/models/kws/` 随包含 encoder/decoder/joiner、tokens、keywords、LICENSE。`packaged.mjs` **ok**：`isPackaged:true`、2.3.0、DSH 答上海 + 语音答北京、0 错误。新增 `packaged-kws.mjs` **ok**：打包 exe 真实加载包内 KWS，`getStatus` 的 `kws=true / kwsModel=sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20 / kwsState=ready`，`kws.log` 有 `KWS ready` 与 `loadMs`；启动到 listening **2686ms**、捕获开启→关键词 **2159ms**（距夹具「Siri.」说完约 +430ms）、ack 24ms、chime 490ms、guard 221ms（实际活跃 335ms）、onWake→开麦 736ms；转写「现在几点了？」本地 time 作答，未走旧 ASR，0 pageerror。证据：`siri/docs/proofs/e2e-packaged-kws-results.json`、`packaged-kws-01-wake-listening.png`、`packaged-kws-02-wake-answer.png`。
+- [x] **DOCK 线上展示与行为**：lead 仅重启 `DSH-Personal-Portal`（未动 3080 的 DSH-Web-GUI）；health `2.0.0`，dashboard **工具 10 / 服务 10 / 任务 28**。Siri 卡与详情文案显示 2.3 KWS 口径（`专用声学关键词检测`、`旧本地 ASR 仅作兜底`、`标准流程是「说 Siri → 听到轻音 → 说命令」`、`四档动画速率（默认很慢 1.9×…）`、`PowerShell` / `真正操作电脑` 等旧关键词全部保留，旧“本地唤醒为本地 VAD”主描述已不在）。真实 Chrome 无头访问生产入口 **0 pageerror / 0 console error**，截图已更新为 `siri/docs/proofs/dock-siri-running.png`、`dock-siri-service.png`，结果 `dock-proof-results.json`、`dock-live-results.json`。**上线链路实测**：`power.set off` 后 `Siri.exe=0`、`DSH-Siri=Disabled`；`power.set {target:"siri",on:true}` → `DSH-Siri=Running`、`Siri.exe` **5 个**、静默 autostart 增量 1、`main.log` 出现 `=== Siri 2.3.0 starting`（17:43:42Z）；`KWS ready` 在主日志和 `kws.log` 均出现（threshold 0.2 / keywords 18 / **loadMs 3966**，`kws.log` 519 bytes）；`brain.log` 新出现「Siri 桌面智能体（可操作电脑）」就绪（握手 **20307ms**）。`siri.launch` 返回“已经在运行，正在重新唤出…不会打开第二个实例”；重新浮现飞行 `delay:70 + duration:6080`（17:44:11.420Z→17:44:17.629Z），`launch flight landed` +1，Siri 仍 5 进程。线上 `state.json` 保留原 `sessionId`、`motionPreset="slow"`、`wakeEnabled=true`。
+- [x] **边界 / 已知风险**：KWS 固定样本 7/7、16 负例 0 误触与线上实测仅代表这些夹具与本机环境，不代表任意口音、噪声、远场 100% 准确或永不误触；`SIRI_KWS_THRESHOLD` 可调但 0.25 会漏。默认 KWS 只负责唤醒，**不再保证“Siri 和命令一口气说完”**；需说 Siri → 听轻音/看到聆听 → 说命令。启动初期 KWS worker 冷加载约 2–4s（线上本次 3.966s，极端负载曾达 9s），此窗口尚未开麦；旧 ASR 兜底只在 KWS 启动/加载/连续 feed 失败时触发，不因漏检而触发；兜底仍可一口气说命令。DOCK 不负责 KWS 模型/阈值/日志，`%APPDATA%\Siri\logs\kws.log` 与 `window.__siriWake.getDiagnostics()` 用于排障。
 
 ### Lead 线上验收（Siri 2.0，2026-12-27 17:14–17:17）
 

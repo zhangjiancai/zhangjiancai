@@ -1,19 +1,19 @@
 {
   "ok": true,
-  "startedAt": "2026-12-27T11:28:13.993Z",
+  "startedAt": "2026-12-27T17:23:52.480Z",
   "steps": [
     {
       "name": "default-slow-launched",
-      "at": 1798370902580,
+      "at": 1798392241652,
       "flight": {
         "from": {
           "x": -68,
-          "y": 536,
+          "y": 740,
           "width": 240,
           "height": 240
         },
         "to": {
-          "x": 1040,
+          "x": 1230,
           "y": 0,
           "width": 240,
           "height": 240
@@ -191,7 +191,7 @@
         "orb": {
           "motionScale": 1.9,
           "birthActive": true,
-          "birthStoryT": 2.545,
+          "birthStoryT": 2.464,
           "birthStoryDuration": 2.95,
           "birthTimeScale": 1.42,
           "birthMs": 7959,
@@ -203,7 +203,7 @@
     },
     {
       "name": "select-inspected",
-      "at": 1798370902654,
+      "at": 1798392241889,
       "value": "slow",
       "options": [
         {
@@ -228,7 +228,7 @@
     },
     {
       "name": "chose-slowest",
-      "at": 1798370902684,
+      "at": 1798392241955,
       "preset": "slowest",
       "scale": 2.8,
       "defaultPreset": "slow",
@@ -398,7 +398,7 @@
       "orb": {
         "motionScale": 2.8,
         "birthActive": true,
-        "birthStoryT": 2.576,
+        "birthStoryT": 2.522,
         "birthStoryDuration": 2.95,
         "birthTimeScale": 1.42,
         "birthMs": 11729,
@@ -408,16 +408,16 @@
     },
     {
       "name": "persisted-slowest-launched",
-      "at": 1798370919194,
+      "at": 1798392268155,
       "flight": {
         "from": {
           "x": -68,
-          "y": 536,
+          "y": 740,
           "width": 240,
           "height": 240
         },
         "to": {
-          "x": 1040,
+          "x": 1230,
           "y": 0,
           "width": 240,
           "height": 240
@@ -595,7 +595,7 @@
         "orb": {
           "motionScale": 2.8,
           "birthActive": true,
-          "birthStoryT": 2.64,
+          "birthStoryT": 2.666,
           "birthStoryDuration": 2.95,
           "birthTimeScale": 1.42,
           "birthMs": 11729,
@@ -607,7 +607,7 @@
     },
     {
       "name": "chose-normal",
-      "at": 1798370919327,
+      "at": 1798392268287,
       "preset": "normal",
       "scale": 1,
       "defaultPreset": "slow",
@@ -777,7 +777,7 @@
       "orb": {
         "motionScale": 1,
         "birthActive": true,
-        "birthStoryT": 2.661,
+        "birthStoryT": 2.697,
         "birthStoryDuration": 2.95,
         "birthTimeScale": 1.42,
         "birthMs": 4189,
@@ -806,12 +806,12 @@
       "flight": {
         "from": {
           "x": -68,
-          "y": 536,
+          "y": 740,
           "width": 240,
           "height": 240
         },
         "to": {
-          "x": 1040,
+          "x": 1230,
           "y": 0,
           "width": 240,
           "height": 240
@@ -990,7 +990,7 @@
         "orb": {
           "motionScale": 1.9,
           "birthActive": true,
-          "birthStoryT": 2.545,
+          "birthStoryT": 2.464,
           "birthStoryDuration": 2.95,
           "birthTimeScale": 1.42,
           "birthMs": 7959,
@@ -1021,16 +1021,51 @@
         "captureActiveAt": 0,
         "captureStarts": 0,
         "wakeState": "off",
-        "wakeTiming": {
-          "endSilenceMs": 470,
-          "maxSpeechMs": 3800,
-          "minSpeechMs": 260,
-          "cooldownMs": 800,
-          "onsetFrames": 1,
-          "preRollFrames": 2,
-          "words": 89,
-          "greetings": 20
-        }
+        "wakeEngineMode": "kws",
+        "wakeFallbackReason": "",
+        "wakeFallbackCount": 0,
+        "wakeForceLegacy": false,
+        "wakeAckAt": 0,
+        "wakeAck": null,
+        "wake": {
+          "engine": "sherpa-onnx-kws",
+          "model": "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20",
+          "enabled": false,
+          "suppressed": false,
+          "state": "off",
+          "active": false,
+          "feeding": false,
+          "holding": false,
+          "streamReady": false,
+          "ctxState": "none",
+          "inRate": 16000,
+          "framesSeen": 0,
+          "lastRms": 0,
+          "lastFrameAt": 0,
+          "captureOpenedAt": 0,
+          "queued": 0,
+          "inFlight": 0,
+          "peakQueue": 0,
+          "droppedFrames": 0,
+          "wakeCount": 0,
+          "lastKeyword": "",
+          "lastTranscript": "",
+          "lastError": "",
+          "lastKeywordAt": 0,
+          "lastFeedMs": 0,
+          "lastFeedAt": 0,
+          "lastStartAt": 0,
+          "wakeStartCount": 0,
+          "wakeFeedCount": 0,
+          "feedFailures": 0,
+          "threshold": 0.2,
+          "keywordsCount": 18,
+          "chunkMs": 80,
+          "useWorklet": false,
+          "queuedLimit": 4,
+          "maxFeedFailures": 2
+        },
+        "wakeTiming": null
       }
     },
     {
@@ -1038,12 +1073,12 @@
       "flight": {
         "from": {
           "x": -68,
-          "y": 536,
+          "y": 740,
           "width": 240,
           "height": 240
         },
         "to": {
-          "x": 1040,
+          "x": 1230,
           "y": 0,
           "width": 240,
           "height": 240
@@ -1222,7 +1257,7 @@
         "orb": {
           "motionScale": 2.8,
           "birthActive": true,
-          "birthStoryT": 2.64,
+          "birthStoryT": 2.666,
           "birthStoryDuration": 2.95,
           "birthTimeScale": 1.42,
           "birthMs": 11729,
@@ -1253,16 +1288,51 @@
         "captureActiveAt": 0,
         "captureStarts": 0,
         "wakeState": "off",
-        "wakeTiming": {
-          "endSilenceMs": 470,
-          "maxSpeechMs": 3800,
-          "minSpeechMs": 260,
-          "cooldownMs": 800,
-          "onsetFrames": 1,
-          "preRollFrames": 2,
-          "words": 89,
-          "greetings": 20
-        }
+        "wakeEngineMode": "kws",
+        "wakeFallbackReason": "",
+        "wakeFallbackCount": 0,
+        "wakeForceLegacy": false,
+        "wakeAckAt": 0,
+        "wakeAck": null,
+        "wake": {
+          "engine": "sherpa-onnx-kws",
+          "model": "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20",
+          "enabled": false,
+          "suppressed": false,
+          "state": "off",
+          "active": false,
+          "feeding": false,
+          "holding": false,
+          "streamReady": false,
+          "ctxState": "none",
+          "inRate": 16000,
+          "framesSeen": 0,
+          "lastRms": 0,
+          "lastFrameAt": 0,
+          "captureOpenedAt": 0,
+          "queued": 0,
+          "inFlight": 0,
+          "peakQueue": 0,
+          "droppedFrames": 0,
+          "wakeCount": 0,
+          "lastKeyword": "",
+          "lastTranscript": "",
+          "lastError": "",
+          "lastKeywordAt": 0,
+          "lastFeedMs": 0,
+          "lastFeedAt": 0,
+          "lastStartAt": 0,
+          "wakeStartCount": 0,
+          "wakeFeedCount": 0,
+          "feedFailures": 0,
+          "threshold": 0.2,
+          "keywordsCount": 18,
+          "chunkMs": 80,
+          "useWorklet": false,
+          "queuedLimit": 4,
+          "maxFeedFailures": 2
+        },
+        "wakeTiming": null
       }
     }
   ],
@@ -1289,5 +1359,5 @@
     "label": "动画速率",
     "html": "<select id=\"motion-select\" class=\"motion__select\" aria-label=\"动画速率\" data-sig=\"normal:标准:1|gentle:舒缓:1.4|slow:很慢:1.9|slowest:极慢:2.8\" title=\"动画速率：很慢（1.9×）—— 只影响动画节奏，不影响回答速度\"><option value=\"normal\">标准 1.0×</option><option value=\"gentle\">舒缓 1.4×</option><option value=\"slow\">很慢 1.9×</option><option value=\"slowest\">极慢 2.8×</option></select>"
   },
-  "finishedAt": "2026-12-27T11:28:41.586Z"
+  "finishedAt": "2026-12-27T17:24:32.034Z"
 }

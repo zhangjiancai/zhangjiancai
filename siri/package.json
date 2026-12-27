@@ -1,9 +1,9 @@
 {
   "name": "siri",
   "productName": "Siri",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "private": true,
-  "description": "Siri 2.2 — an extensible voice-first desktop assistant powered by DeepSeek Harness, with adjustable motion pacing.",
+  "description": "Siri 2.3 — an extensible voice-first desktop assistant powered by DeepSeek Harness, with dedicated on-device acoustic wake-word detection.",
   "main": "src/main.cjs",
   "license": "MIT",
   "scripts": {
@@ -13,6 +13,7 @@
     "test:brain:agent": "node tests/brain/agent-tools.mjs",
     "test:voice": "node tests/voice/voice-test.mjs",
     "test:wake": "node --test \"tests/wake/*.test.mjs\" \"tests/voice/voice-vad.test.mjs\"",
+    "test:kws": "node --test tests/kws/kws-worker.test.mjs",
     "test:skills": "node --test \"tests/skills/*.test.mjs\"",
     "test:e2e": "node tests/e2e/full.mjs",
     "test:wake:e2e": "node tests/e2e/wake.mjs",
@@ -25,6 +26,7 @@
     "test:voice:active": "node tests/voice/active-listen-e2e.mjs",
     "test:voice:launch-wake": "node tests/voice/wake-launch-e2e.mjs",
     "test:packaged": "node tests/e2e/packaged.mjs",
+    "test:packaged:kws": "node tests/e2e/packaged-kws.mjs",
     "package": "node scripts/package.mjs"
   },
   "devDependencies": {

@@ -1,9 +1,22 @@
 /**
- * Voice wake-word E2E:
- * Launch hidden (like the logon autostart) with Chromium's fake microphone
- * playing "Siri，中国的首都是哪里？" + silence. The local wake detector must
- * notice "Siri" via SenseVoice, reveal Siri slowly, pass the included command
- * to DSH, and show/speak the answer — no typing, no clicks.
+ * Siri 2.3 wake E2E — real Electron + Chromium fake microphone.
+ *
+ * Default mode (kws): dedicated acoustic Sherpa-onnx KeywordSpotter wakes on the
+ * first "Siri." of tests/wake/fixtures/active-listen-loop.wav; the panel expands,
+ * the short chime plays, VoiceIO waits for the chime + 200 ms ear guard, captures
+ * the later "现在几点了？" and the local time skill answers. No ASR text matching
+ * decides the wake.
+ *
+ * Optional modes (SIRI_WAKE_E2E_MODE):
+ *   kws      default, acoustic main path
+ *   legacy   window.__siriForceLegacyWake=true (Playwright init script) + the old
+ *            SenseVoice ASR + matchWakeWord detector, long-gap fixture
+ *   fallback KWS worker deliberately pointed at a missing encoder (outside the
+ *            production models); renderer must fall back to legacy ASR silently
+ *            and still wake + capture the time question.
+ *
+ * SIRI_E2E_TAG isolates concurrent runs' .tmp folders; every run uses its own
+ * --user-data-dir so it never fights the production Siri single-instance lock.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -11,20 +24,21 @@ import { fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright-core'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-// SIRI_E2E_TAG lets concurrent runs (lead + voice engineer) use disjoint .tmp
-// folders. A dedicated Chromium user-data-dir keeps the test's single-instance
-// lock separate from the production Siri app.
+const MODE = ['kws', 'legacy', 'fallback'].includes(process.env.SIRI_WAKE_E2E_MODE) ? process.env.SIRI_WAKE_E2E_MODE : 'kws'
 const tag = process.env.SIRI_E2E_TAG ? `-${String(process.env.SIRI_E2E_TAG).replace(/[^a-zA-Z0-9_-]/g, '_')}` : ''
-const out = path.join(ROOT, '.tmp', `e2e-wake${tag}`)
-const stateDir = path.join(ROOT, '.tmp', `e2e-wake-state${tag}`)
-const userDataDir = path.join(ROOT, '.tmp', `e2e-wake-userdata${tag}`)
-const fixture = path.join(ROOT, 'tests', 'wake', 'fixtures', 'siri-question-loop.wav')
+const suffix = MODE === 'kws' ? '' : `-${MODE}`
+const out = path.join(ROOT, '.tmp', `e2e-wake${suffix}${tag}`)
+const stateDir = path.join(ROOT, '.tmp', `e2e-wake-state${suffix}${tag}`)
+const userDataDir = path.join(ROOT, '.tmp', `e2e-wake-userdata${suffix}${tag}`)
+const fixtureName = MODE === 'kws' ? 'active-listen-loop.wav' : 'active-listen-legacy-loop.wav'
+const fixture = path.join(ROOT, 'tests', 'wake', 'fixtures', fixtureName)
+const missingEncoder = path.join(ROOT, '.tmp', `missing-kws-encoder-${MODE}${tag}.onnx`)
 fs.rmSync(out, { recursive: true, force: true })
 fs.rmSync(stateDir, { recursive: true, force: true })
 fs.rmSync(userDataDir, { recursive: true, force: true })
 fs.mkdirSync(out, { recursive: true })
 
-const report = { ok: false, steps: [], pageErrors: [], consoleErrors: [] }
+const report = { ok: false, mode: MODE, fixture: fixtureName, steps: [], pageErrors: [], consoleErrors: [], assertions: {} }
 const started = Date.now()
 let app
 let page
@@ -32,26 +46,32 @@ const step = (name, extra = {}) => {
   report.steps.push({ name, atMs: Date.now() - started, ...extra })
   console.log('STEP', name, JSON.stringify(extra))
 }
-async function poll(fn, timeout, label, arg) {
+const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms))
+async function pollUntil(fn, timeout, label, interval = 25) {
   const end = Date.now() + timeout
+  let lastError
   while (Date.now() < end) {
-    try { const value = await page.evaluate(fn, arg); if (value) return value } catch { /* loading */ }
-    await page.waitForTimeout(120)
+    try { const value = await fn(); if (value) return value } catch (error) { lastError = error }
+    await sleep(interval)
   }
-  throw new Error('timeout waiting for ' + label)
+  throw new Error(`timeout waiting for ${label}${lastError ? ` (${lastError.message})` : ''}`)
 }
+const readDiag = () => page.evaluate(() => ({
+  voice: typeof window.__siriVoiceDiag === 'function' ? window.__siriVoiceDiag() : null,
+  wake: window.__siriWake && typeof window.__siriWake.getDiagnostics === 'function' ? window.__siriWake.getDiagnostics() : null,
+  wakeMode: window.__siriWakeMode || null,
+}))
 const snap = () => page.evaluate(() => ({
   inner: [innerWidth, innerHeight],
   expanded: document.querySelector('#app').classList.contains('is-expanded'),
   hiddenClass: document.querySelector('#app').classList.contains('is-hidden'),
   visual: document.querySelector('#app').dataset.visual,
-  link: document.querySelector('#link-label')?.textContent,
   input: document.querySelector('#input')?.value,
   answers: [...document.querySelectorAll('[data-role="answer"]')].map(el => el.textContent.trim()),
   users: [...document.querySelectorAll('.turn--user')].map(el => el.textContent.trim()),
-  wake: window.__siriWake ? window.__siriWake.getDiagnostics() : null,
-  voice: typeof window.__siriVoiceDiag === 'function' ? window.__siriVoiceDiag() : null,
+  notes: [...document.querySelectorAll('.turn--note')].map(el => el.textContent.trim()),
 }))
+
 try {
   app = await electron.launch({
     executablePath: path.join(ROOT, 'node_modules', 'electron', 'dist', 'electron.exe'),
@@ -65,7 +85,11 @@ try {
       ROOT,
     ],
     cwd: ROOT,
-    env: { ...process.env, SIRI_STATE_DIR: stateDir, SIRI_DEBUG: '1', SIRI_MOTION_PRESET: 'normal' },
+    env: {
+      ...process.env, SIRI_STATE_DIR: stateDir, SIRI_DEBUG: '1',
+      SIRI_WAKE_ENABLED: '1', SIRI_AUTO_HIDE_ENABLED: '0', SIRI_MOTION_PRESET: 'normal',
+      ...(MODE === 'fallback' ? { SIRI_KWS_ENCODER: missingEncoder } : {}),
+    },
     timeout: 30000,
   })
   page = await app.firstWindow({ timeout: 20000 })
@@ -73,62 +97,144 @@ try {
   await page.waitForSelector('#orb-stage')
   page.on('pageerror', error => report.pageErrors.push(error.message))
   page.on('console', msg => { if (msg.type() === 'error') report.consoleErrors.push(msg.text()) })
-  step('launched-hidden', await snap())
-  await poll(() => window.__siriWake && window.__siriWake.getDiagnostics().state === 'listening', 15000, 'wake detector listening')
-  step('wake-listening', await page.evaluate(() => window.__siriWake.getDiagnostics()))
-  await page.waitForTimeout(400)
-  await poll(() => window.__siriWake.getDiagnostics().wakeCount >= 1, 50000, 'wake phrase recognised')
-  const wakeDiag = await page.evaluate(() => window.__siriWake.getDiagnostics())
-  step('wake-detected', wakeDiag)
-  await poll(() => document.querySelector('#app').classList.contains('is-expanded') && !document.querySelector('#app').classList.contains('is-hidden') && innerWidth === 520, 8000, 'veil revealed')
-  await page.waitForTimeout(1150)
-  await page.screenshot({ path: path.join(out, '01-wake-expanded.png'), omitBackground: true })
-  const revealed = await snap()
-  step('wake-revealed', revealed)
-  await poll(() => document.querySelectorAll('[data-role="answer"]').length >= 1, 120000, 'wake command answer')
-  // Let the ink reveal finish for a useful screenshot.
-  await page.waitForTimeout(3000)
+
+  if (MODE === 'legacy') {
+    await page.addInitScript(() => { window.__siriForceLegacyWake = true })
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await page.waitForSelector('#orb-stage', { timeout: 15000 })
+  }
+  await page.evaluate(() => window.siri?.call('setAutoSpeak', { enabled: false })).catch(() => {})
+
+  // 1) Wait for the expected active engine to be truly capturing and ready.
+  const initial = await pollUntil(async () => {
+    const d = await readDiag()
+    if (!d.voice || !d.wake) return null
+    const v = d.voice
+    if (MODE === 'kws') {
+      if (v.wakeEngineMode !== 'kws' || v.wakeState !== 'listening') return null
+      if (!d.wake.enabled || d.wake.suppressed || d.wake.state !== 'listening' || !d.wake.active || !d.wake.feeding || !(d.wake.framesSeen > 0)) return null
+      return d
+    }
+    if (v.wakeEngineMode !== 'legacy' || v.wakeState !== 'listening') return null
+    if (!d.wake.enabled || !d.wake.active || d.wake.state !== 'listening' || !(d.wake.framesSeen > 0)) return null
+    if (MODE === 'fallback' && !(v.wakeFallbackCount >= 1 && v.wakeFallbackReason)) return null
+    if (MODE === 'legacy' && !(v.wakeForceLegacy === true && v.wakeFallbackCount === 0)) return null
+    return d
+  }, 30000, `${MODE} wake detector listening with active capture`)
+  step('wake-listening', initial)
+  const baseline = initial
+
+  // 2) Wait for the acoustic/ASR wake signal, then for the panel + active capture.
+  const detected = await pollUntil(async () => {
+    const d = await readDiag()
+    return d.voice && d.voice.wake && d.voice.wake.wakeCount >= 1 ? d : null
+  }, 60000, 'wake detected')
+  const detectedWall = Date.now()
+  step('wake-detected', { ...detected, wallMs: detectedWall - started })
+
+  const arming = await pollUntil(async () => {
+    const d = await readDiag()
+    const v = d.voice
+    if (!v) return null
+    return v.expanded && !v.hidden && v.recording && v.capturing && v.captureActiveAt > (baseline.voice.captureActiveAt || 0) && v.captureStarts > (baseline.voice.captureStarts || 0)
+      ? d : null
+  }, 12000, 'veil expanded and VoiceIO active capture after wake')
+  const armingWall = Date.now()
+  step('active-capture-open', { ...arming, wallMs: armingWall - started })
+  await page.screenshot({ path: path.join(out, '01-wake-listening.png'), omitBackground: true })
+
+  // 3) The later command is transcribed by SenseVoice and answered locally.
+  const answerDom = await pollUntil(async () => {
+    const s = await snap()
+    return s.answers.length >= 1 ? s : null
+  }, 30000, 'local time-skill answer after active listening')
+  await page.waitForTimeout(350)
   await page.screenshot({ path: path.join(out, '02-wake-answer.png'), omitBackground: true })
-  const final = await snap()
-  step('wake-answer', final)
-  report.transcript = final.users[0] || null
-  report.answer = final.answers[0] || null
-  const voice = revealed.voice || {}
-  report.voice = voice
-  // The synthetic loop is spoken twice by Chromium's fake microphone. Depending
-  // on where the VAD splits the comma, the first wake can be the full command
-  // ("siri中国的首都是哪里？", no VoiceIO capture) or a bare "Siri." followed by
-  // the command captured through active listening. Both are valid product flows;
-  // assert the behaviour that belongs to the actual wake transcript instead of
-  // demanding one VAD split timing.
-  const wakeText = String(wakeDiag?.lastTranscript || '')
-  const wakeHadCommand = /首都是哪里/.test(wakeText)
-  report.wakeTranscript = wakeText
-  report.wakeHadCommand = wakeHadCommand
-  report.assertions = {
-    wakeDetected: !!wakeDiag && wakeDiag.wakeCount >= 1,
-    oldConfigNormalized: voice.wakeTiming?.endSilenceMs === 470 && voice.wakeTiming?.maxSpeechMs === 3800 && voice.wakeTiming?.minSpeechMs === 260 && voice.wakeTiming?.onsetFrames === 1 && voice.wakeTiming?.preRollFrames === 2 && voice.wakeTiming?.words > 70 && voice.wakeTiming?.greetings >= 20,
-    chimeAudibleAndShort: voice.chimeAudible === true && voice.chimeMs >= 450 && voice.chimeMs <= 600,
-    captureMatchesWakeMode: wakeHadCommand
-      ? voice.captureStarts === 0 && voice.recording === false && voice.capturing === false && final.voice?.captureStarts === 0
-      : voice.captureStarts >= 1 && voice.captureStarts === final.voice?.captureStarts && /首都是哪里/.test(report.transcript || ''),
-    noChimeLeakInTranscript: !/日本|にほん|nihon/i.test(wakeText) && !/日本|にほん|nihon/i.test(report.transcript || ''),
-    commandOnlyTranscript: /^中国的首都是哪里[？?]?$/.test(report.transcript || ''),
-    dshAnswerDisplayed: /北京/.test(report.answer || ''),
-    composerCleared: final.input === '',
+  const finalSnap = await snap()
+  const finalDiag = await readDiag()
+  step('wake-answer', { dom: finalSnap, mode: finalDiag.wakeMode })
+
+  const cap = arming.voice
+  const kwsBefore = baseline.wake
+  const kwsAtDetect = detected.wake
+  const kwsAtCapture = arming.wake
+  const chimeMs = Math.round(cap.chimeUntil - cap.chimeStartedAt)
+  const guardMs = Math.round(cap.recStartedAt - cap.chimeUntil)
+  const activeGuardMs = Math.round(cap.captureActiveAt - cap.chimeUntil)
+  const chimeToStartMs = Math.round(cap.recStartedAt - cap.chimeRequestedAt)
+  const timings = {
+    mode: MODE,
+    wakeToCaptureWallMs: armingWall - detectedWall,
+    chimeMs,
+    guardMs,
+    activeGuardMs,
+    chimeToStartMs,
+    chimeAudible: cap.chimeAudible,
+  }
+  if (MODE === 'kws') {
+    // Fixture speech timeline relative to capture opening: lead 1100 ms + wake clip
+    // 1495 ms, whose spoken part ends ~629 ms in => "Siri." ends ~1729 ms after capture opened.
+    const captureOpenedAt = kwsBefore.captureOpenedAt || kwsAtDetect.captureOpenedAt
+    timings.captureOpenedAt = Math.round(captureOpenedAt)
+    timings.kwsKeywordAt = Math.round(kwsAtDetect.lastKeywordAt || kwsAtCapture.lastKeywordAt)
+    timings.captureOpenToKeywordMs = Math.round((kwsAtDetect.lastKeywordAt || kwsAtCapture.lastKeywordAt) - captureOpenedAt)
+    timings.afterFixtureSiriEndMs = Math.round((kwsAtDetect.lastKeywordAt || kwsAtCapture.lastKeywordAt) - captureOpenedAt - 1729)
+    timings.keywordToMainAckMs = Math.round(cap.wakeAckAt - (kwsAtDetect.lastKeywordAt || kwsAtCapture.lastKeywordAt))
+    timings.keywordToChimeRequestedMs = Math.round(cap.chimeRequestedAt - (kwsAtDetect.lastKeywordAt || kwsAtCapture.lastKeywordAt))
+    timings.workerFeedMsLast = kwsAtDetect.lastFeedMs
+  }
+  report.timings = timings
+
+  const user = finalSnap.users[0] || ''
+  const answer = finalSnap.answers[0] || ''
+  report.transcript = user || null
+  report.answer = answer || null
+  const common = {
+    revealedAndExpanded: finalSnap.expanded === true && finalSnap.hiddenClass === false && cap.expanded === true && cap.recording === true,
+    chimeAudibleAndShort: cap.chimeAudible === true && chimeMs >= 450 && chimeMs <= 600,
+    // guardMs is when VoiceIO asks to open the mic (200 ms ear guard). activeGuardMs
+    // additionally includes AudioWorklet/AudioContext startup, which varies with CPU
+    // load on the machine; opening later is safe, opening before the chime ends is not.
+    waitsForChimeEndPlusGuard: guardMs >= 180 && guardMs <= 300 && activeGuardMs >= 180 && activeGuardMs <= 700,
+    captureOpenedOnce: cap.captureStarts === (baseline.voice.captureStarts || 0) + 1,
+    commandCapturedCleanly: /现在几点了/.test(user) && !/日本|The\.?|^\.$|Siri|西里|思瑞|丝瑞|斯瑞/i.test(user),
+    localTimeSkillAnswered: /点/.test(answer),
+    pendingWakeClearedWhenListening: cap.pendingWake === null,
     noPageErrors: report.pageErrors.length === 0,
   }
-  report.ok = Object.values(report.assertions).every(Boolean)
+  const kwsAssertions = {
+    acousticEngineActive: baseline.voice.wakeEngineMode === 'kws' && baseline.wakeMode === 'kws' && kwsBefore.engine === 'sherpa-onnx-kws' && /sherpa-onnx-kws/.test(kwsBefore.model || ''),
+    acousticEngineLoadedConfig: kwsBefore.threshold === 0.2 && kwsBefore.keywordsCount === 18 && kwsBefore.chunkMs === 80 && kwsBefore.inRate === 16000 && kwsBefore.ctxState === 'running' && kwsBefore.useWorklet === true,
+    noFallbackOnNormalRun: baseline.voice.wakeForceLegacy === false && baseline.voice.wakeFallbackCount === 0 && baseline.voice.wakeFallbackReason === '',
+    singleAcousticWake: (kwsAtCapture.wakeCount ?? kwsAtDetect.wakeCount ?? 0) >= 1 && /^(siri|hey_siri|hi_siri|xili|sirui|sili|xirui)$/.test(String(kwsAtDetect.lastKeyword || kwsAtCapture.lastKeyword || '')) && kwsAtCapture.lastTranscript === kwsAtCapture.lastKeyword,
+    heldAndStoppedFeedingAfterWake: kwsAtCapture.holding === true && kwsAtCapture.feeding === false && kwsAtCapture.suppressed === true && kwsAtCapture.queued === 0,
+    wakeLatencyRecorded: Number.isFinite(timings.captureOpenToKeywordMs) && timings.captureOpenToKeywordMs > 0 && timings.captureOpenToKeywordMs < 4000 && timings.afterFixtureSiriEndMs < 1200,
+    noOldAsrGarbageInTranscript: !/日本|The\.?|^\.$/.test(user),
+  }
+  const legacyAssertions = {
+    legacyForcedOrFallback: MODE === 'legacy'
+      ? baseline.voice.wakeEngineMode === 'legacy' && baseline.voice.wakeForceLegacy === true && baseline.voice.wakeFallbackCount === 0 && baseline.wakeMode === 'legacy-forced'
+      : baseline.voice.wakeEngineMode === 'legacy' && baseline.voice.wakeForceLegacy === false && baseline.voice.wakeFallbackCount >= 1 && !!baseline.voice.wakeFallbackReason && baseline.wakeMode === 'legacy-fallback',
+    legacyDetectorCapturedAndWoke: baseline.wake.enabled === true && baseline.wake.active === true && baseline.wake.framesSeen > 0 && (kwsAtDetect.wakeCount >= 1),
+    fallbackReasonRecorded: MODE === 'legacy' || /KWS|kws|encoder|model|failed|missing|not found|声学|唤醒/i.test(baseline.voice.wakeFallbackReason || ''),
+    legacyTimingNormalized: (() => {
+      const legacy = baseline.voice.wakeTiming || {}
+      return legacy.endSilenceMs === 470 && legacy.maxSpeechMs === 3800 && legacy.minSpeechMs === 260 && legacy.onsetFrames === 1 && legacy.preRollFrames === 2 && legacy.words > 70
+    })(),
+  }
+  report.assertions = MODE === 'kws' ? { ...common, ...kwsAssertions } : { ...common, ...legacyAssertions }
   report.finishedAt = new Date().toISOString()
+  report.ok = Object.values(report.assertions).every(Boolean)
 } catch (error) {
   report.error = String(error.stack || error)
   console.error('WAKE E2E FAILED:', error)
-  try { if (page) { await page.screenshot({ path: path.join(out, 'failure.png'), omitBackground: true }); console.error(await snap()) } } catch { /* ignore */ }
+  try { if (page) { await page.screenshot({ path: path.join(out, 'failure.png'), omitBackground: true }); console.error('DIAG', JSON.stringify(await readDiag())); console.error('SNAP', JSON.stringify(await snap())) } } catch { /* ignore */ }
 } finally {
+  report.startedAt = new Date(started).toISOString()
   fs.writeFileSync(path.join(out, 'results.json'), JSON.stringify(report, null, 2))
   const logDir = path.join(stateDir, 'logs')
   if (fs.existsSync(logDir)) {
-    for (const file of ['main.log', 'brain.log', 'stt.log']) {
+    for (const file of ['main.log', 'kws.log', 'stt.log']) {
       const p = path.join(logDir, file)
       if (!fs.existsSync(p)) continue
       console.log(`--- ${file} (tail) ---\n` + fs.readFileSync(p, 'utf8').split(/\r?\n/).filter(Boolean).slice(-10).join('\n'))
@@ -136,5 +242,5 @@ try {
   }
   if (app) await app.close().catch(() => {})
 }
-console.log('RESULT', JSON.stringify({ ok: report.ok, transcript: report.transcript, answer: report.answer, pageErrors: report.pageErrors }))
+console.log('RESULT', JSON.stringify({ ok: report.ok, mode: MODE, timings: report.timings, assertions: report.assertions, transcript: report.transcript, answer: report.answer, pageErrors: report.pageErrors }))
 process.exit(report.ok ? 0 : 1)

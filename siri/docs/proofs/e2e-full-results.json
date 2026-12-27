@@ -1,9 +1,9 @@
 {
-  "startedAt": "2026-12-27T11:29:37.233Z",
+  "startedAt": "2026-12-27T17:24:40.143Z",
   "steps": [
     {
       "name": "window-created",
-      "atMs": 1455,
+      "atMs": 1807,
       "inner": [
         240,
         240
@@ -11,7 +11,7 @@
     },
     {
       "name": "launch-landed",
-      "atMs": 5494,
+      "atMs": 6999,
       "inner": [
         240,
         240
@@ -20,7 +20,7 @@
       "visual": "idle",
       "state": "idle",
       "status": "静候",
-      "link": "语音就绪 · DSH 唤醒中",
+      "link": "正在连接 DSH",
       "veil": {
         "x": 30,
         "y": 162,
@@ -41,12 +41,12 @@
     },
     {
       "name": "dsh-and-stt-ready",
-      "atMs": 12518,
+      "atMs": 19125,
       "link": "DSH 在线 · 语音就绪"
     },
     {
       "name": "veil-open",
-      "atMs": 15066,
+      "atMs": 22251,
       "inner": [
         520,
         700
@@ -76,46 +76,46 @@
     },
     {
       "name": "local-answer",
-      "atMs": 19045,
-      "answer": "晚上好，现在是 19 点 29 分。"
+      "atMs": 26457,
+      "answer": "夜深了，现在是 1 点 25 分。"
     },
     {
       "name": "dsh-answer",
-      "atMs": 26243,
-      "answer": "杭州是西湖与千年宋韵相伴的江南名城，也是数字活力之都。",
-      "elapsedMs": 7198
+      "atMs": 33498,
+      "answer": "杭州是西湖旁的千年古城，以人间天堂和龙井茶闻名。",
+      "elapsedMs": 7040
     },
     {
       "name": "speaking",
-      "atMs": 29619,
+      "atMs": 38420,
       "visual": "speaking"
     },
     {
       "name": "follow-up-answer",
-      "atMs": 36199,
-      "answer": "春秋两季最合适：三到五月看苏堤春晓、龙井新茶，九到十一月满城桂香、天气舒爽。夏天偏热，冬天湿冷，不过雪后西湖也值得一看。",
-      "elapsedMs": 1550
+      "atMs": 43709,
+      "answer": "最推荐春天三四月和秋天九十到十一月。春天有桃花、樱花和龙井新茶，秋天满城桂花香、天气也最舒服；夏天太热，冬天偏湿冷，景色会差点意思。",
+      "elapsedMs": 1870
     },
     {
       "name": "listening",
-      "atMs": 55088,
+      "atMs": 66050,
       "link": "DSH 在线 · 语音就绪",
       "toast": ""
     },
     {
       "name": "recognizing",
-      "atMs": 57425
+      "atMs": 68210
     },
     {
       "name": "voice-answer",
-      "atMs": 57940,
-      "transcript": "中国的首都是哪里？",
+      "atMs": 68976,
+      "transcript": "国的首都是哪里？",
       "answer": "北京。",
       "inputCleared": true
     },
     {
       "name": "collapsed",
-      "atMs": 62042,
+      "atMs": 73306,
       "inner": [
         240,
         240
@@ -138,9 +138,9 @@
         "h": 240
       },
       "answers": [
-        "晚上好，现在是 19 点 29 分。",
-        "杭州是西湖与千年宋韵相伴的江南名城，也是数字活力之都。",
-        "春秋两季最合适：三到五月看苏堤春晓、龙井新茶，九到十一月满城桂香、天气舒爽。夏天偏热，冬天湿冷，不过雪后西湖也值得一看。",
+        "夜深了，现在是 1 点 25 分。",
+        "杭州是西湖旁的千年古城，以人间天堂和龙井茶闻名。",
+        "最推荐春天三四月和秋天九十到十一月。春天有桃花、樱花和龙井新茶，秋天满城桂花香、天气也最舒服；夏天太热，冬天偏湿冷，景色会差点意思。",
         "北京。"
       ],
       "turns": [
@@ -150,7 +150,7 @@
         },
         {
           "cls": "turn turn--siri turn--complete is-past",
-          "text": "晚上好，现在是 19 点 29 分。19:29 · 即答"
+          "text": "夜深了，现在是 1 点 25 分。01:25 · 即答"
         },
         {
           "cls": "turn turn--user",
@@ -158,7 +158,7 @@
         },
         {
           "cls": "turn turn--siri turn--complete is-past",
-          "text": "杭州是西湖与千年宋韵相伴的江南名城，也是数字活力之都。19:30"
+          "text": "杭州是西湖旁的千年古城，以人间天堂和龙井茶闻名。01:25"
         },
         {
           "cls": "turn turn--user",
@@ -166,15 +166,15 @@
         },
         {
           "cls": "turn turn--siri turn--complete is-past",
-          "text": "春秋两季最合适：三到五月看苏堤春晓、龙井新茶，九到十一月满城桂香、天气舒爽。夏天偏热，冬天湿冷，不过雪后西湖也值得一看。19:30"
+          "text": "最推荐春天三四月和秋天九十到十一月。春天有桃花、樱花和龙井新茶，秋天满城桂花香、天气也最舒服；夏天太热，冬天偏湿冷，景色会差点意思。01:25"
         },
         {
           "cls": "turn turn--user",
-          "text": "中国的首都是哪里？"
+          "text": "国的首都是哪里？"
         },
         {
           "cls": "turn turn--siri is-current turn--complete",
-          "text": "北京。19:30"
+          "text": "北京。01:25"
         }
       ],
       "toast": "",
@@ -183,7 +183,7 @@
     },
     {
       "name": "relaunched",
-      "atMs": 65966,
+      "atMs": 79768,
       "inner": [
         240,
         240
@@ -206,9 +206,9 @@
         "h": 240
       },
       "answers": [
-        "晚上好，现在是 19 点 29 分。",
-        "杭州是西湖与千年宋韵相伴的江南名城，也是数字活力之都。",
-        "春秋两季最合适：三到五月看苏堤春晓、龙井新茶，九到十一月满城桂香、天气舒爽。夏天偏热，冬天湿冷，不过雪后西湖也值得一看。",
+        "夜深了，现在是 1 点 25 分。",
+        "杭州是西湖旁的千年古城，以人间天堂和龙井茶闻名。",
+        "最推荐春天三四月和秋天九十到十一月。春天有桃花、樱花和龙井新茶，秋天满城桂花香、天气也最舒服；夏天太热，冬天偏湿冷，景色会差点意思。",
         "北京。"
       ],
       "turns": [
@@ -218,7 +218,7 @@
         },
         {
           "cls": "turn turn--siri turn--complete is-past",
-          "text": "晚上好，现在是 19 点 29 分。19:29 · 即答"
+          "text": "夜深了，现在是 1 点 25 分。01:25 · 即答"
         },
         {
           "cls": "turn turn--user",
@@ -226,7 +226,7 @@
         },
         {
           "cls": "turn turn--siri turn--complete is-past",
-          "text": "杭州是西湖与千年宋韵相伴的江南名城，也是数字活力之都。19:30"
+          "text": "杭州是西湖旁的千年古城，以人间天堂和龙井茶闻名。01:25"
         },
         {
           "cls": "turn turn--user",
@@ -234,15 +234,15 @@
         },
         {
           "cls": "turn turn--siri turn--complete is-past",
-          "text": "春秋两季最合适：三到五月看苏堤春晓、龙井新茶，九到十一月满城桂香、天气舒爽。夏天偏热，冬天湿冷，不过雪后西湖也值得一看。19:30"
+          "text": "最推荐春天三四月和秋天九十到十一月。春天有桃花、樱花和龙井新茶，秋天满城桂花香、天气也最舒服；夏天太热，冬天偏湿冷，景色会差点意思。01:25"
         },
         {
           "cls": "turn turn--user",
-          "text": "中国的首都是哪里？"
+          "text": "国的首都是哪里？"
         },
         {
           "cls": "turn turn--siri is-current turn--complete",
-          "text": "北京。19:30"
+          "text": "北京。01:25"
         }
       ],
       "toast": "",
@@ -271,7 +271,7 @@
     "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\15-relaunch-flight.png",
     "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\16-relaunch-landed.png"
   ],
-  "finishedAt": "2026-12-27T11:30:43.199Z",
-  "totalMs": 65967,
+  "finishedAt": "2026-12-27T17:25:59.911Z",
+  "totalMs": 79768,
   "ok": true
 }

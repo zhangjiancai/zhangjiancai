@@ -3,41 +3,41 @@
   "steps": [
     {
       "name": "remember-answer",
-      "atMs": 29100,
-      "answer": "记下了，你最喜欢的城市是杭州。"
+      "atMs": 50603,
+      "answer": "已经记下了，你最喜欢的城市是杭州。"
     },
     {
       "name": "relaunch-state",
-      "atMs": 40110,
+      "atMs": 61797,
       "expanded": false,
       "inner": [
         240,
         240
       ],
       "turns": 2,
-      "thread": "我最喜欢的城市是杭州，请记住它。记下了，你最喜欢的城市是杭州。19:31"
+      "thread": "我最喜欢的城市是杭州，请记住它。已经记下了，你最喜欢的城市是杭州。01:27"
     },
     {
       "name": "after-relaunch-answer",
-      "atMs": 40843,
-      "answer": "杭州。"
+      "atMs": 62498,
+      "answer": "你最喜欢的城市是杭州。"
     },
     {
       "name": "first-session-id",
-      "atMs": 44592,
-      "sessionId": "session-31ead6eab8f24cbab04e721bf1faa002"
+      "atMs": 69178,
+      "sessionId": "session-2357f463449e4cab8fce0a14670ce206"
     },
     {
       "name": "cold-resume-answer",
-      "atMs": 68778,
-      "answer": "杭州，你之前说过，我也记下来了。"
+      "atMs": 119202,
+      "answer": "杭州。"
     }
   ],
   "pageErrors": [],
   "relaunchKeptConversation": true,
   "contextAfterRelaunch": true,
-  "sessionAfterFirst": "session-31ead6eab8f24cbab04e721bf1faa002",
+  "sessionAfterFirst": "session-2357f463449e4cab8fce0a14670ce206",
   "contextAfterColdRestart": true,
-  "sessionAfterSecond": "session-31ead6eab8f24cbab04e721bf1faa002",
+  "sessionAfterSecond": "session-2357f463449e4cab8fce0a14670ce206",
   "sessionStable": true
 }

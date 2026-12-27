@@ -213,22 +213,22 @@
     {
       "name": "mic click → listening (recording, aria-pressed, is-listening)",
       "ok": true,
-      "detail": "{\"mode\":\"real\",\"mic\":0.8608942672749917,\"speaking\":false}"
+      "detail": "{\"mode\":\"real\",\"mic\":0.5882891704521116,\"speaking\":false}"
     },
     {
       "name": "real capture via getUserMedia + AudioContext (not simulated)",
       "ok": true,
-      "detail": "{\"mode\":\"real\",\"mic\":0.8608942672749917,\"speaking\":false}"
+      "detail": "{\"mode\":\"real\",\"mic\":0.5882891704521116,\"speaking\":false}"
     },
     {
       "name": "VAD auto-stop → transcribe → auto ask → answer",
       "ok": true,
-      "detail": "elapsed=3471ms turns=[{\"role\":\"user\",\"length\":9},{\"role\":\"assistant\",\"length\":93}]"
+      "detail": "elapsed=3557ms turns=[{\"role\":\"user\",\"length\":9},{\"role\":\"assistant\",\"length\":93}]"
     },
     {
       "name": "auto-stop happened before 14s max (VAD silence)",
       "ok": true,
-      "detail": "elapsed=3471ms"
+      "detail": "elapsed=3557ms"
     },
     {
       "name": "mic denied in mock → gentle simulated capture still demos",
@@ -263,7 +263,7 @@
     {
       "name": "relaunch replays birth after flight begins",
       "ok": true,
-      "detail": "{\"active\":true,\"t\":0.07042253521126762}"
+      "detail": "{\"active\":true,\"t\":0.08802816901408451}"
     },
     {
       "name": "relaunch keeps conversation DOM",

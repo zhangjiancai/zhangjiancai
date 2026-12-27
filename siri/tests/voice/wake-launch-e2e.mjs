@@ -68,7 +68,9 @@ try {
       SIRI_WAKE_ENABLED: '1', SIRI_AUTO_HIDE_ENABLED: '0',
       // Long slow "flight": guarantees the synthetic early wake happens while launching
       // and that more than the old 2.6 s pending guard passes before landing.
-      SIRI_FLIGHT_MS: '6000', SIRI_FLIGHT_DELAY_MS: '1200',
+      // 14.5 s total: KWS cold start (~2.5 s) plus Electron boot happen first, so the
+      // 3.1 s mid-flight sample below still lands well before the orb does.
+      SIRI_FLIGHT_MS: '12000', SIRI_FLIGHT_DELAY_MS: '2500',
     },
     timeout: 30000,
   })
@@ -77,7 +79,11 @@ try {
   await page.waitForSelector('#orb-stage')
   page.on('pageerror', error => report.pageErrors.push(error.message))
   await page.evaluate(() => window.siri?.call('setAutoSpeak', { enabled: false })).catch(() => {})
-  await poll(() => window.__siriWake && window.__siriWake.getDiagnostics().state === 'listening' && typeof window.__siriVoiceDiag === 'function', 15000, 'wake detector listening during flight')
+  await poll(() => {
+    const w = window.__siriWake?.getDiagnostics?.()
+    const v = window.__siriVoiceDiag?.()
+    return w && w.engine === 'sherpa-onnx-kws' && w.state === 'listening' && w.enabled && w.active && w.feeding && w.framesSeen > 0 && v?.wakeEngineMode === 'kws'
+  }, 20000, 'KWS acoustic detector listening with active capture during flight')
   const before = await diag()
   const wakeBefore = await wakeDiag()
   step('inflight-listening', { voice: before, wake: wakeBefore })
@@ -125,7 +131,8 @@ try {
   }
   report.assertions = {
     wasLaunchingWhenWakeInjected: before.launching === true && before.expanded === false && early.launching === true,
-    detectorNotSuppressedDuringLaunch: wakeBefore.state === 'listening' && wakeBefore.suppressed === false,
+    detectorNotSuppressedDuringLaunch: before.wakeEngineMode === 'kws' && wakeBefore.engine === 'sherpa-onnx-kws' && wakeBefore.state === 'listening' && wakeBefore.enabled === true && wakeBefore.active === true && wakeBefore.feeding === true && wakeBefore.suppressed === false,
+    acousticDetectorPausedAfterWake: !!(early.wake && early.wake.engine === 'sherpa-onnx-kws' && early.wake.wakeCount === 0 && early.wake.holding === true && early.wake.feeding === false && early.wake.suppressed === true),
     chimeRecordedEarly: early.chimeCount === 1 && early.chimeAudible === true && early.chimeUntil > early.chimeStartedAt && report.timings.chimeMs >= 450 && report.timings.chimeMs <= 600,
     pendingRecordedWithoutCommand: early.pendingWake?.command === '' && early.launching === true,
     pendingSurvivesPastOld2600Guard: (tMid - tInjected) >= 2600 && midFlight.launching === true && midFlight.pendingWake !== null && midFlight.pendingWake?.command === '',

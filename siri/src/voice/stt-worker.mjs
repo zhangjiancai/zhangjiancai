@@ -10,6 +10,7 @@
  * Optional request fields: "vad": false disables Silero segmentation for that request.
  * Optional control messages: {"type":"ping"} and {"type":"shutdown"}.
  *
+ *
  * Uses DSH's cached SenseVoiceSmall int8 ONNX model, Silero VAD and sherpa-onnx-node.
  * Paths can be overridden with SIRI_SENSEVOICE_MODEL, SIRI_SENSEVOICE_TOKENS,
  * SIRI_SILERO_VAD, SIRI_SHERPA_NODE (also SIRI_SHERPA_NODE_PATH),
@@ -197,6 +198,7 @@ function initialize() {
     detector = null;
     process.stderr.write(`[stt-worker] Silero VAD unavailable; using whole-utterance decoding: ${vadInitError}\n`);
   }
+
 }
 
 function decode(samples, language) {

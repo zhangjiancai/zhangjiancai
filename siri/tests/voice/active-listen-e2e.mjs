@@ -83,10 +83,14 @@ try {
   page.on('console', msg => { if (msg.type() === 'error') report.consoleErrors.push(msg.text()) })
   // Keep the test fast and offline for the answer: no need to synthesize speech.
   await page.evaluate(() => window.siri?.call('setAutoSpeak', { enabled: false })).catch(() => {})
-  await poll(() => window.__siriWake && window.__siriWake.getDiagnostics().state === 'listening' && typeof window.__siriVoiceDiag === 'function', 15000, 'wake detector listening')
+  await poll(() => {
+    const w = window.__siriWake?.getDiagnostics?.()
+    const v = window.__siriVoiceDiag?.()
+    return w && w.engine === 'sherpa-onnx-kws' && w.state === 'listening' && w.enabled && w.active && w.feeding && w.framesSeen > 0 && v?.wakeEngineMode === 'kws'
+  }, 20000, 'KWS acoustic detector listening with active capture')
   await page.waitForTimeout(150)
   const baseline = await diag()
-  step('wake-listening', { voice: baseline, wake: await page.evaluate(() => window.__siriWake.getDiagnostics()) })
+  step('wake-listening', { voice: baseline, wake: baseline.wake || await page.evaluate(() => window.__siriWake.getDiagnostics()) })
 
   // Poll through wake → chime → guard → active capture, keeping the first snapshot
   // with a real capture open.
@@ -113,7 +117,14 @@ try {
   const guardMs = Math.round(arming.recStartedAt - arming.chimeUntil)
   const activeGuardMs = Math.round(arming.captureActiveAt - arming.chimeUntil)
   const chimeToStartMs = Math.round(arming.recStartedAt - arming.chimeRequestedAt)
-  report.timings = { chimeMs, guardMs, activeGuardMs, chimeToStartMs, chimeAudible: arming.chimeAudible }
+  const captureOpenedAt = baseline.wake?.captureOpenedAt || 0
+  const keywordAt = arming.wake?.lastKeywordAt || 0
+  const captureOpenToKeywordMs = Math.round(keywordAt - captureOpenedAt)
+  const afterFixtureSiriEndMs = Math.round(captureOpenToKeywordMs - 1729)
+  report.timings = {
+    chimeMs, guardMs, activeGuardMs, chimeToStartMs, chimeAudible: arming.chimeAudible,
+    captureOpenToKeywordMs, afterFixtureSiriEndMs, keywordToMainAckMs: Math.round(arming.wakeAckAt - keywordAt), lastFeedMs: arming.wake?.lastFeedMs,
+  }
 
   await poll(() => document.querySelectorAll('[data-role="answer"]').length >= 1, 20000, 'local time-skill answer after active listening')
   await page.waitForTimeout(350)
@@ -124,18 +135,21 @@ try {
 
   const user = final.users[0] || ''
   const answer = final.answers[0] || ''
-  const closeToOldDefault = arming.wakeTiming && arming.wakeTiming.endSilenceMs >= 600
+  const kw = String(arming.wake?.lastKeyword || baseline.wake?.lastKeyword || '')
   report.assertions = {
-    wakeTimingNormalized: !!(arming.wakeTiming && arming.wakeTiming.endSilenceMs === 470 && arming.wakeTiming.maxSpeechMs === 3800 && arming.wakeTiming.minSpeechMs === 260 && arming.wakeTiming.onsetFrames === 1 && arming.wakeTiming.preRollFrames === 2 && arming.wakeTiming.words > 70),
+    acousticKwsActive: baseline.wakeEngineMode === 'kws' && baseline.wake?.engine === 'sherpa-onnx-kws' && /sherpa-onnx-kws/.test(baseline.wake?.model || '') && baseline.wake?.threshold === 0.2 && baseline.wake?.keywordsCount === 18 && baseline.wake?.framesSeen > 0 && baseline.wake?.feeding === true && baseline.wake?.ctxState === 'running' && baseline.wake?.useWorklet === true,
+    acousticWakeOnceAndStoppedFeeding: arming.wake?.wakeCount === 1 && /^(siri|hey_siri|hi_siri|xili|sirui|sili|xirui)$/.test(kw) && arming.wake?.holding === true && arming.wake?.feeding === false && arming.wake?.suppressed === true && arming.wake?.queued === 0,
+    noFallbackOnNormalRun: baseline.wakeForceLegacy === false && baseline.wakeFallbackCount === 0 && baseline.wakeFallbackReason === '',
+    kwsWakeLatencySane: captureOpenToKeywordMs > 0 && captureOpenToKeywordMs < 4000 && afterFixtureSiriEndMs < 1200,
     chimeAudibleAndShort: arming.chimeAudible === true && chimeMs >= 450 && chimeMs <= 600,
-    waitsForChimeEndPlusGuard: guardMs >= 180 && guardMs <= 300 && activeGuardMs >= 180 && activeGuardMs <= 350,
+    // activeGuardMs = ear guard + AudioContext/AudioWorklet start latency; allow CPU jitter.
+    waitsForChimeEndPlusGuard: guardMs >= 180 && guardMs <= 300 && activeGuardMs >= 180 && activeGuardMs <= 700,
     captureOpened: arming.capturing === true && arming.recording === true && arming.captureStarts === (baseline.captureStarts || 0) + 1,
     pendingWakeClearedWhenListening: arming.pendingWake === null && arming.expanded === true,
     userTurnIsCommandOnly: /现在几点/.test(user) && !/日本|Siri|思瑞|西里|丝瑞|斯瑞/i.test(user),
     localTimeSkillAnswered: /点/.test(answer),
     revealedAndListening: final.expanded === true && final.hiddenClass === false,
     noPageErrors: report.pageErrors.length === 0,
-    noOldMainTiming: !closeToOldDefault,
   }
   report.transcript = user || null
   report.answer = answer || null

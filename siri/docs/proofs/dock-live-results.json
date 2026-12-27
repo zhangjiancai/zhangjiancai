@@ -1,14 +1,34 @@
 {
-  "startedAt": "2026-12-27T19:37:19.7639803+08:00",
+  "startedAt": "2026-12-28T01:43:35.1476053+08:00",
   "health": {
     "ok": true,
     "app": "dock",
     "version": "2.0.0",
-    "now": "2026-12-27T11:37:19.792Z"
+    "now": "2026-12-27T17:43:35.156Z"
+  },
+  "catalog": {
+    "version": null,
+    "description": "语音唤醒说 Siri 的 DSH 语音桌面入口：本地唤醒改用专用声学关键词检测（KWS），直接对 16k 音频做流式模式匹配、不先转写，旧本地 ASR 仅作兜底；外放提示音隔离、空闲自动隐藏；四档动画速率（默认很慢 1.9×，可在 Siri 面板底部与托盘切换）；常见应用指令走可扩展技能的本地快速通道，未命中交给 DSH，用 PowerShell、文件与联网工具真正操作电脑。",
+    "capabilities": [
+      "本地语音唤醒词「Siri」默认由专用声学关键词检测（KWS）直接识别：对 16k 音频做流式模式匹配、不先转写，空闲不再空跑 SenseVoice；外放提示音结束后再开麦并留耳保护间隔，不误当成指令",
+      "灵珠可见但心语幕收拢时，再说「Siri」也会直接进入聆听",
+      "空闲时自动隐藏，不抢窗口；也能从工具卡启动或再次唤出",
+      "常见应用指令走可扩展技能的本地快速通道：打开应用、查时间、打开网站、锁屏等",
+      "未命中的请求交给 DSH 桌面智能体：可按请求运行 PowerShell、读写与搜索文件、联网查资料，真正操作电脑",
+      "标准流程是「说 Siri → 听到轻音 → 说命令」：KWS 只负责唤醒，听到轻音后再说的命令才交给本地 SenseVoice 转写并走本地快速通道或 DSH",
+      "KWS 模型与关键词表随应用离线打包在 models/kws/（约 5.5MB，Apache-2.0）：18 个中英文发音变体、默认阈值 0.20；KWS 启动或加载失败时自动回退旧的本地 ASR 转写 + 文本匹配唤醒",
+      "四档动画速率：标准 1.0×、舒缓 1.4×、很慢 1.9×（默认）、极慢 2.8×；在 Siri 面板底部「动画速率」或托盘右键菜单选择",
+      "动画速率选择持久化在 Siri 的 state.json（motionPreset），重启保持；自动隐藏等待、唤醒 / STT、提示音等非动画时长不缩放",
+      "语音识别、自然语音朗读，也支持文字输入"
+    ],
+    "kwsInDescription": true,
+    "noOldAsrPrimary": true,
+    "testKeywordsPreserved": true
   },
   "before": {
     "tools": 10,
     "services": 10,
+    "tasks": 28,
     "running": false,
     "primary": "启动 Siri",
     "autostartRegistered": true,
@@ -16,6 +36,7 @@
     "runtime": "Siri 已关闭，DSH-Siri 登录自启已停用；打开工具开关会重新启用并启动。"
   },
   "beforePids": 0,
+  "beforeTask": "Disabled",
   "on": {
     "ok": true,
     "message": "Siri 已开启并启动，DSH-Siri 登录自启已启用。"
@@ -23,6 +44,7 @@
   "afterOn": {
     "tools": 10,
     "services": 10,
+    "tasks": 28,
     "running": true,
     "primary": "唤出 Siri",
     "autostartRegistered": true,
@@ -32,30 +54,54 @@
   "afterOnPids": 5,
   "taskState": "Running",
   "onAutostartDelta": 1,
-  "brainReady": "[2026-12-27T11:37:34.693Z] [2026-12-27T11:37:34.691Z] [brain] 就绪：Siri大脑已就绪（sdk-preset · Siri 桌面智能体（可操作电脑） · deepseek-account / deepseek-flash），本次启动握手 10843ms，进程启动到就绪 10877ms，pid=23208",
+  "startingLog": [
+    "[2026-12-27T17:43:42.767Z] === Siri 2.3.0 starting; electron=44.11.5; node=C:\\Program Files\\nodejs\\node.exe; dshRepo=C:\\Users\\zjc20\\deepseek-harness ==="
+  ],
+  "kwsReadyMainLog": [
+    "[2026-12-27T17:43:48.370Z] KWS ready {\"engine\":\"sherpa-onnx-kws\",\"model\":\"sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20\",\"threshold\":0.2,\"keywords\":18,\"loadMs\":3966}"
+  ],
+  "kwsReadyFileLog": [
+    "[2026-12-27T17:43:48.369Z] KWS ready {\"engine\":\"sherpa-onnx-kws\",\"model\":\"sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20\",\"threshold\":0.2,\"score\":2,\"keywordsCount\":18,\"loadMs\":3966}"
+  ],
+  "kwsLogBytes": 519,
+  "brainReadyNew": [
+    "[2026-12-27T17:44:04.592Z] [2026-12-27T17:44:04.586Z] [brain] 就绪：Siri大脑已就绪（sdk-preset · Siri 桌面智能体（可操作电脑） · deepseek-account / deepseek-flash），本次启动握手 20307ms，进程启动到就绪 20352ms，pid=19548"
+  ],
+  "brainReadyIsNew": true,
+  "brainReadyCountDelta": 4,
+  "newBrainLines": [
+    "[2026-12-27T17:43:44.272Z] [2026-12-27T17:43:44.240Z] [brain] 大脑桥启动 pid=19548 node=v24.22.3 profile=sdk-preset provider=deepseek-account model=deepseek-flash reasoning=low maxTokens=2048 initTimeoutMs=180000 askTimeoutMs=230000",
+    "[2026-12-27T17:43:44.273Z] [2026-12-27T17:43:44.266Z] [brain] 路径：sdk=C:\\Users\\zjc20\\deepseek-harness\\packages\\sdk\\client\\lib\\index.js patch=D:\\zjc20\\Documents\\computer\\siri\\dist\\Siri-win32-x64\\resources\\app\\patches\\siri-agent.patch.yml cwd=C:\\Users\\zjc20\\AppData\\Roaming\\Siri\\workspace dshHome=C:\\Users\\zjc20\\.dsh",
+    "[2026-12-27T17:43:44.278Z] [2026-12-27T17:43:44.278Z] [brain] 唤醒大脑（startup）…",
+    "[2026-12-27T17:44:04.592Z] [2026-12-27T17:44:04.586Z] [brain] 就绪：Siri大脑已就绪（sdk-preset · Siri 桌面智能体（可操作电脑） · deepseek-account / deepseek-flash），本次启动握手 20307ms，进程启动到就绪 20352ms，pid=19548"
+  ],
+  "mainNewRelevant": [
+    "[2026-12-27T17:43:42.767Z] === Siri 2.3.0 starting; electron=44.11.5; node=C:\\Program Files\\nodejs\\node.exe; dshRepo=C:\\Users\\zjc20\\deepseek-harness ===",
+    "[2026-12-27T17:43:42.768Z] motion preset {\"preset\":\"slow\",\"scale\":1.9,\"timings\":{\"startDelayMs\":420,\"flightMs\":6460,\"flightDelayMs\":798,\"relaunchBirthDelayMs\":1710,\"relaunchFlightMs\":6080,\"windowShrinkDelayMs\":1292,\"orbFadeMs\":3420,\"panelAutoHideMs\":12000,\"orbAutoHideMs\":45000,\"wakeCooldownMs\":800,\"wakeEndSilenceMs\":470,\"wakeMaxSpeechMs\":3800,\"wakeMinSpeechMs\":260}}",
+    "[2026-12-27T17:43:43.258Z] starting STT worker",
+    "[2026-12-27T17:43:43.308Z] starting KWS worker",
+    "[2026-12-27T17:43:43.361Z] [service:kws] started",
+    "[2026-12-27T17:43:48.368Z] KWS ready {\"engine\":\"sherpa-onnx-kws\",\"model\":\"sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20\",\"threshold\":0.2,\"keywordsCount\":18,\"loadMs\":3966}",
+    "[2026-12-27T17:43:48.370Z] KWS ready {\"engine\":\"sherpa-onnx-kws\",\"model\":\"sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20\",\"threshold\":0.2,\"keywords\":18,\"loadMs\":3966}",
+    "[2026-12-27T17:43:48.565Z] permission request {\"permission\":\"media\",\"allowed\":true}"
+  ],
   "mainTail": [
-    "[2026-12-27T10:38:50.336Z] orb hidden {\"reason\":\"auto\"}",
-    "[2026-12-27T11:01:04.759Z] launch flight begins {\"from\":{\"x\":-68,\"y\":536,\"width\":240,\"height\":240},\"to\":{\"x\":1040,\"y\":0,\"width\":240,\"height\":240},\"delay\":70,\"duration\":3200}",
-    "[2026-12-27T11:01:08.052Z] launch flight landed",
-    "[2026-12-27T11:03:29.975Z] orb hidden {\"reason\":\"auto\"}",
-    "[2026-12-27T11:37:23.371Z] === Siri 2.2.0 starting; electron=44.11.5; node=C:\\Program Files\\nodejs\\node.exe; dshRepo=C:\\Users\\zjc20\\deepseek-harness ===",
-    "[2026-12-27T11:37:23.372Z] motion preset {\"preset\":\"slow\",\"scale\":1.9,\"timings\":{\"startDelayMs\":420,\"flightMs\":6460,\"flightDelayMs\":798,\"relaunchBirthDelayMs\":1710,\"relaunchFlightMs\":6080,\"windowShrinkDelayMs\":1292,\"orbFadeMs\":3420,\"panelAutoHideMs\":12000,\"orbAutoHideMs\":45000,\"wakeCooldownMs\":800,\"wakeEndSilenceMs\":470,\"wakeMaxSpeechMs\":3800,\"wakeMinSpeechMs\":260}}",
-    "[2026-12-27T11:37:23.410Z] automation loaded",
-    "[2026-12-27T11:37:23.473Z] registered hotkeys: [\"Control+Alt+L\",\"Control+Alt+Space\"]",
-    "[2026-12-27T11:37:23.474Z] creating window {\"x\":1040,\"y\":0,\"width\":240,\"height\":240} {\"hidden\":true,\"launching\":false}",
-    "[2026-12-27T11:37:23.518Z] [service:window] started",
-    "[2026-12-27T11:37:23.567Z] brain process started pid=23208",
-    "[2026-12-27T11:37:23.569Z] [service:brain] started",
-    "[2026-12-27T11:37:23.569Z] [service:speech] started",
-    "[2026-12-27T11:37:23.579Z] [service:automation] started",
-    "[2026-12-27T11:37:23.580Z] starting STT worker",
-    "[2026-12-27T11:37:23.625Z] [service:stt] started",
-    "[2026-12-27T11:37:24.561Z] permission request {\"permission\":\"media\",\"allowed\":true}",
-    "[2026-12-27T11:37:27.305Z] STT ready SenseVoiceSmall-int8",
-    "[2026-12-27T11:37:31.926Z] launch flight begins {\"from\":{\"x\":-68,\"y\":536,\"width\":240,\"height\":240},\"to\":{\"x\":1040,\"y\":0,\"width\":240,\"height\":240},\"delay\":70,\"duration\":6080}",
-    "[2026-12-27T11:37:34.690Z] brain ready: Siri大脑已就绪（sdk-preset · Siri 桌面智能体（可操作电脑） · deepseek-account / deepseek-flash）",
-    "[2026-12-27T11:37:34.691Z] brain ready: Siri大脑已就绪（sdk-preset · Siri 桌面智能体（可操作电脑） · deepseek-account / deepseek-flash）",
-    "[2026-12-27T11:37:38.084Z] launch flight landed"
+    "[2026-12-27T17:43:42.921Z] creating window {\"x\":1230,\"y\":0,\"width\":240,\"height\":240} {\"hidden\":true,\"launching\":false}",
+    "[2026-12-27T17:43:43.171Z] [service:window] started",
+    "[2026-12-27T17:43:43.252Z] brain process started pid=19548",
+    "[2026-12-27T17:43:43.254Z] [service:brain] started",
+    "[2026-12-27T17:43:43.255Z] [service:speech] started",
+    "[2026-12-27T17:43:43.257Z] [service:automation] started",
+    "[2026-12-27T17:43:43.258Z] starting STT worker",
+    "[2026-12-27T17:43:43.307Z] [service:stt] started",
+    "[2026-12-27T17:43:43.308Z] starting KWS worker",
+    "[2026-12-27T17:43:43.361Z] [service:kws] started",
+    "[2026-12-27T17:43:48.368Z] KWS ready {\"engine\":\"sherpa-onnx-kws\",\"model\":\"sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20\",\"threshold\":0.2,\"keywordsCount\":18,\"loadMs\":3966}",
+    "[2026-12-27T17:43:48.370Z] KWS ready {\"engine\":\"sherpa-onnx-kws\",\"model\":\"sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20\",\"threshold\":0.2,\"keywords\":18,\"loadMs\":3966}",
+    "[2026-12-27T17:43:48.565Z] permission request {\"permission\":\"media\",\"allowed\":true}",
+    "[2026-12-27T17:43:49.721Z] STT ready SenseVoiceSmall-int8",
+    "[2026-12-27T17:44:04.587Z] brain ready: Siri大脑已就绪（sdk-preset · Siri 桌面智能体（可操作电脑） · deepseek-account / deepseek-flash）",
+    "[2026-12-27T17:44:04.588Z] brain ready: Siri大脑已就绪（sdk-preset · Siri 桌面智能体（可操作电脑） · deepseek-account / deepseek-flash）"
   ],
   "siriLaunch": {
     "ok": true,
@@ -64,6 +110,7 @@
   "afterLaunch": {
     "tools": 10,
     "services": 10,
+    "tasks": 28,
     "running": true,
     "primary": "唤出 Siri",
     "autostartRegistered": true,
@@ -73,80 +120,89 @@
   "afterLaunchPids": 5,
   "flightLandedDelta": 1,
   "liveMainTail": [
-    "[2026-12-27T11:37:23.567Z] brain process started pid=23208",
-    "[2026-12-27T11:37:23.569Z] [service:brain] started",
-    "[2026-12-27T11:37:23.569Z] [service:speech] started",
-    "[2026-12-27T11:37:23.579Z] [service:automation] started",
-    "[2026-12-27T11:37:23.580Z] starting STT worker",
-    "[2026-12-27T11:37:23.625Z] [service:stt] started",
-    "[2026-12-27T11:37:24.561Z] permission request {\"permission\":\"media\",\"allowed\":true}",
-    "[2026-12-27T11:37:27.305Z] STT ready SenseVoiceSmall-int8",
-    "[2026-12-27T11:37:31.926Z] launch flight begins {\"from\":{\"x\":-68,\"y\":536,\"width\":240,\"height\":240},\"to\":{\"x\":1040,\"y\":0,\"width\":240,\"height\":240},\"delay\":70,\"duration\":6080}",
-    "[2026-12-27T11:37:34.690Z] brain ready: Siri大脑已就绪（sdk-preset · Siri 桌面智能体（可操作电脑） · deepseek-account / deepseek-flash）",
-    "[2026-12-27T11:37:34.691Z] brain ready: Siri大脑已就绪（sdk-preset · Siri 桌面智能体（可操作电脑） · deepseek-account / deepseek-flash）",
-    "[2026-12-27T11:37:38.084Z] launch flight landed"
+    "[2026-12-27T17:43:43.255Z] [service:speech] started",
+    "[2026-12-27T17:43:43.257Z] [service:automation] started",
+    "[2026-12-27T17:43:43.258Z] starting STT worker",
+    "[2026-12-27T17:43:43.307Z] [service:stt] started",
+    "[2026-12-27T17:43:43.308Z] starting KWS worker",
+    "[2026-12-27T17:43:43.361Z] [service:kws] started",
+    "[2026-12-27T17:43:48.368Z] KWS ready {\"engine\":\"sherpa-onnx-kws\",\"model\":\"sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20\",\"threshold\":0.2,\"keywordsCount\":18,\"loadMs\":3966}",
+    "[2026-12-27T17:43:48.370Z] KWS ready {\"engine\":\"sherpa-onnx-kws\",\"model\":\"sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20\",\"threshold\":0.2,\"keywords\":18,\"loadMs\":3966}",
+    "[2026-12-27T17:43:48.565Z] permission request {\"permission\":\"media\",\"allowed\":true}",
+    "[2026-12-27T17:43:49.721Z] STT ready SenseVoiceSmall-int8",
+    "[2026-12-27T17:44:04.587Z] brain ready: Siri大脑已就绪（sdk-preset · Siri 桌面智能体（可操作电脑） · deepseek-account / deepseek-flash）",
+    "[2026-12-27T17:44:04.588Z] brain ready: Siri大脑已就绪（sdk-preset · Siri 桌面智能体（可操作电脑） · deepseek-account / deepseek-flash）",
+    "[2026-12-27T17:44:11.420Z] launch flight begins {\"from\":{\"x\":-68,\"y\":740,\"width\":240,\"height\":240},\"to\":{\"x\":1230,\"y\":0,\"width\":240,\"height\":240},\"delay\":70,\"duration\":6080}",
+    "[2026-12-27T17:44:17.629Z] launch flight landed"
+  ],
+  "flightBegin": [
+    "[2026-12-27T17:44:11.420Z] launch flight begins {\"from\":{\"x\":-68,\"y\":740,\"width\":240,\"height\":240},\"to\":{\"x\":1230,\"y\":0,\"width\":240,\"height\":240},\"delay\":70,\"duration\":6080}"
+  ],
+  "flightEnd": [
+    "[2026-12-27T17:44:17.629Z] launch flight landed"
   ],
   "stateJson": {
     "v": 2,
-    "sessionId": "session-0fe6f4f9ba55479199a0cbcec75a64a0",
+    "sessionId": "session-1e0c1dee8d9f4844bca09b2d50449a3c",
     "brainGeneration": "siri-desktop-agent-v1",
     "motionPreset": "slow",
     "wakeEnabled": true,
     "autoHideEnabled": true,
     "autoSpeak": true
   },
+  "motionLog": [
+    "[2026-12-27T17:43:42.768Z] motion preset {\"preset\":\"slow\",\"scale\":1.9,\"timings\":{\"startDelayMs\":420,\"flightMs\":6460,\"flightDelayMs\":798,\"relaunchBirthDelayMs\":1710,\"relaunchFlightMs\":6080,\"windowShrinkDelayMs\":1292,\"orbFadeMs\":3420,\"panelAutoHideMs\":12000,\"orbAutoHideMs\":45000,\"wakeCooldownMs\":800,\"wakeEndSilenceMs\":470,\"wakeMaxSpeechMs\":3800,\"wakeMinSpeechMs\":260}}"
+  ],
   "auditTail": [
-    {
-      "ts": "2026-12-27T09:59:22.884Z",
-      "action": "power.set",
-      "label": "关闭 Siri",
-      "ok": true
-    },
-    {
-      "ts": "2026-12-27T10:09:44.115Z",
-      "action": "power.set",
-      "label": "开启 Siri",
-      "ok": true
-    },
-    {
-      "ts": "2026-12-27T10:09:57.535Z",
-      "action": "siri.launch",
-      "label": "唤出 Siri",
-      "ok": true
-    },
-    {
-      "ts": "2026-12-27T10:18:33.669Z",
-      "action": "siri.launch",
-      "label": "唤出 Siri",
-      "ok": true
-    },
-    {
-      "ts": "2026-12-27T11:01:02.769Z",
-      "action": "siri.launch",
-      "label": "唤出 Siri",
-      "ok": true
-    },
-    {
-      "ts": "2026-12-27T11:27:48.19Z",
-      "action": "power.set",
-      "label": "关闭 Siri",
-      "ok": true
-    },
-    {
-      "ts": "2026-12-27T11:37:20.859Z",
-      "action": "power.set",
-      "label": "开启 Siri",
-      "ok": true
-    },
     {
       "ts": "2026-12-27T11:37:29.451Z",
       "action": "siri.launch",
       "label": "唤出 Siri",
       "ok": true
+    },
+    {
+      "ts": "2026-12-27T11:42:01.861Z",
+      "action": "siri.launch",
+      "label": "唤出 Siri",
+      "ok": true
+    },
+    {
+      "ts": "2026-12-27T17:09:37.364Z",
+      "action": "power.set",
+      "label": "关闭 Siri",
+      "ok": true
+    },
+    {
+      "ts": "2026-12-27T17:42:12.728Z",
+      "action": "power.set",
+      "label": "开启 Siri",
+      "ok": true
+    },
+    {
+      "ts": "2026-12-27T17:42:43.834Z",
+      "action": "siri.launch",
+      "label": "唤出 Siri",
+      "ok": true
+    },
+    {
+      "ts": "2026-12-27T17:43:17.094Z",
+      "action": "power.set",
+      "label": "关闭 Siri",
+      "ok": true
+    },
+    {
+      "ts": "2026-12-27T17:43:39.134Z",
+      "action": "power.set",
+      "label": "开启 Siri",
+      "ok": true
+    },
+    {
+      "ts": "2026-12-27T17:44:05.649Z",
+      "action": "siri.launch",
+      "label": "唤出 Siri",
+      "ok": true
     }
   ],
-  "motionLog": "[2026-12-27T11:37:23.372Z] motion preset {\"preset\":\"slow\",\"scale\":1.9,\"timings\":{\"startDelayMs\":420,\"flightMs\":6460,\"flightDelayMs\":798,\"relaunchBirthDelayMs\":1710,\"relaunchFlightMs\":6080,\"windowShrinkDelayMs\":1292,\"orbFadeMs\":3420,\"panelAutoHideMs\":12000,\"orbAutoHideMs\":45000,\"wakeCooldownMs\":800,\"wakeEndSilenceMs\":470,\"wakeMaxSpeechMs\":3800,\"wakeMinSpeechMs\":260}}",
-  "flightBegin": "[2026-12-27T11:37:31.926Z] launch flight begins {\"from\":{\"x\":-68,\"y\":536,\"width\":240,\"height\":240},\"to\":{\"x\":1040,\"y\":0,\"width\":240,\"height\":240},\"delay\":70,\"duration\":6080}",
-  "flightEnd": "[2026-12-27T11:37:38.084Z] launch flight landed",
+  "kwsLogExists": true,
   "ok": true
 }

@@ -2,13 +2,14 @@
 // 应用控制器：adapter（window.siri / mock）、状态机、心语幕、墨入显现、语音采集联动、可访问性。
 // 纯静态经典脚本；不引任何外部资源。
 
-// 经典脚本按序加载：services/wake.js → voice.js → mock.js → orb.js → app.js
+// 经典脚本按序加载：services/wake.js → services/wake-kws.js → voice.js → mock.js → orb.js → app.js
 (() => {
 'use strict';
 const { OrbEngine } = window.SiriOrb;
 const { VoiceIO } = window.SiriVoice;
 const { createMockBridge } = window.SiriMock;
 const SiriWake = window.SiriWake || null;
+const SiriWakeKws = window.SiriWakeKws || null;
 
 /* ==========================================================================
  * 0. 基础工具
@@ -170,6 +171,7 @@ const state = {
   launching: MOCK_MODE ? false : true,
   pendingWake: null,
   wakeState: 'off',
+  wakeFallbackReason: '',
   wakeWords: null,
   wakeGreetings: null,
   motion: {
@@ -217,6 +219,19 @@ engine.birth();
 
 let voice = null;
 let wakeDetector = null;
+// Active wake engine + small amount of non-sensitive diagnostics for fallback/tests.
+// KWS is the production path; legacy ASR wake.js remains only as an automatic fallback
+// (or when tests opt in with window.__siriForceLegacyWake = true).
+const wakeRuntime = {
+  mode: 'none', // none | kws | legacy
+  lastReason: '',
+  fallbackCount: 0,
+  forceLegacy: false,
+  lastSignalDetector: null,
+  lastSignalAt: 0,
+  lastWakeAckAt: 0,
+  lastWakeAck: null,
+};
 
 function onSpeechStart() {
   state.speaking = true;
@@ -296,46 +311,171 @@ function isBusyForWake() {
 }
 
 function updateWakeSuppression() {
-  if (wakeDetector) wakeDetector.setSuppressed(isBusyForWake())
+  if (!wakeDetector) return
+  try { wakeDetector.setSuppressed(isBusyForWake()) } catch (error) { console.warn('[siri] wake suppression failed', error) }
 }
 
-function initWake() {
-  if (MOCK_MODE || wakeDetector || !SiriWake || typeof SiriWake.WakeWordDetector !== 'function') return
+// Forward a detector's wake event to main. KWS events never carry a command; the
+// prompt is always captured afterwards by VoiceIO + SenseVoice. The tiny time guard
+// plus the detector's own holding flag make simultaneous duplicate detections a no-op.
+function dispatchWakeSignal(det, evt, mode) {
+  if (wakeDetector !== det) return false
+  const signalAt = performance.now()
+  if (wakeRuntime.lastSignalDetector === det && signalAt - wakeRuntime.lastSignalAt < 250) return false
+  wakeRuntime.lastSignalDetector = det
+  wakeRuntime.lastSignalAt = signalAt
+  const isKws = mode === 'kws'
+  const payload = isKws
+    ? { command: '', transcript: String((evt && (evt.keyword || evt.transcript)) || ''), matchedKeyword: String((evt && evt.keyword) || '') }
+    : { command: (evt && evt.command) || '', transcript: (evt && evt.transcript) || '' }
   try {
-    wakeDetector = new SiriWake.WakeWordDetector({
+    const pending = bridge.call('wakeDetected', payload)
+    if (pending && typeof pending.then === 'function') {
+      pending.then((result) => {
+        wakeRuntime.lastWakeAckAt = performance.now()
+        wakeRuntime.lastWakeAck = result && typeof result === 'object'
+          ? { expanded: !!result.expanded, launching: !!result.launching, queued: !!result.queued, ignored: !!result.ignored }
+          : null
+        if (result && result.ignored && wakeDetector === det) {
+          // Main refused the wake (e.g. its wake toggle already changed); release our hold.
+          try { det.cancelHold?.() } catch { /* ignore */ }
+        }
+      }).catch((error) => {
+        console.warn('[siri] wakeDetected failed', error)
+        if (wakeDetector === det) { try { det.cancelHold?.() } catch { /* ignore */ } }
+      })
+    }
+  } catch (error) {
+    console.warn('[siri] wakeDetected failed', error)
+    try { det.cancelHold?.() } catch { /* ignore */ }
+  }
+  return true
+}
+
+function installLegacyWake({ reason = '', fallback = false, force = false } = {}) {
+  if (!SiriWake || typeof SiriWake.WakeWordDetector !== 'function') return null
+  let det = null
+  try {
+    det = new SiriWake.WakeWordDetector({
       transcribe: (pcm) => bridge.call('transcribe', { pcm, sampleRate: 16000, language: 'auto' }),
       config: wakeTimingPatch(),
       onWake: (evt) => {
-        try { wakeDetector?.reset() } catch { /* ignore */ }
-        try {
-          bridge.call('wakeDetected', { command: evt.command || '', transcript: evt.transcript || '' }).catch((error) => {
-            console.warn('[siri] wakeDetected failed', error)
-          })
-        } catch { /* ignore */ }
+        if (wakeDetector !== det) return
+        try { det.reset() } catch { /* ignore */ }
+        dispatchWakeSignal(det, evt, 'legacy')
       },
       onError: (error) => {
+        if (wakeDetector !== det) return
         const message = cleanErrorMessage(error)
         state.wakeState = 'error'
         if (state.expanded) showToast('语音唤醒暂时不可用：' + message, 3800)
         try { bridge.call('wakeError', { message }).catch(() => {}) } catch { /* ignore */ }
       },
-      onState: (s) => { state.wakeState = s },
+      onState: (s) => {
+        if (wakeDetector !== det) return
+        state.wakeState = s
+      },
     })
-    window.__siriWake = wakeDetector
   } catch (error) {
-    console.warn('[siri] wake init failed', error)
-    state.wakeState = 'error'
-    try { bridge.call('wakeError', { message: cleanErrorMessage(error) }).catch(() => {}) } catch { /* ignore */ }
+    console.warn('[siri] legacy wake init failed', error)
+    return null
   }
+  wakeDetector = det
+  wakeRuntime.mode = 'legacy'
+  wakeRuntime.forceLegacy = force
+  wakeRuntime.lastReason = reason || (force ? 'forced by __siriForceLegacyWake' : '')
+  if (fallback) {
+    wakeRuntime.fallbackCount += 1
+    state.wakeFallbackReason = reason || 'KWS 不可用'
+    console.warn('[siri] acoustic wake unavailable, falling back to legacy ASR:', state.wakeFallbackReason)
+  } else if (force) {
+    state.wakeFallbackReason = ''
+    console.info('[siri] wake engine forced to legacy ASR (__siriForceLegacyWake)')
+  }
+  state.wakeState = det.state || 'off'
+  window.__siriWake = det
+  window.__siriWakeMode = fallback ? 'legacy-fallback' : (force ? 'legacy-forced' : 'legacy')
+  return det
+}
+
+function fallbackFromAcousticWake(det, error) {
+  if (wakeDetector !== det) return
+  const reason = cleanErrorMessage(error)
+  try { void det.setEnabled(false).catch?.(() => {}) } catch { /* ignore */ }
+  wakeDetector = null
+  const legacy = installLegacyWake({ reason, fallback: true })
+  if (!legacy) {
+    state.wakeState = 'error'
+    state.wakeFallbackReason = reason
+    if (state.expanded) showToast('语音唤醒暂时不可用：' + reason, 3800)
+    try { bridge.call('wakeError', { message: reason }).catch(() => {}) } catch { /* ignore */ }
+    return
+  }
+  // Re-apply the exact config/suppression/enabled state the app already owns.
+  try { legacy.setConfig(wakeTimingPatch()) } catch { /* ignore */ }
+  updateWakeSuppression()
+  Promise.resolve().then(() => legacy.setEnabled(!!state.wakeEnabled)).catch((toggleError) => {
+    console.warn('[siri] legacy wake toggle failed', toggleError)
+  })
+}
+
+function initWake() {
+  if (MOCK_MODE || wakeDetector) return
+  const forceLegacy = window.__siriForceLegacyWake === true
+  wakeRuntime.forceLegacy = forceLegacy
+  if (forceLegacy) {
+    if (installLegacyWake({ force: true })) return
+    state.wakeState = 'error'
+    state.wakeFallbackReason = 'legacy wake module unavailable'
+    return
+  }
+  const KwsClass = SiriWakeKws && SiriWakeKws.AcousticWakeDetector
+  if (typeof KwsClass === 'function') {
+    try {
+      let det = null
+      det = new KwsClass({
+        bridge,
+        config: { maxQueueFrames: 4, maxConsecutiveFeedFailures: 2 },
+        onWake: (evt) => {
+          if (wakeDetector !== det) return
+          dispatchWakeSignal(det, evt, 'kws')
+        },
+        onError: (error) => fallbackFromAcousticWake(det, error),
+        onState: (s) => {
+          if (wakeDetector !== det) return
+          state.wakeState = s
+        },
+      })
+      wakeDetector = det
+      wakeRuntime.mode = 'kws'
+      wakeRuntime.lastReason = ''
+      state.wakeFallbackReason = ''
+      state.wakeState = det.state || 'off'
+      window.__siriWake = det
+      window.__siriWakeMode = 'kws'
+      return
+    } catch (error) {
+      const reason = 'KWS 初始化失败：' + cleanErrorMessage(error)
+      if (installLegacyWake({ reason, fallback: true })) return
+      state.wakeState = 'error'
+      state.wakeFallbackReason = reason
+      return
+    }
+  }
+  const reason = 'KWS 模块不可用'
+  if (installLegacyWake({ reason, fallback: true })) return
+  console.warn('[siri] wake init failed: no wake engine available')
+  state.wakeState = 'error'
+  state.wakeFallbackReason = reason
 }
 
 function applyWakeEnabled() {
-  if (MOCK_MODE || !SiriWake) return
+  if (MOCK_MODE) return
   if (!wakeDetector) initWake()
   if (!wakeDetector) return
   try { wakeDetector.setConfig(wakeTimingPatch()) } catch { /* ignore */ }
   updateWakeSuppression()
-  wakeDetector.setEnabled(!!state.wakeEnabled).catch((error) => console.warn('[siri] wake toggle failed', error))
+  Promise.resolve(wakeDetector.setEnabled(!!state.wakeEnabled)).catch((error) => console.warn('[siri] wake toggle failed', error))
 }
 
 function clearIdleTimers() {
@@ -2280,42 +2420,55 @@ window.__siriMotionDiag = () => {
 
 // Read-only diagnostics for wake/chime e2e tests and support logs. No microphone
 // data or conversation text is exposed here beyond the pending command flag.
-window.__siriVoiceDiag = () => ({
-  hidden: !!state.hidden,
-  expanded: !!state.expanded,
-  expanding: !!state.expanding,
-  launching: !!state.launching,
-  recording: !!state.recording,
-  transcribing: !!state.transcribing,
-  capturing: !!(voice && voice.capturing),
-  chimeCount: state.chimeCount || 0,
-  chimeAudible: !!state.chimeAudible,
-  chimeRequestedAt: state.chimeRequestedAt || 0,
-  chimeStartedAt: state.chimeStartedAt || 0,
-  chimeUntil: state.chimeUntil || 0,
-  chimeMs: state.chimeMs || 0,
-  pendingWake: state.pendingWake
-    ? { command: state.pendingWake.command || '', fromHidden: !!state.pendingWake.fromHidden, queuedAt: state.pendingWake.queuedAt, chimeUntil: state.pendingWake.chimeUntil }
-    : null,
-  wakeActionTimer: !!state.wakeActionTimer,
-  wakeListenDueAt: state.wakeListenDueAt || 0,
-  wakeListenDispatchedAt: state.wakeListenDispatchedAt || 0,
-  listenRequestedAt: state.listenRequestedAt || 0,
-  recStartedAt: state.recStartedAt || 0,
-  captureActiveAt: state.captureActiveAt || 0,
-  captureStarts: state.captureStarts || 0,
-  wakeState: state.wakeState,
-  wakeTiming: wakeDetector ? {
-    endSilenceMs: wakeDetector.config.endSilenceMs,
-    maxSpeechMs: wakeDetector.config.maxSpeechMs,
-    minSpeechMs: wakeDetector.config.minSpeechMs,
-    cooldownMs: wakeDetector.config.cooldownMs,
-    onsetFrames: wakeDetector.config.onsetFrames,
-    preRollFrames: wakeDetector.config.preRollFrames,
-    words: wakeDetector.config.words ? wakeDetector.config.words.length : 0,
-    greetings: wakeDetector.config.greetings ? wakeDetector.config.greetings.length : 0,
-  } : null,
-})
+window.__siriVoiceDiag = () => {
+  let wakeInfo = null
+  try { wakeInfo = wakeDetector && typeof wakeDetector.getDiagnostics === 'function' ? wakeDetector.getDiagnostics() : null } catch { wakeInfo = null }
+  const wakeCfg = wakeDetector && wakeDetector.config ? wakeDetector.config : null
+  const legacyInfo = wakeInfo && wakeCfg && Number.isFinite(Number(wakeCfg.endSilenceMs)) ? {
+    endSilenceMs: wakeCfg.endSilenceMs,
+    maxSpeechMs: wakeCfg.maxSpeechMs,
+    minSpeechMs: wakeCfg.minSpeechMs,
+    cooldownMs: wakeCfg.cooldownMs,
+    onsetFrames: wakeCfg.onsetFrames,
+    preRollFrames: wakeCfg.preRollFrames,
+    words: wakeCfg && Array.isArray(wakeCfg.words) ? wakeCfg.words.length : 0,
+    greetings: wakeCfg && Array.isArray(wakeCfg.greetings) ? wakeCfg.greetings.length : 0,
+  } : null
+  return {
+    hidden: !!state.hidden,
+    expanded: !!state.expanded,
+    expanding: !!state.expanding,
+    launching: !!state.launching,
+    recording: !!state.recording,
+    transcribing: !!state.transcribing,
+    capturing: !!(voice && voice.capturing),
+    chimeCount: state.chimeCount || 0,
+    chimeAudible: !!state.chimeAudible,
+    chimeRequestedAt: state.chimeRequestedAt || 0,
+    chimeStartedAt: state.chimeStartedAt || 0,
+    chimeUntil: state.chimeUntil || 0,
+    chimeMs: state.chimeMs || 0,
+    pendingWake: state.pendingWake
+      ? { command: state.pendingWake.command || '', fromHidden: !!state.pendingWake.fromHidden, queuedAt: state.pendingWake.queuedAt, chimeUntil: state.pendingWake.chimeUntil }
+      : null,
+    wakeActionTimer: !!state.wakeActionTimer,
+    wakeListenDueAt: state.wakeListenDueAt || 0,
+    wakeListenDispatchedAt: state.wakeListenDispatchedAt || 0,
+    listenRequestedAt: state.listenRequestedAt || 0,
+    recStartedAt: state.recStartedAt || 0,
+    captureActiveAt: state.captureActiveAt || 0,
+    captureStarts: state.captureStarts || 0,
+    wakeState: state.wakeState,
+    wakeEngineMode: wakeRuntime.mode,
+    wakeFallbackReason: state.wakeFallbackReason || '',
+    wakeFallbackCount: wakeRuntime.fallbackCount,
+    wakeForceLegacy: !!wakeRuntime.forceLegacy,
+    wakeAckAt: wakeRuntime.lastWakeAckAt || 0,
+    wakeAck: wakeRuntime.lastWakeAck || null,
+    wake: wakeInfo,
+    wakeTiming: legacyInfo,
+  }
+}
 
 /* ---- 开始 ---- */
 applyMotionCss(state.motion.scale);

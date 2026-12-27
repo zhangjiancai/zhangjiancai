@@ -26,6 +26,7 @@ const { ServiceContainer } = require('./main/core/service-container.cjs')
 const { WindowService } = require('./main/services/window.service.cjs')
 const { BrainService } = require('./main/services/brain.service.cjs')
 const { SttService } = require('./main/services/stt.service.cjs')
+const { KwsService } = require('./main/services/kws.service.cjs')
 const { SpeechService } = require('./main/services/speech.service.cjs')
 
 const APP_NAME = 'Siri'
@@ -123,6 +124,7 @@ function childEnv(extra = {}) {
 let winSrv
 let brainSvc
 let sttSvc
+let kwsSvc
 let speechSvc
 let automation = null
 let container
@@ -145,8 +147,11 @@ function info() {
     platform: process.platform,
     brain: !!brainSvc?.ready,
     stt: !!sttSvc?.ready,
+    kws: !!kwsSvc?.ready,
+    kwsModel: kwsSvc?.info?.model || null,
     brainState: brainSvc?.ready ? 'ready' : brainSvc?.starting ? 'warming' : 'offline',
     sttState: sttSvc?.ready ? 'ready' : sttSvc?.starting ? 'warming' : 'offline',
+    kwsState: kwsSvc?.ready ? 'ready' : kwsSvc?.starting ? 'warming' : 'offline',
     expanded: w.expanded,
     hidden: w.hidden,
     launching: w.launching,
@@ -553,6 +558,10 @@ async function handleCall(type, payload) {
       return { ok: true }
     case 'transcribe':
       return await sttSvc.transcribe(payload)
+    case 'wakeStart':
+      return await kwsSvc.wakeStart()
+    case 'wakeFeed':
+      return await kwsSvc.wakeFeed(payload)
     case 'speak':
       return await speechSvc.synthesize(payload, { autoSpeak: state.autoSpeak, voiceName: state.voiceName })
     case 'stopSpeech':
@@ -753,6 +762,20 @@ async function boot() {
     emit({ kind: 'sttReady', info: info(), detail: message.model || null })
     emitReadySoon()
   })
+  kwsSvc = new KwsService({
+    nodeExe: NODE_EXE,
+    script: path.join(ROOT, 'src', 'voice', 'kws-worker.mjs'),
+    cwd: ROOT,
+    env: childEnv(),
+    logFile: logger.child(logger.files.kws),
+    log: logInfo,
+  })
+  kwsSvc.on('state', () => emitReadySoon())
+  kwsSvc.on('ready', message => {
+    logInfo('KWS ready', { engine: message.engine, model: message.model, threshold: message.threshold, keywords: message.keywordsCount, loadMs: message.loadMs })
+    emitReadySoon()
+  })
+  kwsSvc.on('exit', ({ code, signal }) => logInfo('KWS exit', { code, signal }))
   speechSvc = new SpeechService({ root: ROOT, log: logInfo, maxChars: config.voice.maxSpeechChars })
   initializeAutomation()
 
@@ -762,6 +785,7 @@ async function boot() {
   container.register('speech', speechSvc)
   container.register('automation', automationService, { dependencies: ['window'] })
   container.register('stt', sttSvc)
+  container.register('kws', kwsSvc)
   sttSvc.on('state', () => emitReadySoon())
 
   installPermissionHandlers()
@@ -781,6 +805,7 @@ function cleanup() {
   try { winSrv?.destroy() } catch { /* ignore */ }
   try { brainSvc?.stop() } catch { /* ignore */ }
   try { sttSvc?.stop() } catch { /* ignore */ }
+  try { kwsSvc?.stop() } catch { /* ignore */ }
   try { speechSvc?.stop() } catch { /* ignore */ }
   try { tray?.destroy(); tray = null } catch { /* ignore */ }
 }
