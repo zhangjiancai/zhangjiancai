@@ -1,0 +1,48 @@
+{
+  "ok": true,
+  "steps": [
+    {
+      "name": "time-skill",
+      "atMs": 5121,
+      "answer": "下午好，现在是 17 点 11 分。",
+      "ms": 311
+    },
+    {
+      "name": "open-notepad-answer",
+      "atMs": 5277,
+      "answer": "好的，正在打开记事本。",
+      "ms": 156
+    },
+    {
+      "name": "notepad-process",
+      "atMs": 13302,
+      "processes": [
+        {
+          "Id": 24012,
+          "MainWindowHandle": {
+            "value": 4917122
+          },
+          "MainWindowTitle": "Notepad"
+        }
+      ]
+    },
+    {
+      "name": "close-notepad-answer",
+      "atMs": 23308,
+      "answer": "好的，已经帮你关掉记事本了。",
+      "ms": 809
+    },
+    {
+      "name": "after-close",
+      "atMs": 27897,
+      "remaining": 0
+    }
+  ],
+  "pageErrors": [],
+  "notepadVisible": true,
+  "notepadWindowTitles": [
+    "access-key.txt - Notepad"
+  ],
+  "closeConfirmed": true,
+  "finishedAt": "2026-12-27T09:11:51.353Z"
+}

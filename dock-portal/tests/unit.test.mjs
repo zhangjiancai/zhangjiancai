@@ -20,7 +20,8 @@ const ups = await import('../src/ups.mjs');
 const secureContext = await import('../src/secure-context.mjs');
 const tools = await import('../src/tools.mjs');
 const services = await import('../src/services.mjs');
-const lingxi = await import('../src/lingxi.mjs');
+const siri = await import('../src/siri.mjs');
+const config = await import('../src/config.mjs');
 
 test.after(() => {
   try {
@@ -41,16 +42,20 @@ test('catalog is internally consistent', () => {
     assert.ok(Array.isArray(tool.tags) && tool.tags.length >= 3);
   }
   assert.deepEqual(catalog.TOOL_IDS, ids);
-  const lx = catalog.getTool('lingxi');
-  assert.ok(lx, '灵犀 is registered as the tenth tool');
-  assert.equal(lx.name, '灵犀');
-  assert.equal(lx.en, 'LINGXI');
-  assert.equal(lx.category, 'desktop');
-  assert.equal(lx.icon, 'lingxi');
-  assert.equal(lx.tone, 'indigo');
-  assert.match(lx.longDescription, /DSH/);
-  assert.ok(lx.capabilities.some((item) => /SenseVoice/.test(item)));
-  assert.equal(catalog.TOOLS[catalog.TOOLS.length - 1].id, 'lingxi', 'new tools are appended to preserve existing order');
+  const siriTool = catalog.getTool('siri');
+  assert.ok(siriTool, 'Siri is registered as the tenth tool');
+  assert.equal(siriTool.name, 'Siri');
+  assert.equal(siriTool.en, 'SIRI');
+  assert.equal(siriTool.category, 'desktop');
+  assert.equal(siriTool.icon, 'siri');
+  assert.equal(siriTool.tone, 'indigo');
+  assert.match(siriTool.description, /语音唤醒说 Siri/);
+  assert.match(siriTool.description, /自动隐藏/);
+  assert.match(siriTool.description, /可扩展技能/);
+  assert.match(siriTool.longDescription, /DSH/);
+  assert.ok(siriTool.capabilities.some((item) => /语音唤醒词「Siri」/.test(item)));
+  assert.ok(siriTool.capabilities.some((item) => /可扩展技能/.test(item)));
+  assert.equal(catalog.TOOLS[catalog.TOOLS.length - 1].id, 'siri', 'new tools are appended to preserve existing order');
 });
 
 test('runtime generates a persistent access key, session secret, and default preferences', () => {
@@ -173,7 +178,7 @@ test('pinned tools keep catalog order and unknown ids are rejected', () => {
 });
 
 test('power metadata covers every tool plus the LAN HTTPS entry', () => {
-  const expected = ['dsh', 'lan-tls', 'wechat', 'clock', 'lockbright', 'dexcast', 'sleep', 'spectrum', 'updates', 'ups', 'lingxi'];
+  const expected = ['dsh', 'lan-tls', 'wechat', 'clock', 'lockbright', 'dexcast', 'sleep', 'spectrum', 'updates', 'ups', 'siri'];
   assert.deepEqual([...power.POWER_TARGETS].sort(), [...expected].sort());
   for (const target of expected) {
     const meta = power.POWER_META[target];
@@ -189,7 +194,7 @@ test('power metadata covers every tool plus the LAN HTTPS entry', () => {
     dexcast: { running: true },
     sleep: { running: false },
     ups: { running: true },
-    lingxi: { running: true },
+    siri: { running: true },
     taskByName: new Map([
       ['DSH-Winget-AutoUpdate', { registered: true, enabled: true }],
       ['DSH-Auto-Update', { registered: true, enabled: true }],
@@ -203,9 +208,9 @@ test('power metadata covers every tool plus the LAN HTTPS entry', () => {
   assert.equal(states.spectrum, true);
   assert.equal(states.updates, true);
   assert.equal(states.ups, true);
-  assert.equal(states.lingxi, true, 'the Lingxi power state follows its live process');
-  runtime.lingxi.running = false;
-  assert.equal(power.getPowerStates(runtime, options).lingxi, false);
+  assert.equal(states.siri, true, 'the Siri power state follows its live process');
+  runtime.siri.running = false;
+  assert.equal(power.getPowerStates(runtime, options).siri, false);
   runtime.taskByName.get('DSH-Auto-Update').enabled = false;
   assert.equal(power.getPowerStates(runtime, options).updates, false, 'either update task being off closes the shared tool');
   runtime.taskByName.get('DSH-Auto-Update').enabled = true;
@@ -302,9 +307,9 @@ test('scheduled catalogue covers all 28 custom tasks with safe control classes',
   assert.ok(runnable.includes('DSH-MianSheng-BackgroundWatch'));
   assert.equal(scheduled.SCHEDULED_META['DSH-Auto-Update-Once'].canRun, undefined);
   assert.equal(scheduled.SCHEDULED_META['DSH-RDP-Keeper'].control, 'readonly');
-  assert.equal(scheduled.SCHEDULED_META['DSH-Lingxi'].control, 'tool');
-  assert.equal(scheduled.SCHEDULED_META['DSH-Lingxi'].toolId, 'lingxi');
-  assert.equal(scheduled.SCHEDULED_META['DSH-Lingxi'].triggerKind, 'logon');
+  assert.equal(scheduled.SCHEDULED_META['DSH-Siri'].control, 'tool');
+  assert.equal(scheduled.SCHEDULED_META['DSH-Siri'].toolId, 'siri');
+  assert.equal(scheduled.SCHEDULED_META['DSH-Siri'].triggerKind, 'logon');
 });
 
 test('scheduled task normalization separates task state from live helper processes', () => {
@@ -345,9 +350,9 @@ test('scheduled task normalization separates task state from live helper process
   assert.equal(scheduled.normalizeScheduledTask({ name: 'DSH-DeskClock', registered: true, enabled: true, state: 'Ready', lastResult: 0 }, [{ name: 'DeskClockHost.exe', cmd: '' }]).active, true);
   assert.equal(scheduled.SCHEDULED_META['DSH-UPS-Watcher'].toolId, 'ups');
   assert.equal(scheduled.taskHasLiveProcess('DSH-UPS-Watcher', [{ name: 'pwsh.exe', cmd: 'pwsh -File D:\\mijia\\ups\\ups-watcher.ps1' }]), true);
-  assert.equal(scheduled.taskHasLiveProcess('DSH-Lingxi', [{ name: 'Lingxi.exe', cmd: '"D:\\zjc20\\Documents\\computer\\lingxi\\dist\\Lingxi-win32-x64\\Lingxi.exe" --autostart' }]), true);
-  assert.equal(scheduled.taskHasLiveProcess('DSH-Lingxi', [{ name: 'electron.exe', cmd: '"D:\\zjc20\\Documents\\computer\\lingxi\\node_modules\\electron\\dist\\electron.exe" "D:\\zjc20\\Documents\\computer\\lingxi"' }]), true);
-  assert.equal(scheduled.taskHasLiveProcess('DSH-Lingxi', [{ name: 'electron.exe', cmd: '"C:\\OtherApp\\electron.exe" .' }]), false, 'other Electron applications are not Lingxi');
+  assert.equal(scheduled.taskHasLiveProcess('DSH-Siri', [{ name: 'Siri.exe', cmd: '"D:\\zjc20\\Documents\\computer\\siri\\dist\\Siri-win32-x64\\Siri.exe" --autostart' }]), true);
+  assert.equal(scheduled.taskHasLiveProcess('DSH-Siri', [{ name: 'electron.exe', cmd: '"D:\\zjc20\\Documents\\computer\\siri\\node_modules\\electron\\dist\\electron.exe" "D:\\zjc20\\Documents\\computer\\siri"' }]), true);
+  assert.equal(scheduled.taskHasLiveProcess('DSH-Siri', [{ name: 'electron.exe', cmd: '"C:\\OtherApp\\electron.exe" .' }]), false, 'other Electron applications are not Siri');
   assert.equal(scheduled.taskHasLiveProcess('DSH-MianSheng-BackgroundWatch', [{ name: 'node.exe', cmd: 'node D:\\zjc20\\Documents\\deepseek\\sleep-app\\tools\\background-watch.mjs' }]), true);
 });
 
@@ -435,67 +440,104 @@ test('spectrum availability follows the current secure context and offers a sign
   assert.deepEqual(disabled.entries, []);
 });
 
-test('LINGXI launch helpers prefer the packaged exe, fall back to Electron, and match only Lingxi processes', () => {
-  const dir = 'D:\\zjc20\\Documents\\computer\\lingxi';
-  const packaged = `${dir}\\dist\\Lingxi-win32-x64\\Lingxi.exe`;
+test('Siri 2.0 launch helpers prefer the packaged exe, fall back to Electron, and match only Siri processes', () => {
+  const dir = 'D:\\zjc20\\Documents\\computer\\siri';
+  const packaged = `${dir}\\dist\\Siri-win32-x64\\Siri.exe`;
   const dev = `${dir}\\node_modules\\electron\\dist\\electron.exe`;
   const present = (...files) => (file) => files.includes(file);
 
   assert.deepEqual(
-    lingxi.resolveLingxiLaunch({ dir, packagedExe: packaged, devExe: dev, exists: present(packaged, dev) }),
+    siri.resolveSiriLaunch({ dir, packagedExe: packaged, devExe: dev, exists: present(packaged, dev) }),
     { mode: 'packaged', exe: packaged, args: [], cwd: dir },
     'packaged build always wins, with no --autostart argument so the launch animation plays',
   );
   assert.deepEqual(
-    lingxi.resolveLingxiLaunch({ dir, packagedExe: packaged, devExe: dev, exists: present(dev) }),
+    siri.resolveSiriLaunch({ dir, packagedExe: packaged, devExe: dev, exists: present(dev) }),
     { mode: 'dev', exe: dev, args: [dir], cwd: dir },
-    'development fallback points Electron at the Lingxi project directory',
+    'development fallback points Electron at the Siri project directory',
   );
-  assert.equal(lingxi.resolveLingxiLaunch({ dir, packagedExe: packaged, devExe: dev, exists: () => false }), null);
+  assert.equal(siri.resolveSiriLaunch({ dir, packagedExe: packaged, devExe: dev, exists: () => false }), null);
 
-  assert.equal(lingxi.LINGXI_TASK, 'DSH-Lingxi');
-  assert.equal(lingxi.isLingxiProcess({ name: 'Lingxi.exe', cmd: `"${packaged}" --autostart` }, dir), true);
-  assert.equal(lingxi.isLingxiProcess({ name: 'Lingxi.exe', cmd: '' }, dir), true, 'packaged exe without a command line is still Lingxi');
-  assert.equal(lingxi.isLingxiProcess({ name: 'electron.exe', cmd: `"${dev}" "${dir}"` }, dir), true);
-  assert.equal(lingxi.isLingxiProcess({ name: 'electron.exe', cmd: '"C:\\OtherApp\\electron.exe" .' }, dir), false, 'unrelated Electron processes are never matched');
-  assert.equal(lingxi.isLingxiProcess({ name: 'electron.exe', cmd: '' }, dir), false);
-  assert.equal(lingxi.isLingxiProcess({ name: 'node.exe', cmd: `"${dir}\\src\\brain.mjs"` }, dir), false);
-  assert.equal(lingxi.isLingxiProcess({ name: 'Lingxi.exe', cmd: '"D:\\other\\Lingxi.exe"' }, dir), false);
-  assert.equal(lingxi.isLingxiProcess({ name: 'notepad.exe', cmd: dir }, dir), false);
-  assert.equal(lingxi.isLingxiProcess({ name: 'electron.exe', cmd: `"${dir}2\\node_modules\\electron\\dist\\electron.exe" .` }, dir), false, 'sibling folders with the same prefix do not match');
-  assert.equal(lingxi.isLingxiProcess({ name: 'lingxi.EXE', cmd: `"${packaged.toUpperCase()}"` }, dir), true, 'Windows paths match case-insensitively');
-  assert.equal(lingxi.isLingxiProcess({ name: 'electron.exe', cmd: `"${dev.replaceAll('\\', '/')}" "${dir.replaceAll('\\', '/')}"` }, dir), true, 'forward-slash command lines match too');
+  assert.equal(siri.SIRI_TASK, 'DSH-Siri');
+  assert.equal(siri.isSiriProcess({ name: 'Siri.exe', cmd: `"${packaged}" --autostart` }, dir), true);
+  assert.equal(siri.isSiriProcess({ name: 'Siri.exe', cmd: '' }, dir), true, 'packaged exe without a command line is still Siri');
+  assert.equal(siri.isSiriProcess({ name: 'electron.exe', cmd: `"${dev}" "${dir}"` }, dir), true);
+  assert.equal(siri.isSiriProcess({ name: 'electron.exe', cmd: '"C:\\OtherApp\\electron.exe" .' }, dir), false, 'unrelated Electron processes are never matched');
+  assert.equal(siri.isSiriProcess({ name: 'electron.exe', cmd: '' }, dir), false);
+  assert.equal(siri.isSiriProcess({ name: 'node.exe', cmd: `"${dir}\\src\\brain.mjs"` }, dir), false);
+  assert.equal(siri.isSiriProcess({ name: 'Siri.exe', cmd: '"D:\\other\\Siri.exe"' }, dir), false);
+  assert.equal(siri.isSiriProcess({ name: 'notepad.exe', cmd: dir }, dir), false);
+  assert.equal(siri.isSiriProcess({ name: 'electron.exe', cmd: `"${dir}2\\node_modules\\electron\\dist\\electron.exe" .` }, dir), false, 'sibling folders with the same prefix do not match');
+  assert.equal(siri.isSiriProcess({ name: 'siri.EXE', cmd: `"${packaged.toUpperCase()}"` }, dir), true, 'Windows paths match case-insensitively');
+  assert.equal(siri.isSiriProcess({ name: 'electron.exe', cmd: `"${dev.replaceAll('\\', '/')}" "${dir.replaceAll('\\', '/')}"` }, dir), true, 'forward-slash command lines match too');
 });
 
-test('LINGXI tool view reports process and autostart state without faking a switch', () => {
-  const running = tools.buildLingxiView({ snapshotOk: true, lingxi: { running: true, variant: 'packaged', taskRegistered: true, taskEnabled: true } });
+test('Siri 2.0 tool view reports process and autostart state without faking a switch', () => {
+  const running = tools.buildSiriView({ snapshotOk: true, siri: { running: true, variant: 'packaged', taskRegistered: true, taskEnabled: true } });
   assert.equal(running.runtime.tone, 'ok');
   assert.equal(running.runtime.label, '运行中');
   assert.match(running.runtime.detail, /登录自启已启用/);
-  assert.deepEqual(running.primary, { kind: 'action', id: 'lingxi.launch', payload: {}, label: '唤出灵犀' });
+  assert.deepEqual(running.primary, { kind: 'action', id: 'siri.launch', payload: {}, label: '唤出 Siri' });
 
-  const devRunning = tools.buildLingxiView({ snapshotOk: true, lingxi: { running: true, variant: 'dev', taskRegistered: false, taskEnabled: false } });
+  const devRunning = tools.buildSiriView({ snapshotOk: true, siri: { running: true, variant: 'dev', taskRegistered: false, taskEnabled: false } });
   assert.equal(devRunning.runtime.label, '运行中');
   assert.match(devRunning.runtime.detail, /开发回退实例/);
   assert.match(devRunning.runtime.detail, /登录自启未安装/);
 
-  const enabledButStopped = tools.buildLingxiView({ snapshotOk: true, lingxi: { running: false, taskRegistered: true, taskEnabled: true } });
+  const enabledButStopped = tools.buildSiriView({ snapshotOk: true, siri: { running: false, taskRegistered: true, taskEnabled: true } });
   assert.equal(enabledButStopped.runtime.tone, 'warn');
   assert.equal(enabledButStopped.runtime.label, '未运行');
-  assert.equal(enabledButStopped.primary.label, '启动灵犀');
+  assert.equal(enabledButStopped.primary.label, '启动 Siri');
 
-  const notInstalled = tools.buildLingxiView({ snapshotOk: true, lingxi: { running: false, taskRegistered: false, taskEnabled: false } });
+  const notInstalled = tools.buildSiriView({ snapshotOk: true, siri: { running: false, taskRegistered: false, taskEnabled: false } });
   assert.equal(notInstalled.runtime.label, '未启动');
   assert.match(notInstalled.runtime.detail, /install\.ps1/);
-  assert.equal(notInstalled.primary.id, 'lingxi.launch');
+  assert.equal(notInstalled.primary.id, 'siri.launch');
 
-  const disabled = tools.buildLingxiView({ snapshotOk: true, lingxi: { running: false, taskRegistered: true, taskEnabled: false } });
+  const disabled = tools.buildSiriView({ snapshotOk: true, siri: { running: false, taskRegistered: true, taskEnabled: false } });
   assert.equal(disabled.runtime.label, '已关闭');
   assert.doesNotMatch(disabled.runtime.detail, /install\.ps1/);
 
-  const unknown = tools.buildLingxiView({ snapshotOk: false, lingxi: {} });
+  const unknown = tools.buildSiriView({ snapshotOk: false, siri: {} });
   assert.equal(unknown.runtime.label, '状态未知');
-  assert.equal(unknown.primary.id, 'lingxi.launch');
+  assert.equal(unknown.primary.id, 'siri.launch');
 
-  assert.deepEqual(tools.buildLingxiView({ snapshotOk: true, lingxi: { running: false, variant: 'dev' } }).entries, []);
+  assert.deepEqual(tools.buildSiriView({ snapshotOk: true, siri: { running: false, variant: 'dev' } }).entries, []);
+});
+
+test('Siri migration removes the legacy tool from shipped portal code and registries', () => {
+  const repo = path.resolve(here, '..');
+  const shipped = [
+    'server.mjs',
+    'src/actions.mjs',
+    'src/catalog.mjs',
+    'src/config.mjs',
+    'src/power.mjs',
+    'src/runtime.mjs',
+    'src/scheduled.mjs',
+    'src/services.mjs',
+    'src/siri.mjs',
+    'src/tool-options.mjs',
+    'src/tools.mjs',
+    'public/assets/app.js',
+    'public/assets/icons.js',
+    'scripts/snapshot-agent.ps1',
+  ];
+  for (const rel of shipped) {
+    const text = fs.readFileSync(path.join(repo, rel), 'utf8');
+    assert.doesNotMatch(text, /lingxi|Lingxi|LINGXI|灵犀/i, `${rel} must not expose the legacy tool`);
+  }
+  assert.equal(fs.existsSync(path.join(repo, 'src', 'lingxi.mjs')), false, 'the legacy helper module is removed');
+  assert.ok(fs.existsSync(path.join(repo, 'src', 'siri.mjs')), 'the Siri helper module exists');
+  assert.equal(catalog.getTool('lingxi'), null);
+  assert.equal(power.POWER_TARGETS.includes('lingxi'), false);
+  assert.equal(power.POWER_TARGETS.includes('siri'), true);
+  assert.equal(scheduled.SCHEDULED_META['DSH-Lingxi'], undefined);
+  assert.equal(scheduled.SCHEDULED_META['DSH-Siri'].toolId, 'siri');
+  assert.equal(Object.hasOwn(scheduled.SCHEDULED_META, 'DSH-Lingxi'), false);
+  assert.equal(config.PATHS.siriExe, path.join(config.PATHS.siriDir, 'dist', 'Siri-win32-x64', 'Siri.exe'));
+  assert.equal(config.PATHS.siriDevExe, path.join(config.PATHS.siriDir, 'node_modules', 'electron', 'dist', 'electron.exe'));
+  assert.ok(config.PATHS.siriDir.endsWith(`${path.sep}siri`), 'the default Siri project directory is the siri folder');
+  assert.equal(config.VERSION, '2.0.0');
+  assert.match(fs.readFileSync(path.join(repo, 'README.md'), 'utf8'), /## 18\. Siri 2\.0 接入/);
 });

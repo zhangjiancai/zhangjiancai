@@ -40,9 +40,9 @@ export const POWER_META = Object.freeze({
     label: 'UPS 守护',
     offConfirm: '关闭后会停用 DSH-UPS-Watcher 的登录自启与看门狗并停止监听；停电时米家不再收到 UPS 通知，UPS 本身仍会继续供电。',
   },
-  lingxi: {
-    label: '灵犀 LINGXI',
-    offConfirm: '关闭后，灵犀会退出，DSH-Lingxi 的登录自启也会停用；桌面灵伴暂时不会再出现，直到你再次开启。',
+  siri: {
+    label: 'Siri',
+    offConfirm: '关闭后，Siri 会退出，DSH-Siri 的登录自启也会停用；桌面语音助手暂时不会再出现，直到你再次开启。',
   },
 });
 
@@ -62,7 +62,7 @@ export function getPowerStates(runtime, options) {
     spectrum: options?.spectrum?.enabled !== false,
     updates: Boolean(winget?.registered && winget?.enabled && dshUpdate?.registered && dshUpdate?.enabled),
     ups: Boolean(runtime.ups?.running),
-    lingxi: Boolean(runtime.lingxi?.running),
+    siri: Boolean(runtime.siri?.running),
   };
 }
 

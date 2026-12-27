@@ -1,0 +1,143 @@
+{
+  "ok": true,
+  "steps": [
+    {
+      "name": "opened",
+      "atMs": 1812,
+      "inner": [
+        520,
+        700
+      ],
+      "expanded": true,
+      "hiddenClass": false,
+      "visual": "idle",
+      "placeholder": "和 Siri 说点什么…",
+      "wake": {
+        "enabled": true,
+        "suppressed": false,
+        "state": "listening",
+        "active": true,
+        "wakeCount": 0,
+        "segments": 0,
+        "lastTranscript": "",
+        "lastError": "",
+        "ctxState": "running",
+        "inRate": 16000,
+        "useWorklet": true,
+        "framesSeen": 0,
+        "lastRms": 0,
+        "inSpeech": false,
+        "speechMs": 0,
+        "silenceMs": 0,
+        "busy": false
+      }
+    },
+    {
+      "name": "panel-auto-collapsed",
+      "atMs": 5084,
+      "afterOpenMs": 3368,
+      "inner": [
+        240,
+        240
+      ],
+      "expanded": false,
+      "hiddenClass": false,
+      "visual": "idle",
+      "placeholder": "和 Siri 说点什么…",
+      "wake": {
+        "enabled": true,
+        "suppressed": false,
+        "state": "listening",
+        "active": true,
+        "wakeCount": 0,
+        "segments": 0,
+        "lastTranscript": "",
+        "lastError": "",
+        "ctxState": "running",
+        "inRate": 16000,
+        "useWorklet": true,
+        "framesSeen": 25,
+        "lastRms": 0,
+        "inSpeech": false,
+        "speechMs": 0,
+        "silenceMs": 0,
+        "busy": false
+      }
+    },
+    {
+      "name": "orb-auto-hidden",
+      "atMs": 8506,
+      "afterCollapseMs": 3436,
+      "inner": [
+        240,
+        240
+      ],
+      "expanded": false,
+      "hiddenClass": true,
+      "visual": "idle",
+      "placeholder": "和 Siri 说点什么…",
+      "wake": {
+        "enabled": true,
+        "suppressed": false,
+        "state": "listening",
+        "active": true,
+        "wakeCount": 0,
+        "segments": 0,
+        "lastTranscript": "",
+        "lastError": "",
+        "ctxState": "running",
+        "inRate": 16000,
+        "useWorklet": true,
+        "framesSeen": 52,
+        "lastRms": 0,
+        "inSpeech": false,
+        "speechMs": 0,
+        "silenceMs": 0,
+        "busy": false
+      }
+    },
+    {
+      "name": "wake-called",
+      "atMs": 8549,
+      "result": {
+        "expanded": true,
+        "wasHidden": true
+      }
+    },
+    {
+      "name": "woken-and-listening",
+      "atMs": 9862,
+      "inner": [
+        520,
+        700
+      ],
+      "expanded": true,
+      "hiddenClass": false,
+      "visual": "listening",
+      "placeholder": "正在聆听，说完轻轻停一下…",
+      "wake": {
+        "enabled": true,
+        "suppressed": true,
+        "state": "listening",
+        "active": true,
+        "wakeCount": 0,
+        "segments": 0,
+        "lastTranscript": "",
+        "lastError": "",
+        "ctxState": "running",
+        "inRate": 16000,
+        "useWorklet": true,
+        "framesSeen": 62,
+        "lastRms": 0,
+        "inSpeech": false,
+        "speechMs": 0,
+        "silenceMs": 0,
+        "busy": false
+      }
+    }
+  ],
+  "pageErrors": [],
+  "panelAutoHideMs": 3368,
+  "orbAutoHideMs": 3436,
+  "finishedAt": "2026-12-27T09:10:47.485Z"
+}

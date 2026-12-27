@@ -1,0 +1,160 @@
+{
+  "ok": true,
+  "steps": [
+    {
+      "name": "launched-hidden",
+      "atMs": 1488,
+      "inner": [
+        240,
+        240
+      ],
+      "expanded": false,
+      "hiddenClass": true,
+      "visual": "idle",
+      "link": "正在连接 DSH",
+      "input": "",
+      "answers": [],
+      "users": [],
+      "wake": {
+        "enabled": true,
+        "suppressed": false,
+        "state": "starting",
+        "active": false,
+        "wakeCount": 0,
+        "segments": 0,
+        "lastTranscript": "",
+        "lastError": "",
+        "ctxState": "none",
+        "inRate": 16000,
+        "useWorklet": false,
+        "framesSeen": 0,
+        "lastRms": 0,
+        "inSpeech": false,
+        "speechMs": 0,
+        "silenceMs": 0,
+        "busy": false
+      }
+    },
+    {
+      "name": "wake-listening",
+      "atMs": 1842,
+      "enabled": true,
+      "suppressed": false,
+      "state": "listening",
+      "active": true,
+      "wakeCount": 0,
+      "segments": 0,
+      "lastTranscript": "",
+      "lastError": "",
+      "ctxState": "running",
+      "inRate": 16000,
+      "useWorklet": true,
+      "framesSeen": 0,
+      "lastRms": 0,
+      "inSpeech": false,
+      "speechMs": 0,
+      "silenceMs": 0,
+      "busy": false
+    },
+    {
+      "name": "wake-detected",
+      "atMs": 40828,
+      "enabled": true,
+      "suppressed": true,
+      "state": "listening",
+      "active": true,
+      "wakeCount": 1,
+      "segments": 3,
+      "lastTranscript": "sri中国的首都是哪里？",
+      "lastError": "",
+      "ctxState": "running",
+      "inRate": 16000,
+      "useWorklet": true,
+      "framesSeen": 304,
+      "lastRms": 8.353364167533536e-16,
+      "inSpeech": false,
+      "speechMs": 0,
+      "silenceMs": 0,
+      "busy": false
+    },
+    {
+      "name": "wake-revealed",
+      "atMs": 43218,
+      "inner": [
+        520,
+        700
+      ],
+      "expanded": true,
+      "hiddenClass": false,
+      "visual": "thinking",
+      "link": "DSH 在线 · 语音就绪",
+      "input": "",
+      "answers": [],
+      "users": [
+        "中国的首都是哪里？"
+      ],
+      "wake": {
+        "enabled": true,
+        "suppressed": true,
+        "state": "listening",
+        "active": true,
+        "wakeCount": 1,
+        "segments": 3,
+        "lastTranscript": "sri中国的首都是哪里？",
+        "lastError": "",
+        "ctxState": "running",
+        "inRate": 16000,
+        "useWorklet": true,
+        "framesSeen": 320,
+        "lastRms": 0,
+        "inSpeech": false,
+        "speechMs": 0,
+        "silenceMs": 0,
+        "busy": false
+      }
+    },
+    {
+      "name": "wake-answer",
+      "atMs": 51437,
+      "inner": [
+        520,
+        700
+      ],
+      "expanded": true,
+      "hiddenClass": false,
+      "visual": "idle",
+      "link": "DSH 在线 · 语音就绪",
+      "input": "",
+      "answers": [
+        "中国的首都是北京。"
+      ],
+      "users": [
+        "中国的首都是哪里？"
+      ],
+      "wake": {
+        "enabled": true,
+        "suppressed": false,
+        "state": "listening",
+        "active": true,
+        "wakeCount": 1,
+        "segments": 3,
+        "lastTranscript": "sri中国的首都是哪里？",
+        "lastError": "",
+        "ctxState": "running",
+        "inRate": 16000,
+        "useWorklet": true,
+        "framesSeen": 377,
+        "lastRms": 0,
+        "inSpeech": false,
+        "speechMs": 0,
+        "silenceMs": 0,
+        "busy": false
+      }
+    }
+  ],
+  "pageErrors": [],
+  "consoleErrors": [],
+  "transcript": "中国的首都是哪里？",
+  "answer": "中国的首都是北京。",
+  "finishedAt": "2026-12-27T09:02:32.159Z"
+}

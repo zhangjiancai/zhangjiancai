@@ -11,7 +11,7 @@ import { SCHEDULED_ORDER, normalizeScheduledTask } from './scheduled.mjs';
 import { loadToolOptions } from './tool-options.mjs';
 import { buildPowerDescriptor } from './power.mjs';
 import { readUpsStatus } from './ups.mjs';
-import { isLingxiProcess, LINGXI_TASK, readLingxiAvailability } from './lingxi.mjs';
+import { isSiriProcess, SIRI_TASK, readSiriAvailability } from './siri.mjs';
 
 const DSH_ALIVE_STATUS = new Set([200, 301, 302, 303, 307, 308, 401, 403]);
 
@@ -124,18 +124,18 @@ export async function collectRuntime() {
     pid: upsProc?.id || null,
     status: readUpsStatus(),
   };
-  const lingxiTask = taskByName.get(LINGXI_TASK) || null;
-  const lingxiProcs = procs.filter((proc) => isLingxiProcess(proc, PATHS.lingxiDir));
-  const lingxi = {
-    running: lingxiProcs.length > 0,
-    pid: lingxiProcs[0]?.id || null,
-    pids: lingxiProcs.map((proc) => proc.id).filter((id) => Number.isInteger(id) && id > 0),
-    variant: lingxiProcs.length
-      ? (lingxiProcs.some((proc) => /^Lingxi\.exe$/i.test(proc.name || '')) ? 'packaged' : 'dev')
+  const siriTask = taskByName.get(SIRI_TASK) || null;
+  const siriProcs = procs.filter((proc) => isSiriProcess(proc, PATHS.siriDir));
+  const siri = {
+    running: siriProcs.length > 0,
+    pid: siriProcs[0]?.id || null,
+    pids: siriProcs.map((proc) => proc.id).filter((id) => Number.isInteger(id) && id > 0),
+    variant: siriProcs.length
+      ? (siriProcs.some((proc) => /^Siri\.exe$/i.test(proc.name || '')) ? 'packaged' : 'dev')
       : '',
-    taskRegistered: Boolean(lingxiTask?.registered),
-    taskEnabled: Boolean(lingxiTask?.registered && lingxiTask?.enabled),
-    ...readLingxiAvailability(),
+    taskRegistered: Boolean(siriTask?.registered),
+    taskEnabled: Boolean(siriTask?.registered && siriTask?.enabled),
+    ...readSiriAvailability(),
   };
   const lantern = {
     running: lanTlsRunning,
@@ -179,7 +179,7 @@ export async function collectRuntime() {
     wechat,
     winget,
     ups,
-    lingxi,
+    siri,
     rawTasks,
     procs,
   };
@@ -193,7 +193,7 @@ function urlForClock(runtime, suffix = '/') {
 
 export function buildServices(runtime, options = loadToolOptions()) {
   const services = [];
-  const { clock, lock, dexcast, wechat, sleep, dsh, lanTls, ups, lingxi } = runtime;
+  const { clock, lock, dexcast, wechat, sleep, dsh, lanTls, ups, siri } = runtime;
   const power = (id) => buildPowerDescriptor(id, runtime, options);
   const taskOf = (name) => runtime.taskByName.get(name);
   const tasksDisabled = (names) => {
@@ -513,44 +513,44 @@ export function buildServices(runtime, options = loadToolOptions()) {
     services.push(service);
   }
 
-  // Lingxi desktop companion
+  // Siri desktop voice assistant
   {
     const service = {
-      id: 'lingxi',
-      name: '灵犀 LINGXI',
-      kind: '桌面灵伴',
-      icon: 'lingxi',
+      id: 'siri',
+      name: 'Siri',
+      kind: '桌面语音助手',
+      icon: 'siri',
       tone: 'ok',
       label: '运行中',
       detail: '',
       attention: false,
-      actions: [{ kind: 'tool', toolId: 'lingxi', label: '打开工具', style: 'ghost' }],
+      actions: [{ kind: 'tool', toolId: 'siri', label: '打开工具', style: 'ghost' }],
     };
-    if (lingxi.running) {
-      const variantNote = lingxi.variant === 'dev' ? ' · 开发回退实例（Electron）' : '';
-      const autostartNote = lingxi.taskEnabled ? '登录自启已启用' : lingxi.taskRegistered ? '登录自启已停用' : '登录自启未安装';
-      service.detail = `桌面灵伴正在屏幕边缘值守${variantNote}；${autostartNote}。在工具卡再次唤出会从开始菜单方向重新浮现。`;
+    if (siri.running) {
+      const variantNote = siri.variant === 'dev' ? ' · 开发回退实例（Electron）' : '';
+      const autostartNote = siri.taskEnabled ? '登录自启已启用' : siri.taskRegistered ? '登录自启已停用' : '登录自启未安装';
+      service.detail = `Siri 正在屏幕边缘待命${variantNote}；${autostartNote}。在工具卡再次唤出会重新浮现，不会打开第二个实例。`;
     } else if (!helperKnown) {
       unknownState(service);
-    } else if (lingxi.taskEnabled) {
+    } else if (siri.taskEnabled) {
       service.tone = 'warn';
       service.label = '未运行';
       service.attention = true;
-      service.detail = 'DSH-Lingxi 登录自启已启用，但没有找到灵犀进程；请在工具卡点击“启动灵犀”，或用总开关重新开启。';
-    } else if (!lingxi.taskRegistered) {
+      service.detail = 'DSH-Siri 登录自启已启用，但没有找到 Siri 进程；请在工具卡点击“启动 Siri”，或用总开关重新开启。';
+    } else if (!siri.taskRegistered) {
       service.tone = 'idle';
       service.label = '未安装自启';
-      service.detail = '灵犀尚未运行，也没有找到 DSH-Lingxi 计划任务；仍可从工具卡直接启动，运行 lingxi\\scripts\\install.ps1 可注册登录自启。';
+      service.detail = 'Siri 尚未运行，也没有找到 DSH-Siri 计划任务；仍可从工具卡直接启动，运行 siri\\scripts\\install.ps1 可注册登录自启。';
     } else {
       service.tone = 'idle';
       service.label = '已关闭';
-      service.detail = '灵犀已关闭，DSH-Lingxi 登录自启已停用；打开工具开关会重新启用并启动。';
+      service.detail = 'Siri 已关闭，DSH-Siri 登录自启已停用；打开工具开关会重新启用并启动。';
     }
-    service.power = power('lingxi');
+    service.power = power('siri');
     services.push(service);
   }
 
-  return { services, order: ['dsh', 'lan-tls', 'wechat', 'clock', 'lockbright', 'dexcast', 'sleep', 'updates', 'ups', 'lingxi'] };
+  return { services, order: ['dsh', 'lan-tls', 'wechat', 'clock', 'lockbright', 'dexcast', 'sleep', 'updates', 'ups', 'siri'] };
 }
 
 export function summarize(runtime, services) {

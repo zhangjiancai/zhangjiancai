@@ -1,0 +1,31 @@
+{
+  "name": "siri",
+  "productName": "Siri",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Siri 2.0 — an extensible voice-first desktop assistant connected to DeepSeek Harness.",
+  "main": "src/main.cjs",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "test:brain": "node tests/brain/brain-smoke.mjs",
+    "test:brain:controls": "node tests/brain/brain-controls.mjs",
+    "test:voice": "node tests/voice/voice-test.mjs",
+    "test:wake": "node --test tests/wake/wake-match.test.mjs",
+    "test:skills": "node --test \"tests/skills/*.test.mjs\"",
+    "test:e2e": "node tests/e2e/full.mjs",
+    "test:wake:e2e": "node tests/e2e/wake.mjs",
+    "test:autohide": "node tests/e2e/autohide.mjs",
+    "test:memory": "node tests/e2e/memory.mjs",
+    "test:packaged": "node tests/e2e/packaged.mjs",
+    "package": "node scripts/package.mjs"
+  },
+  "devDependencies": {
+    "@electron/packager": "^19.0.2",
+    "electron": "44.11.5",
+    "playwright-core": "^1.66.1"
+  },
+  "dependencies": {
+    "msedge-tts": "^2.1.1"
+  }
+}

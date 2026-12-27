@@ -1,0 +1,1048 @@
+{
+  "ok": true,
+  "runAt": "2026-12-27T08:23:40.487Z",
+  "env": {
+    "node": "v24.22.3",
+    "platform": "win32",
+    "cwd": "D:\\zjc20\\Documents\\computer",
+    "reasoningEffort": "low"
+  },
+  "settings": {
+    "profile": "sdk-preset",
+    "preset": "chat",
+    "provider": "deepseek-account",
+    "model": "deepseek-flash",
+    "reasoningEffort": "low",
+    "maxTokens": 2048,
+    "node": "v24.22.3"
+  },
+  "startup": {
+    "warmMs": 18922,
+    "startupMs": 18938,
+    "capturedAt": "2026-12-27T08:23:59.865Z",
+    "detail": "Siri大脑已就绪（sdk-preset · chat 预设 · deepseek-account / deepseek-flash）"
+  },
+  "startupAfterProcessRestart": {
+    "warmMs": 47930,
+    "startupMs": 47983,
+    "capturedAt": "2026-12-27T08:25:09.664Z",
+    "detail": "Siri大脑已就绪（sdk-preset · chat 预设 · deepseek-account / deepseek-flash）"
+  },
+  "control": {
+    "ping": {
+      "type": "pong",
+      "id": "ping-1",
+      "ok": true,
+      "ready": true,
+      "warming": false,
+      "busy": false,
+      "queued": 0,
+      "sessionId": null,
+      "profile": "sdk-preset",
+      "preset": "chat",
+      "provider": "deepseek-account",
+      "model": "deepseek-flash",
+      "reasoningEffort": "low",
+      "maxTokens": 2048,
+      "startupMs": 18938,
+      "uptimeMs": 18940,
+      "ts": 1798359839866
+    },
+    "badJson": {
+      "type": "error",
+      "id": null,
+      "message": "无法解析请求 JSON：Expected property name or '}' in JSON at position 1 (line 1 column 2)",
+      "code": "bad-json"
+    },
+    "emptyAsk": {
+      "type": "error",
+      "id": "bad-empty-ask",
+      "message": "ask.text 必须是非空字符串",
+      "code": "bad-request"
+    },
+    "newSessionAck": {
+      "type": "newSession",
+      "id": "new-1",
+      "sessionId": null,
+      "detail": "已开启新对话"
+    },
+    "sessionAliasAck": {
+      "type": "session",
+      "id": "new-1",
+      "sessionId": null,
+      "detail": "已开启新对话"
+    }
+  },
+  "answers": [
+    {
+      "id": "q1",
+      "kind": "new-session",
+      "prompt": "用一句话介绍杭州。",
+      "sentSessionId": null,
+      "responseAtMs": 29311,
+      "response": {
+        "type": "final",
+        "id": "q1",
+        "text": "杭州是浙江省省会，西湖和京杭大运河穿城而过，既有千年宋韵的江南温婉，也是阿里巴巴所在的数字经济之城。",
+        "sessionId": "session-7c17e10044e6484784c52f3ad1a4000a",
+        "ms": 9933,
+        "answerMs": 9932,
+        "queueMs": 1,
+        "finishReason": "completed",
+        "ts": 1798359849803
+      },
+      "statuses": [
+        {
+          "t": 19378,
+          "state": "thinking",
+          "detail": "Siri正在思考…"
+        },
+        {
+          "t": 29311,
+          "state": "answering",
+          "detail": "Siri正在回答…"
+        },
+        {
+          "t": 29311,
+          "state": "done",
+          "detail": "回答完成"
+        }
+      ]
+    },
+    {
+      "id": "q2",
+      "kind": "follow-up-same-process",
+      "prompt": "那里适合什么时候去？",
+      "sentSessionId": "session-7c17e10044e6484784c52f3ad1a4000a",
+      "responseAtMs": 31586,
+      "response": {
+        "type": "final",
+        "id": "q2",
+        "text": "春秋两季最合适，三月到五月看春花、九月到十一月闻桂花，天气舒服人也愿意多走走。夏天闷热，七八月最能感受到火炉的厉害，冬天偏湿冷，但西湖下雪时倒是别有一番味道。",
+        "sessionId": "session-7c17e10044e6484784c52f3ad1a4000a",
+        "ms": 2269,
+        "answerMs": 2269,
+        "queueMs": 0,
+        "finishReason": "completed",
+        "ts": 1798359852078
+      },
+      "statuses": [
+        {
+          "t": 29312,
+          "state": "thinking",
+          "detail": "Siri正在思考…"
+        },
+        {
+          "t": 31586,
+          "state": "answering",
+          "detail": "Siri正在回答…"
+        },
+        {
+          "t": 31586,
+          "state": "done",
+          "detail": "回答完成"
+        }
+      ]
+    },
+    {
+      "id": "q3",
+      "kind": "same-session-new-question",
+      "prompt": "一加一等于几？请只回答数字。",
+      "sentSessionId": null,
+      "responseAtMs": 33327,
+      "response": {
+        "type": "final",
+        "id": "q3",
+        "text": "2",
+        "sessionId": "session-7c17e10044e6484784c52f3ad1a4000a",
+        "ms": 1739,
+        "answerMs": 1739,
+        "queueMs": 0,
+        "finishReason": "completed",
+        "ts": 1798359853819
+      },
+      "statuses": [
+        {
+          "t": 31588,
+          "state": "thinking",
+          "detail": "Siri正在思考…"
+        },
+        {
+          "t": 33327,
+          "state": "answering",
+          "detail": "Siri正在回答…"
+        },
+        {
+          "t": 33327,
+          "state": "done",
+          "detail": "回答完成"
+        }
+      ]
+    },
+    {
+      "id": "q4",
+      "kind": "after-newSession-no-context",
+      "prompt": "我们刚才聊的是哪座城市？",
+      "sentSessionId": null,
+      "responseAtMs": 35206,
+      "response": {
+        "type": "final",
+        "id": "q4",
+        "text": "抱歉，我这边没有之前的聊天记录，所以不知道刚才聊的是哪座城市。你再说一遍城市的名字或相关细节，我就能接着聊下去。",
+        "sessionId": "session-b141722c219540f2ae002b498cea5f81",
+        "ms": 1569,
+        "answerMs": 1569,
+        "queueMs": 0,
+        "finishReason": "completed",
+        "ts": 1798359855699
+      },
+      "statuses": [
+        {
+          "t": 33637,
+          "state": "thinking",
+          "detail": "Siri正在思考…"
+        },
+        {
+          "t": 35206,
+          "state": "answering",
+          "detail": "Siri正在回答…"
+        },
+        {
+          "t": 35206,
+          "state": "done",
+          "detail": "回答完成"
+        }
+      ]
+    },
+    {
+      "id": "q5",
+      "kind": "new-session-continues",
+      "prompt": "请用一句话介绍南京。",
+      "sentSessionId": null,
+      "responseAtMs": 36622,
+      "response": {
+        "type": "final",
+        "id": "q5",
+        "text": "南京是江苏省会，六朝古都、十朝都会，既有中山陵、明城墙和秦淮河这些历史印记，也有满城梧桐树的现代大学城气息。",
+        "sessionId": "session-b141722c219540f2ae002b498cea5f81",
+        "ms": 1413,
+        "answerMs": 1413,
+        "queueMs": 0,
+        "finishReason": "completed",
+        "ts": 1798359857115
+      },
+      "statuses": [
+        {
+          "t": 35209,
+          "state": "thinking",
+          "detail": "Siri正在思考…"
+        },
+        {
+          "t": 36622,
+          "state": "answering",
+          "detail": "Siri正在回答…"
+        },
+        {
+          "t": 36622,
+          "state": "done",
+          "detail": "回答完成"
+        }
+      ]
+    },
+    {
+      "id": "q6",
+      "kind": "resume-after-process-restart",
+      "prompt": "那边秋天有什么值得看的？",
+      "sentSessionId": "session-7c17e10044e6484784c52f3ad1a4000a",
+      "responseAtMs": 54979,
+      "response": {
+        "type": "final",
+        "id": "q6",
+        "text": "满觉陇的桂花是秋天的招牌，九月下旬到十月中旬一路甜香；再往后北山街的梧桐、九溪的枫叶和灵隐的银杏陆续变色，十一月中下旬最好看。要是愿意走远一点，临安青山湖的水上森林红杉也值得专程去一趟。",
+        "sessionId": "session-7c17e10044e6484784c52f3ad1a4000a",
+        "ms": 4967,
+        "answerMs": 4758,
+        "queueMs": 1,
+        "finishReason": "completed",
+        "ts": 1798359914632
+      },
+      "statuses": [
+        {
+          "t": 50012,
+          "state": "warming",
+          "detail": "正在接上之前的对话…"
+        },
+        {
+          "t": 50221,
+          "state": "thinking",
+          "detail": "Siri正在思考…"
+        },
+        {
+          "t": 54979,
+          "state": "answering",
+          "detail": "Siri正在回答…"
+        },
+        {
+          "t": 54979,
+          "state": "done",
+          "detail": "回答完成"
+        }
+      ]
+    }
+  ],
+  "checks": [
+    "冷启动输出 ready，profile/preset/provider/model 正确",
+    "ping 返回 pong，大脑就绪且空闲",
+    "坏 JSON 返回 id=null 的 error，不崩溃",
+    "空 ask.text 返回对应 id 的 error",
+    "Q1 返回 final",
+    "Q1 回答是可朗读纯文本",
+    "Q1 带 sessionId 与实际耗时 ms",
+    "Q2 返回 final，沿用了同一个 sessionId",
+    "Q2 回答接住了「那里」的上下文（在说杭州/季节）",
+    "Q3 返回 final 且答案正确（2 / 二）",
+    "newSession 返回 newSession + session 两个 ack，sessionId=null，空闲时不重启",
+    "Q4 返回 final，会话已换新，不应知道之前聊过杭州",
+    "Q5 返回 final，沿用 Q4 的新 sessionId",
+    "关闭 stdin 后第一个大脑进程以 code=0 正常退出",
+    "stdout 全程只有协议 JSON 行",
+    "Q6 在新进程里 resume 成功：返回 final 且 sessionId 不变",
+    "Q6 回答接住了新进程里恢复的杭州上下文",
+    "第二个大脑进程也以 code=0 正常退出，stdout 无脏数据"
+  ],
+  "processes": [
+    {
+      "label": "smoke-main",
+      "pid": 21868,
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "transcript": [
+        {
+          "dir": "meta",
+          "t": 0,
+          "event": "spawn",
+          "node": "v24.22.3",
+          "platform": "win32",
+          "script": "D:\\zjc20\\Documents\\computer\\siri\\src\\brain.mjs",
+          "envOverrides": {
+            "SIRI_BRAIN_REASONING": "low"
+          }
+        },
+        {
+          "dir": "meta",
+          "t": 0,
+          "event": "pid",
+          "pid": 21868
+        },
+        {
+          "dir": "err",
+          "t": 446,
+          "line": "[2026-12-27T08:23:40.928Z] [brain] 大脑桥启动 pid=21868 node=v24.22.3 profile=sdk-preset provider=deepseek-account model=deepseek-flash reasoning=low maxTokens=2048 initTimeoutMs=180000 askTimeoutMs=230000"
+        },
+        {
+          "dir": "err",
+          "t": 446,
+          "line": "[2026-12-27T08:23:40.938Z] [brain] 路径：sdk=C:\\Users\\zjc20\\deepseek-harness\\packages\\sdk\\client\\lib\\index.js patch=D:\\zjc20\\Documents\\computer\\siri\\patches\\siri-chat.patch.yml cwd=D:\\zjc20\\Documents\\computer\\siri dshHome=C:\\Users\\zjc20\\.dsh"
+        },
+        {
+          "dir": "err",
+          "t": 449,
+          "line": "[2026-12-27T08:23:40.942Z] [brain] 唤醒大脑（startup）…"
+        },
+        {
+          "dir": "out",
+          "t": 19372,
+          "message": {
+            "type": "ready",
+            "detail": "Siri大脑已就绪（sdk-preset · chat 预设 · deepseek-account / deepseek-flash）",
+            "profile": "sdk-preset",
+            "preset": "chat",
+            "provider": "deepseek-account",
+            "model": "deepseek-flash",
+            "reasoningEffort": "low",
+            "maxTokens": 2048,
+            "sessionId": null,
+            "warmMs": 18922,
+            "startupMs": 18938,
+            "pid": 21868,
+            "ts": 1798359839864
+          }
+        },
+        {
+          "dir": "in",
+          "t": 19373,
+          "message": {
+            "type": "ping",
+            "id": "ping-1"
+          }
+        },
+        {
+          "dir": "err",
+          "t": 19373,
+          "line": "[2026-12-27T08:23:59.865Z] [brain] 就绪：Siri大脑已就绪（sdk-preset · chat 预设 · deepseek-account / deepseek-flash），本次启动握手 18922ms，进程启动到就绪 18938ms，pid=21868"
+        },
+        {
+          "dir": "out",
+          "t": 19374,
+          "message": {
+            "type": "pong",
+            "id": "ping-1",
+            "ok": true,
+            "ready": true,
+            "warming": false,
+            "busy": false,
+            "queued": 0,
+            "sessionId": null,
+            "profile": "sdk-preset",
+            "preset": "chat",
+            "provider": "deepseek-account",
+            "model": "deepseek-flash",
+            "reasoningEffort": "low",
+            "maxTokens": 2048,
+            "startupMs": 18938,
+            "uptimeMs": 18940,
+            "ts": 1798359839866
+          }
+        },
+        {
+          "dir": "in",
+          "t": 19374,
+          "raw": "{this is not json\n"
+        },
+        {
+          "dir": "err",
+          "t": 19375,
+          "line": "[2026-12-27T08:23:59.867Z] [brain] 无法解析 stdin JSON：{this is not json"
+        },
+        {
+          "dir": "out",
+          "t": 19375,
+          "message": {
+            "type": "error",
+            "id": null,
+            "message": "无法解析请求 JSON：Expected property name or '}' in JSON at position 1 (line 1 column 2)",
+            "code": "bad-json"
+          }
+        },
+        {
+          "dir": "in",
+          "t": 19376,
+          "message": {
+            "type": "ask",
+            "id": "bad-empty-ask",
+            "text": "   "
+          }
+        },
+        {
+          "dir": "out",
+          "t": 19376,
+          "message": {
+            "type": "status",
+            "id": "bad-empty-ask",
+            "state": "error",
+            "detail": "问题内容为空"
+          }
+        },
+        {
+          "dir": "out",
+          "t": 19377,
+          "message": {
+            "type": "error",
+            "id": "bad-empty-ask",
+            "message": "ask.text 必须是非空字符串",
+            "code": "bad-request"
+          }
+        },
+        {
+          "dir": "in",
+          "t": 19377,
+          "message": {
+            "type": "ask",
+            "id": "q1",
+            "text": "用一句话介绍杭州。"
+          }
+        },
+        {
+          "dir": "err",
+          "t": 19378,
+          "line": "[2026-12-27T08:23:59.870Z] [brain] 收到提问 id=q1 字数=9 sessionId=(沿用当前) 队列长度=1"
+        },
+        {
+          "dir": "out",
+          "t": 19378,
+          "message": {
+            "type": "status",
+            "id": "q1",
+            "state": "thinking",
+            "detail": "Siri正在思考…"
+          }
+        },
+        {
+          "dir": "out",
+          "t": 29311,
+          "message": {
+            "type": "status",
+            "id": "q1",
+            "state": "answering",
+            "detail": "Siri正在回答…"
+          }
+        },
+        {
+          "dir": "err",
+          "t": 29311,
+          "line": "[2026-12-27T08:24:09.803Z] [brain] 回答完成 id=q1 session=session-7c17e10044e6484784c52f3ad1a4000a 总耗时=9933ms 模型耗时=9932ms 排队=1ms finish=completed 字数=50"
+        },
+        {
+          "dir": "out",
+          "t": 29311,
+          "message": {
+            "type": "final",
+            "id": "q1",
+            "text": "杭州是浙江省省会，西湖和京杭大运河穿城而过，既有千年宋韵的江南温婉，也是阿里巴巴所在的数字经济之城。",
+            "sessionId": "session-7c17e10044e6484784c52f3ad1a4000a",
+            "ms": 9933,
+            "answerMs": 9932,
+            "queueMs": 1,
+            "finishReason": "completed",
+            "ts": 1798359849803
+          }
+        },
+        {
+          "dir": "out",
+          "t": 29311,
+          "message": {
+            "type": "status",
+            "id": "q1",
+            "state": "done",
+            "detail": "回答完成",
+            "ms": 9933,
+            "sessionId": "session-7c17e10044e6484784c52f3ad1a4000a"
+          }
+        },
+        {
+          "dir": "in",
+          "t": 29312,
+          "message": {
+            "type": "ask",
+            "id": "q2",
+            "text": "那里适合什么时候去？",
+            "sessionId": "session-7c17e10044e6484784c52f3ad1a4000a"
+          }
+        },
+        {
+          "dir": "err",
+          "t": 29312,
+          "line": "[2026-12-27T08:24:09.805Z] [brain] 收到提问 id=q2 字数=10 sessionId=session-7c17e10044e6484784c52f3ad1a4000a 队列长度=1"
+        },
+        {
+          "dir": "out",
+          "t": 29312,
+          "message": {
+            "type": "status",
+            "id": "q2",
+            "state": "thinking",
+            "detail": "Siri正在思考…"
+          }
+        },
+        {
+          "dir": "out",
+          "t": 31586,
+          "message": {
+            "type": "status",
+            "id": "q2",
+            "state": "answering",
+            "detail": "Siri正在回答…"
+          }
+        },
+        {
+          "dir": "out",
+          "t": 31586,
+          "message": {
+            "type": "final",
+            "id": "q2",
+            "text": "春秋两季最合适，三月到五月看春花、九月到十一月闻桂花，天气舒服人也愿意多走走。夏天闷热，七八月最能感受到火炉的厉害，冬天偏湿冷，但西湖下雪时倒是别有一番味道。",
+            "sessionId": "session-7c17e10044e6484784c52f3ad1a4000a",
+            "ms": 2269,
+            "answerMs": 2269,
+            "queueMs": 0,
+            "finishReason": "completed",
+            "ts": 1798359852078
+          }
+        },
+        {
+          "dir": "out",
+          "t": 31586,
+          "message": {
+            "type": "status",
+            "id": "q2",
+            "state": "done",
+            "detail": "回答完成",
+            "ms": 2269,
+            "sessionId": "session-7c17e10044e6484784c52f3ad1a4000a"
+          }
+        },
+        {
+          "dir": "in",
+          "t": 31587,
+          "message": {
+            "type": "ask",
+            "id": "q3",
+            "text": "一加一等于几？请只回答数字。"
+          }
+        },
+        {
+          "dir": "err",
+          "t": 31587,
+          "line": "[2026-12-27T08:24:12.078Z] [brain] 回答完成 id=q2 session=session-7c17e10044e6484784c52f3ad1a4000a 总耗时=2269ms 模型耗时=2269ms 排队=0ms finish=completed 字数=79"
+        },
+        {
+          "dir": "err",
+          "t": 31588,
+          "line": "[2026-12-27T08:24:12.080Z] [brain] 收到提问 id=q3 字数=14 sessionId=(沿用当前) 队列长度=1"
+        },
+        {
+          "dir": "out",
+          "t": 31588,
+          "message": {
+            "type": "status",
+            "id": "q3",
+            "state": "thinking",
+            "detail": "Siri正在思考…"
+          }
+        },
+        {
+          "dir": "out",
+          "t": 33327,
+          "message": {
+            "type": "status",
+            "id": "q3",
+            "state": "answering",
+            "detail": "Siri正在回答…"
+          }
+        },
+        {
+          "dir": "out",
+          "t": 33327,
+          "message": {
+            "type": "final",
+            "id": "q3",
+            "text": "2",
+            "sessionId": "session-7c17e10044e6484784c52f3ad1a4000a",
+            "ms": 1739,
+            "answerMs": 1739,
+            "queueMs": 0,
+            "finishReason": "completed",
+            "ts": 1798359853819
+          }
+        },
+        {
+          "dir": "out",
+          "t": 33327,
+          "message": {
+            "type": "status",
+            "id": "q3",
+            "state": "done",
+            "detail": "回答完成",
+            "ms": 1739,
+            "sessionId": "session-7c17e10044e6484784c52f3ad1a4000a"
+          }
+        },
+        {
+          "dir": "in",
+          "t": 33327,
+          "message": {
+            "type": "newSession",
+            "id": "new-1"
+          }
+        },
+        {
+          "dir": "err",
+          "t": 33327,
+          "line": "[2026-12-27T08:24:13.819Z] [brain] 回答完成 id=q3 session=session-7c17e10044e6484784c52f3ad1a4000a 总耗时=1739ms 模型耗时=1739ms 排队=0ms finish=completed 字数=1"
+        },
+        {
+          "dir": "out",
+          "t": 33328,
+          "message": {
+            "type": "newSession",
+            "id": "new-1",
+            "sessionId": null,
+            "detail": "已开启新对话"
+          }
+        },
+        {
+          "dir": "out",
+          "t": 33328,
+          "message": {
+            "type": "session",
+            "id": "new-1",
+            "sessionId": null,
+            "detail": "已开启新对话"
+          }
+        },
+        {
+          "dir": "err",
+          "t": 33328,
+          "line": "[2026-12-27T08:24:13.820Z] [brain] newSession id=new-1：已清空当前会话"
+        },
+        {
+          "dir": "in",
+          "t": 33636,
+          "message": {
+            "type": "ask",
+            "id": "q4",
+            "text": "我们刚才聊的是哪座城市？"
+          }
+        },
+        {
+          "dir": "err",
+          "t": 33637,
+          "line": "[2026-12-27T08:24:14.129Z] [brain] 收到提问 id=q4 字数=12 sessionId=(沿用当前) 队列长度=1"
+        },
+        {
+          "dir": "out",
+          "t": 33637,
+          "message": {
+            "type": "status",
+            "id": "q4",
+            "state": "thinking",
+            "detail": "Siri正在思考…"
+          }
+        },
+        {
+          "dir": "out",
+          "t": 35206,
+          "message": {
+            "type": "status",
+            "id": "q4",
+            "state": "answering",
+            "detail": "Siri正在回答…"
+          }
+        },
+        {
+          "dir": "out",
+          "t": 35206,
+          "message": {
+            "type": "final",
+            "id": "q4",
+            "text": "抱歉，我这边没有之前的聊天记录，所以不知道刚才聊的是哪座城市。你再说一遍城市的名字或相关细节，我就能接着聊下去。",
+            "sessionId": "session-b141722c219540f2ae002b498cea5f81",
+            "ms": 1569,
+            "answerMs": 1569,
+            "queueMs": 0,
+            "finishReason": "completed",
+            "ts": 1798359855699
+          }
+        },
+        {
+          "dir": "out",
+          "t": 35206,
+          "message": {
+            "type": "status",
+            "id": "q4",
+            "state": "done",
+            "detail": "回答完成",
+            "ms": 1569,
+            "sessionId": "session-b141722c219540f2ae002b498cea5f81"
+          }
+        },
+        {
+          "dir": "in",
+          "t": 35208,
+          "message": {
+            "type": "ask",
+            "id": "q5",
+            "text": "请用一句话介绍南京。"
+          }
+        },
+        {
+          "dir": "err",
+          "t": 35208,
+          "line": "[2026-12-27T08:24:15.699Z] [brain] 回答完成 id=q4 session=session-b141722c219540f2ae002b498cea5f81 总耗时=1569ms 模型耗时=1569ms 排队=0ms finish=completed 字数=56"
+        },
+        {
+          "dir": "err",
+          "t": 35209,
+          "line": "[2026-12-27T08:24:15.701Z] [brain] 收到提问 id=q5 字数=10 sessionId=(沿用当前) 队列长度=1"
+        },
+        {
+          "dir": "out",
+          "t": 35209,
+          "message": {
+            "type": "status",
+            "id": "q5",
+            "state": "thinking",
+            "detail": "Siri正在思考…"
+          }
+        },
+        {
+          "dir": "out",
+          "t": 36622,
+          "message": {
+            "type": "status",
+            "id": "q5",
+            "state": "answering",
+            "detail": "Siri正在回答…"
+          }
+        },
+        {
+          "dir": "out",
+          "t": 36622,
+          "message": {
+            "type": "final",
+            "id": "q5",
+            "text": "南京是江苏省会，六朝古都、十朝都会，既有中山陵、明城墙和秦淮河这些历史印记，也有满城梧桐树的现代大学城气息。",
+            "sessionId": "session-b141722c219540f2ae002b498cea5f81",
+            "ms": 1413,
+            "answerMs": 1413,
+            "queueMs": 0,
+            "finishReason": "completed",
+            "ts": 1798359857115
+          }
+        },
+        {
+          "dir": "out",
+          "t": 36622,
+          "message": {
+            "type": "status",
+            "id": "q5",
+            "state": "done",
+            "detail": "回答完成",
+            "ms": 1413,
+            "sessionId": "session-b141722c219540f2ae002b498cea5f81"
+          }
+        },
+        {
+          "dir": "err",
+          "t": 36623,
+          "line": "[2026-12-27T08:24:17.115Z] [brain] 回答完成 id=q5 session=session-b141722c219540f2ae002b498cea5f81 总耗时=1413ms 模型耗时=1413ms 排队=0ms finish=completed 字数=54"
+        },
+        {
+          "dir": "err",
+          "t": 36625,
+          "line": "[2026-12-27T08:24:17.118Z] [brain] stdin 已关闭，开始退出"
+        },
+        {
+          "dir": "err",
+          "t": 36625,
+          "line": "[2026-12-27T08:24:17.118Z] [brain] 正在退出（code=0）…"
+        },
+        {
+          "dir": "err",
+          "t": 36626,
+          "line": "[2026-12-27T08:24:17.118Z] [brain] 重置大脑运行时（shutdown）；待关闭旧实例=1"
+        },
+        {
+          "dir": "err",
+          "t": 38956,
+          "line": "[2026-12-27T08:24:19.448Z] [brain] harness.close() 完成，用时 2330ms"
+        },
+        {
+          "dir": "err",
+          "t": 38956,
+          "line": "[2026-12-27T08:24:19.449Z] [brain] 旧运行时已关闭（shutdown）"
+        },
+        {
+          "dir": "err",
+          "t": 38956,
+          "line": "[2026-12-27T08:24:19.449Z] [brain] 退出清理完成"
+        },
+        {
+          "dir": "meta",
+          "t": 39160,
+          "event": "exit",
+          "code": 0,
+          "signal": null
+        }
+      ]
+    },
+    {
+      "label": "smoke-resumed",
+      "pid": 8020,
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "transcript": [
+        {
+          "dir": "meta",
+          "t": 0,
+          "event": "spawn",
+          "node": "v24.22.3",
+          "platform": "win32",
+          "script": "D:\\zjc20\\Documents\\computer\\siri\\src\\brain.mjs",
+          "envOverrides": {
+            "SIRI_BRAIN_REASONING": "low"
+          }
+        },
+        {
+          "dir": "meta",
+          "t": 0,
+          "event": "pid",
+          "pid": 8020
+        },
+        {
+          "dir": "err",
+          "t": 2052,
+          "line": "[2026-12-27T08:24:21.689Z] [brain] 大脑桥启动 pid=8020 node=v24.22.3 profile=sdk-preset provider=deepseek-account model=deepseek-flash reasoning=low maxTokens=2048 initTimeoutMs=180000 askTimeoutMs=230000"
+        },
+        {
+          "dir": "err",
+          "t": 2054,
+          "line": "[2026-12-27T08:24:21.707Z] [brain] 路径：sdk=C:\\Users\\zjc20\\deepseek-harness\\packages\\sdk\\client\\lib\\index.js patch=D:\\zjc20\\Documents\\computer\\siri\\patches\\siri-chat.patch.yml cwd=D:\\zjc20\\Documents\\computer\\siri dshHome=C:\\Users\\zjc20\\.dsh"
+        },
+        {
+          "dir": "err",
+          "t": 2078,
+          "line": "[2026-12-27T08:24:21.733Z] [brain] 唤醒大脑（startup）…"
+        },
+        {
+          "dir": "out",
+          "t": 50010,
+          "message": {
+            "type": "ready",
+            "detail": "Siri大脑已就绪（sdk-preset · chat 预设 · deepseek-account / deepseek-flash）",
+            "profile": "sdk-preset",
+            "preset": "chat",
+            "provider": "deepseek-account",
+            "model": "deepseek-flash",
+            "reasoningEffort": "low",
+            "maxTokens": 2048,
+            "sessionId": null,
+            "warmMs": 47930,
+            "startupMs": 47983,
+            "pid": 8020,
+            "ts": 1798359909664
+          }
+        },
+        {
+          "dir": "in",
+          "t": 50011,
+          "message": {
+            "type": "ask",
+            "id": "q6",
+            "text": "那边秋天有什么值得看的？",
+            "sessionId": "session-7c17e10044e6484784c52f3ad1a4000a"
+          }
+        },
+        {
+          "dir": "err",
+          "t": 50011,
+          "line": "[2026-12-27T08:25:09.664Z] [brain] 就绪：Siri大脑已就绪（sdk-preset · chat 预设 · deepseek-account / deepseek-flash），本次启动握手 47930ms，进程启动到就绪 47983ms，pid=8020"
+        },
+        {
+          "dir": "err",
+          "t": 50011,
+          "line": "[2026-12-27T08:25:09.665Z] [brain] 收到提问 id=q6 字数=12 sessionId=session-7c17e10044e6484784c52f3ad1a4000a 队列长度=1"
+        },
+        {
+          "dir": "out",
+          "t": 50012,
+          "message": {
+            "type": "status",
+            "id": "q6",
+            "state": "warming",
+            "detail": "正在接上之前的对话…"
+          }
+        },
+        {
+          "dir": "err",
+          "t": 50221,
+          "line": "[2026-12-27T08:25:09.874Z] [brain] 已恢复会话 session-7c17e10044e6484784c52f3ad1a4000a（第 1 次尝试）"
+        },
+        {
+          "dir": "out",
+          "t": 50221,
+          "message": {
+            "type": "status",
+            "id": "q6",
+            "state": "thinking",
+            "detail": "Siri正在思考…"
+          }
+        },
+        {
+          "dir": "out",
+          "t": 54979,
+          "message": {
+            "type": "status",
+            "id": "q6",
+            "state": "answering",
+            "detail": "Siri正在回答…"
+          }
+        },
+        {
+          "dir": "err",
+          "t": 54979,
+          "line": "[2026-12-27T08:25:14.632Z] [brain] 回答完成 id=q6 session=session-7c17e10044e6484784c52f3ad1a4000a 总耗时=4967ms 模型耗时=4758ms 排队=1ms finish=completed 字数=93"
+        },
+        {
+          "dir": "out",
+          "t": 54979,
+          "message": {
+            "type": "final",
+            "id": "q6",
+            "text": "满觉陇的桂花是秋天的招牌，九月下旬到十月中旬一路甜香；再往后北山街的梧桐、九溪的枫叶和灵隐的银杏陆续变色，十一月中下旬最好看。要是愿意走远一点，临安青山湖的水上森林红杉也值得专程去一趟。",
+            "sessionId": "session-7c17e10044e6484784c52f3ad1a4000a",
+            "ms": 4967,
+            "answerMs": 4758,
+            "queueMs": 1,
+            "finishReason": "completed",
+            "ts": 1798359914632
+          }
+        },
+        {
+          "dir": "out",
+          "t": 54979,
+          "message": {
+            "type": "status",
+            "id": "q6",
+            "state": "done",
+            "detail": "回答完成",
+            "ms": 4967,
+            "sessionId": "session-7c17e10044e6484784c52f3ad1a4000a"
+          }
+        },
+        {
+          "dir": "err",
+          "t": 54980,
+          "line": "[2026-12-27T08:25:14.634Z] [brain] stdin 已关闭，开始退出"
+        },
+        {
+          "dir": "err",
+          "t": 54980,
+          "line": "[2026-12-27T08:25:14.634Z] [brain] 正在退出（code=0）…"
+        },
+        {
+          "dir": "err",
+          "t": 54981,
+          "line": "[2026-12-27T08:25:14.634Z] [brain] 重置大脑运行时（shutdown）；待关闭旧实例=1"
+        },
+        {
+          "dir": "err",
+          "t": 55206,
+          "line": "[2026-12-27T08:25:14.859Z] [brain] harness.close() 完成，用时 225ms"
+        },
+        {
+          "dir": "err",
+          "t": 55206,
+          "line": "[2026-12-27T08:25:14.860Z] [brain] 旧运行时已关闭（shutdown）"
+        },
+        {
+          "dir": "err",
+          "t": 55206,
+          "line": "[2026-12-27T08:25:14.860Z] [brain] 退出清理完成"
+        },
+        {
+          "dir": "meta",
+          "t": 55274,
+          "event": "exit",
+          "code": 0,
+          "signal": null
+        }
+      ]
+    }
+  ],
+  "durationMs": 94441
+}

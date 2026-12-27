@@ -41,7 +41,7 @@ import { POWER_META, POWER_TARGETS } from './power.mjs';
 import { CRITICAL_WINDOWS_SERVICES, decorateWindowsServices } from './win-services.mjs';
 import { SCHEDULED_META, normalizeScheduledTask } from './scheduled.mjs';
 import { readUpsConfig, writeUpsConfig } from './ups.mjs';
-import { isLingxiProcess, resolveLingxiLaunch, LINGXI_TASK } from './lingxi.mjs';
+import { isSiriProcess, resolveSiriLaunch, SIRI_TASK } from './siri.mjs';
 
 export class ActionError extends Error {
   constructor(message, status = 400) {
@@ -68,7 +68,7 @@ const ACTION_LABELS = Object.freeze({
   'autostart.set': '更改开机自启',
   'power.set': '切换工具开关',
   'tool.saveSettings': '保存工具设置',
-  'lingxi.launch': '启动 / 唤出灵犀',
+  'siri.launch': '启动 / 唤出 Siri',
   'winservice.control': '管理 Windows 服务',
   'schedule.set': '管理定时服务',
 });
@@ -275,7 +275,7 @@ const isLockWatchdogProc = (p) => /LockBright[\\/].*watchdog\.py/i.test(p.cmd ||
 const isDexGateProc = (p) => /powershell|pwsh/i.test(p.name || '') && /dexcast-service\.ps1/i.test(p.cmd || '');
 const isLanProxyProc = (p) => /lan-tls[\\/]proxy\.mjs/i.test(p.cmd || '');
 const isUpsWatcherProc = (p) => /powershell|pwsh/i.test(p.name || '') && /ups-watcher\.ps1/i.test(p.cmd || '');
-const isLingxiProc = (p) => isLingxiProcess(p, PATHS.lingxiDir);
+const isSiriProc = (p) => isSiriProcess(p, PATHS.siriDir);
 
 async function probeDsh() {
   let url = 'http://127.0.0.1:3080/';
@@ -343,7 +343,7 @@ function launchLanTlsDirect() {
   );
 }
 
-async function spawnLingxi(spec) {
+async function spawnSiri(spec) {
   let child;
   let spawnError = null;
   let exitCode = null;
@@ -356,7 +356,7 @@ async function spawnLingxi(spec) {
       stdio: 'ignore',
     });
   } catch (error) {
-    throw new ActionError(`无法启动灵犀：${error.message}`, 502);
+    throw new ActionError(`无法启动 Siri：${error.message}`, 502);
   }
   child.on('error', (error) => { spawnError = error; });
   child.on('exit', (code, signal) => {
@@ -368,33 +368,33 @@ async function spawnLingxi(spec) {
   // with code 0 almost immediately. Any non-zero exit or spawn error means the
   // launch/summon request was not delivered.
   await sleep(700);
-  if (spawnError) throw new ActionError(`无法启动灵犀：${spawnError.message}`, 502);
+  if (spawnError) throw new ActionError(`无法启动 Siri：${spawnError.message}`, 502);
   if (exitCode !== null && exitCode !== 0) {
-    throw new ActionError(`灵犀启动进程异常退出（退出码 ${exitCode}${exitSignal ? `，${exitSignal}` : ''}）。请查看 %APPDATA%\\Lingxi\\logs\\main.log。`, 502);
+    throw new ActionError(`Siri 启动进程异常退出（退出码 ${exitCode}${exitSignal ? `，${exitSignal}` : ''}）。请查看 %APPDATA%\\Siri\\logs\\main.log。`, 502);
   }
   return child;
 }
 
-// Launch the packaged Lingxi.exe when available; otherwise start the project's
-// Electron development fallback with the Lingxi directory as its app argument.
-// When Lingxi is already running, spawning it again is intentional: Electron's
-// single-instance lock delivers second-instance and the app plays its summon
-// animation from the Start menu corner. We never pass --autostart here so the
-// first launch shows the full entrance animation.
-async function launchLingxiProcess() {
-  const spec = resolveLingxiLaunch();
+// Launch the packaged Siri.exe when available; otherwise start the project's
+// Electron development fallback with the Siri directory as its app argument.
+// When Siri is already running, spawning it again is intentional: Electron's
+// single-instance lock hands the request to the running instance so Siri can
+// re-emerge instead of opening a second window. We never pass --autostart
+// here, so the first launch plays its full entrance motion.
+async function launchSiriProcess() {
+  const spec = resolveSiriLaunch();
   if (!spec) {
-    throw new ActionError('尚未找到灵犀程序：请确认打包版 dist\\Lingxi-win32-x64\\Lingxi.exe 已生成，或已安装 node_modules\\electron（开发回退）。', 409);
+    throw new ActionError('尚未找到 Siri 程序：请确认打包版 dist\\Siri-win32-x64\\Siri.exe 已生成，或已安装 node_modules\\electron（开发回退）。', 409);
   }
   const checkAt = Date.now();
   const before = await freshUntil(checkAt);
-  const alreadyRunning = procsOf(before, isLingxiProc).length > 0;
+  const alreadyRunning = procsOf(before, isSiriProc).length > 0;
   const startedAt = Date.now();
-  await spawnLingxi(spec);
+  await spawnSiri(spec);
   if (alreadyRunning) return { mode: spec.mode, alreadyRunning: true };
-  const up = await waitForProcState(isLingxiProc, true, startedAt, 20000);
+  const up = await waitForProcState(isSiriProc, true, startedAt, 20000);
   if (!up.ok) {
-    throw new ActionError(`灵犀没有在 20 秒内启动（${spec.mode === 'dev' ? '开发回退实例' : '打包版'}）。请查看 %APPDATA%\\Lingxi\\logs\\main.log，或确认程序可以在桌面上直接打开。`, 504);
+    throw new ActionError(`Siri 没有在 20 秒内启动（${spec.mode === 'dev' ? '开发回退实例' : '打包版'}）。请查看 %APPDATA%\\Siri\\logs\\main.log，或确认程序可以在桌面上直接打开。`, 504);
   }
   return { mode: spec.mode, alreadyRunning: false };
 }
@@ -677,61 +677,61 @@ async function powerUps(on) {
   };
 }
 
-async function powerLingxi(on) {
-  const task = LINGXI_TASK;
+async function powerSiri(on) {
+  const task = SIRI_TASK;
   const before = await freshUntil(Date.now());
   if (!before) {
-    throw new ActionError('主机状态采集暂时不可用，无法确认 DSH-Lingxi 计划任务状态，请稍后重试。', 502);
+    throw new ActionError('主机状态采集暂时不可用，无法确认 DSH-Siri 计划任务状态，请稍后重试。', 502);
   }
   const taskRow = (before.tasks || []).find((item) => item.name === task);
   const taskRegistered = Boolean(taskRow?.registered);
   if (on) {
     if (taskRegistered) {
-      // Start through the registered task so Lingxi runs with the same
+      // Start through the registered task so Siri runs with the same
       // Limited / Interactive identity as its logon autostart. The task uses
-      // `Lingxi.exe --autostart` (quiet dock); the tool card's launch button
-      // remains the path for the full entrance animation.
+      // `Siri.exe --autostart` (quiet start); the tool card's launch button
+      // remains the path for the full entrance motion.
       await enableTasks([task], true);
       const now = await freshUntil(Date.now());
-      if (procsOf(now, isLingxiProc).length > 0) {
-        return { message: '灵犀已经在运行，DSH-Lingxi 登录自启已启用。', auditLabel: '开启灵犀（已在运行）' };
+      if (procsOf(now, isSiriProc).length > 0) {
+        return { message: 'Siri 已经在运行，DSH-Siri 登录自启已启用。', auditLabel: '开启 Siri（已在运行）' };
       }
       const startedAt = Date.now();
       const result = await runTaskAction(task, 'start', { timeoutMs: 20000 });
       if (!result.ok) {
-        throw new ActionError(`灵犀登录自启任务（DSH-Lingxi）启动失败：${result.error || '未知错误'}。可改用工具卡的“启动灵犀”直接启动。`, 502);
+        throw new ActionError(`Siri 登录自启任务（DSH-Siri）启动失败：${result.error || '未知错误'}。可改用工具卡的“启动 Siri”直接启动。`, 502);
       }
-      const up = await waitForProcState(isLingxiProc, true, startedAt, 25000);
+      const up = await waitForProcState(isSiriProc, true, startedAt, 25000);
       if (!up.ok) {
-        throw new ActionError('已向 DSH-Lingxi 发出启动请求，但 25 秒内没有出现灵犀进程。请查看 %APPDATA%\\Lingxi\\logs\\main.log，或改用工具卡的“启动灵犀”。', 504);
+        throw new ActionError('已向 DSH-Siri 发出启动请求，但 25 秒内没有出现 Siri 进程。请查看 %APPDATA%\\Siri\\logs\\main.log，或改用工具卡的“启动 Siri”。', 504);
       }
-      return { message: '灵犀已开启并启动，DSH-Lingxi 登录自启已启用。', auditLabel: '开启灵犀' };
+      return { message: 'Siri 已开启并启动，DSH-Siri 登录自启已启用。', auditLabel: '开启 Siri' };
     }
     const now = await freshUntil(Date.now());
-    if (procsOf(now, isLingxiProc).length > 0) {
-      return { message: '灵犀已经在运行；未找到 DSH-Lingxi 计划任务，登录自启未安装。', auditLabel: '开启灵犀（已在运行）' };
+    if (procsOf(now, isSiriProc).length > 0) {
+      return { message: 'Siri 已经在运行；未找到 DSH-Siri 计划任务，登录自启未安装。', auditLabel: '开启 Siri（已在运行）' };
     }
-    const launched = await launchLingxiProcess();
+    const launched = await launchSiriProcess();
     const devNote = launched.mode === 'dev' ? '（开发回退实例：Electron）' : '';
     return {
-      message: `灵犀已启动${devNote}；未找到 DSH-Lingxi 计划任务，本次未能启用登录自启。请先运行 lingxi\\scripts\\install.ps1 注册，注册后再用这里的开关开启。`,
-      auditLabel: '开启灵犀',
+      message: `Siri 已启动${devNote}；未找到 DSH-Siri 计划任务，本次未能启用登录自启。请先运行 siri\\scripts\\install.ps1 注册，注册后再用这里的开关开启。`,
+      auditLabel: '开启 Siri',
     };
   }
   if (taskRegistered) await enableTasks([task], false);
   const startedAt = Date.now();
   const snap = await freshUntil(startedAt);
-  const procs = procsOf(snap, isLingxiProc);
+  const procs = procsOf(snap, isSiriProc);
   for (const proc of procs) await killTree(proc.id);
-  const gone = await waitForProcState(isLingxiProc, false, startedAt, 15000);
+  const gone = await waitForProcState(isSiriProc, false, startedAt, 15000);
   if (!gone.ok) {
-    throw new ActionError('灵犀进程没有按预期退出。请在任务管理器检查 Lingxi.exe / Electron 后重试。', 502);
+    throw new ActionError('Siri 进程没有按预期退出。请在任务管理器检查 Siri.exe / Electron 后重试。', 502);
   }
   return {
     message: taskRegistered
-      ? '灵犀已关闭，DSH-Lingxi 登录自启已停用。'
-      : '灵犀已关闭；未找到 DSH-Lingxi 计划任务，本次只退出了进程。',
-    auditLabel: '关闭灵犀',
+      ? 'Siri 已关闭，DSH-Siri 登录自启已停用。'
+      : 'Siri 已关闭；未找到 DSH-Siri 计划任务，本次只退出了进程。',
+    auditLabel: '关闭 Siri',
   };
 }
 
@@ -757,8 +757,8 @@ async function setPowerTarget(target, on) {
       return powerUpdates(on);
     case 'ups':
       return powerUps(on);
-    case 'lingxi':
-      return powerLingxi(on);
+    case 'siri':
+      return powerSiri(on);
     default:
       throw new ActionError('不支持的工具开关。');
   }
@@ -1050,20 +1050,20 @@ const handlers = {
     };
   },
 
-  async 'lingxi.launch'() {
-    const result = await launchLingxiProcess();
+  async 'siri.launch'() {
+    const result = await launchSiriProcess();
     const devNote = result.mode === 'dev' ? '（开发回退实例：Electron）' : '';
     if (result.alreadyRunning) {
       return {
         ok: true,
-        message: '灵犀已经在运行，正在重新唤出：它会从开始菜单方向重新浮现。',
-        auditLabel: '唤出灵犀',
+        message: 'Siri 已经在运行，正在重新唤出：它会重新浮现，而不是打开第二个实例。',
+        auditLabel: '唤出 Siri',
       };
     }
     return {
       ok: true,
-      message: `灵犀已启动${devNote}，正在屏幕边缘与你会合。`,
-      auditLabel: result.mode === 'dev' ? '启动灵犀（开发回退实例）' : '启动灵犀',
+      message: `Siri 已启动${devNote}，正在屏幕边缘待命。`,
+      auditLabel: result.mode === 'dev' ? '启动 Siri（开发回退实例）' : '启动 Siri',
     };
   },
 

@@ -1,0 +1,16 @@
+Siri大脑桥 · session-busy 降级手动探测（补充证据，非脚本化可复跑用例）
+时间：2026-12-27 16:26–16:27（Asia/Shanghai）
+背景：首轮 smoke（16:09）遗留的旧会话 session-9b368168112d4dbfa832c8003bb1f71a 被
+      「already owned by an active write handle」持续占用；用它验证 resume 重试与降级。
+方法：临时用 tests/brain/lib.mjs 的 BrainClient 启动真实 brain（SIRI_BRAIN_REASONING=low），
+      ask 携带该旧 sessionId，文本「用一句话说声你好。」。
+
+终端实际输出（原样摘录）：
+
+READY warmMs=15469
+RESULT {"type":"final","id":"busy-probe","text":"你好，我是Siri，很高兴见到你。","sessionId":"session-d85e8637e2364687a6526e03ecdd15a4","ms":11230,"answerMs":4901,"queueMs":1,"finishReason":"completed","fallback":"session-busy","ts":1798360037601}
+STATUSES [{"state":"warming","detail":"正在接上之前的对话…","t":15678},{"state":"warming","detail":"之前的对话还在收尾，稍等一下…","t":15770},{"state":"warming","detail":"之前的对话还在收尾，稍等一下…","t":16283},{"state":"warming","detail":"之前的对话还在收尾，稍等一下…","t":17057},{"state":"warming","detail":"之前的对话还在收尾，稍等一下…","t":18206},{"state":"warming","detail":"之前的对话还在收尾，稍等一下…","t":19949},{"state":"warming","detail":"之前的对话暂时被占用，已开始新对话…","t":22006},{"state":"thinking","detail":"Siri正在思考…","t":22006},{"state":"answering","detail":"Siri正在回答…","t":26907},{"state":"done","detail":"回答完成","t":26907}]
+RETRY LOGS ["[2026-12-27T08:27:06.464Z] [brain] 恢复会话 session-9b368168112d4dbfa832c8003bb1f71a 暂时被占用（第 1 次），400ms 后重试：session \"session-9b368168112d4dbfa832c8003bb1f71a\" is already owned by an active write handle (-32603)","[2026-12-27T08:27:06.976Z] [brain] 恢复会话 session-9b368168112d4dbfa832c8003bb1f71a 暂时被占用（第 2 次），640ms 后重试：session \"session-9b368168112d4dbfa832c8003bb1f71a\" is already owned by an active write handle (-32603)","[2026-12-27T08:27:07.751Z] [brain] 恢复会话 session-9b368168112d4dbfa832c8003bb1f71a 暂时被占用（第 3 次），1024ms 后重试：session \"session-9b368168112d4dbfa832c8003bb1f71a\" is already owned by an active write handle (-32603)","[2026-12-27T08:27:08.900Z] [brain] 恢复会话 session-9b368168112d4dbfa832c8003bb1f71a 暂时被占用（第 4 次），1638ms 后重试：session \"session-9b368168112d4dbfa832c8003bb1f71a\" is already owned by an active write handle (-32603)","[2026-12-27T08:27:10.643Z] [brain] 恢复会话 session-9b368168112d4dbfa832c8003bb1f71a 暂时被占用（第 5 次），2000ms 后重试：session \"session-9b368168112d4dbfa832c8003bb1f71a\" is already owned by an active write handle (-32603)","[2026-12-27T08:27:12.699Z] [brain] 会话 session-9b368168112d4dbfa832c8003bb1f71a 仍被其他写句柄占用（session \"session-9b368168112d4dbfa832c8003bb1f71a\" is already owned by an active write handle (-32603)），重试 6 次后改为新对话"]
+
+结论：已锁定/残留占用的会话不再让用户卡住：resume 重试约 7.3s（6 次尝试）后自动开新对话，
+final 正常产出（总 ms=11230，answerMs=4901），带 fallback=session-busy 与新 sessionId。

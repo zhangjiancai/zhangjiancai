@@ -98,19 +98,19 @@ export function buildSpectrumView(runtime, options, context = null) {
   };
 }
 
-// Lingxi is a small always-available desktop companion: its primary button
-// launches it, or summons the already-running Electron instance again. The
-// login autostart task is reported separately from the live process so a
-// missing task is never presented as a working on/off switch.
-export function buildLingxiView(runtime) {
-  const l = runtime?.lingxi || {};
+// Siri 2.0 is a voice-first desktop assistant: its primary button launches
+// it, or summons the already-running Electron instance again. The login
+// autostart task is reported separately from the live process so a missing
+// task is never presented as a working on/off switch.
+export function buildSiriView(runtime) {
+  const l = runtime?.siri || {};
   const running = Boolean(l.running);
   const known = runtime?.snapshotOk !== false;
-  const primary = { kind: 'action', id: 'lingxi.launch', payload: {}, label: running ? '唤出灵犀' : '启动灵犀' };
+  const primary = { kind: 'action', id: 'siri.launch', payload: {}, label: running ? '唤出 Siri' : '启动 Siri' };
 
   if (!known) {
     return {
-      runtime: { tone: 'idle', label: '状态未知', detail: '主机状态采集暂时不可用，请稍后刷新重试；仍可尝试启动或唤出灵犀。' },
+      runtime: { tone: 'idle', label: '状态未知', detail: '主机状态采集暂时不可用，请稍后刷新重试；仍可尝试启动或唤出 Siri。' },
       entries: [],
       primary,
     };
@@ -124,7 +124,7 @@ export function buildLingxiView(runtime) {
       runtime: {
         tone: 'ok',
         label: '运行中',
-        detail: `住在屏幕边缘的桌面灵伴正在运行 · ${autostartText}${l.variant === 'dev' ? ' · 开发回退实例（Electron）' : ''}`,
+        detail: `桌面语音助手 Siri 正在运行 · ${autostartText}${l.variant === 'dev' ? ' · 开发回退实例（Electron）' : ''}`,
       },
       entries: [],
       primary,
@@ -135,7 +135,7 @@ export function buildLingxiView(runtime) {
       runtime: {
         tone: 'warn',
         label: '未运行',
-        detail: 'DSH-Lingxi 登录自启已启用，但灵犀进程不在运行；点击右侧开关可重新启动。',
+        detail: 'DSH-Siri 登录自启已启用，但 Siri 进程不在运行；点击右侧开关可重新启动。',
       },
       entries: [],
       primary,
@@ -146,8 +146,8 @@ export function buildLingxiView(runtime) {
       tone: 'idle',
       label: taskRegistered ? '已关闭' : '未启动',
       detail: taskRegistered
-        ? '灵犀已关闭，登录自启已停用；点击开关或“启动灵犀”即可重新开启。'
-        : '灵犀尚未运行；未找到 DSH-Lingxi 计划任务，登录自启未安装。仍可先启动使用，运行 lingxi\\scripts\\install.ps1 可注册登录自启。',
+        ? 'Siri 已关闭，登录自启已停用；点击开关或“启动 Siri”即可重新开启。'
+        : 'Siri 尚未运行；未找到 DSH-Siri 计划任务，登录自启未安装。仍可先启动使用，运行 siri\\scripts\\install.ps1 可注册登录自启。',
     },
     entries: [],
     primary,
@@ -313,8 +313,8 @@ export function buildTools(runtime, preferences, services = null, context = null
       };
     }
 
-    if (base.id === 'lingxi') {
-      return { ...common, ...buildLingxiView(runtime) };
+    if (base.id === 'siri') {
+      return { ...common, ...buildSiriView(runtime) };
     }
 
     return common;

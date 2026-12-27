@@ -2,7 +2,7 @@
 // machine. `normalizeScheduledTask` combines this static catalogue with a fresh
 // Task Scheduler snapshot and the process list from snapshot-agent.ps1.
 
-import { isLingxiProcess } from './lingxi.mjs';
+import { isSiriProcess } from './siri.mjs';
 
 export const SCHEDULED_GROUPS = Object.freeze({
   core: {
@@ -118,14 +118,14 @@ export const SCHEDULED_META = Object.freeze({
     group: 'core', icon: 'battery', tone: 'mint', control: 'tool', toolId: 'ups', triggerKind: 'logon',
     logPath: 'mijia\\ups\\logs\\watcher.log',
   },
-  'DSH-Lingxi': {
-    displayName: '灵犀 LINGXI',
-    description: '登录时静默停靠屏幕边缘的桌面灵伴（Lingxi.exe --autostart）。',
+  'DSH-Siri': {
+    displayName: 'Siri',
+    description: '登录时静默待命的桌面语音助手（Siri.exe --autostart）。',
     longDescription:
-      '由灵犀的 scripts\\install.ps1 注册：当前用户登录 8 秒后以 Limited/Interactive 直接启动 Lingxi.exe --autostart（Electron GUI 无控制台），安静停靠在屏幕边缘。默认注册为停用，只有 -EnableTask 或渡口的总开关才会启用。打开工具开关会启用并启动它；关闭会停用任务并退出灵犀进程。',
+      '由 Siri 的 scripts\\install.ps1 注册：当前用户登录 8 秒后以 Limited/Interactive 直接启动 Siri.exe --autostart（Electron GUI 无控制台），安静待在屏幕边缘。默认注册为停用，只有 -EnableTask 或渡口的总开关才会启用。打开工具开关会启用并启动它；关闭会停用任务并退出 Siri 进程。',
     scheduleText: '登录后 8 秒',
-    group: 'core', icon: 'lingxi', tone: 'indigo', control: 'tool', toolId: 'lingxi', triggerKind: 'logon',
-    logPath: '%APPDATA%\\Lingxi\\logs\\main.log',
+    group: 'core', icon: 'siri', tone: 'indigo', control: 'tool', toolId: 'siri', triggerKind: 'logon',
+    logPath: '%APPDATA%\\Siri\\logs\\main.log',
   },
   'DSH-MianSheng-MorningReport': {
     displayName: '眠声早间报告',
@@ -369,8 +369,8 @@ export function taskHasLiveProcess(name, procs) {
       return hasProcess(procs, (n, c) => /powershell|pwsh/i.test(n) && /dexcast-service\.ps1/i.test(c));
     case 'DSH-UPS-Watcher':
       return hasProcess(procs, (n, c) => /powershell|pwsh/i.test(n) && /ups-watcher\.ps1/i.test(c));
-    case 'DSH-Lingxi':
-      return hasProcess(procs, (n, c) => isLingxiProcess({ name: n, cmd: c }));
+    case 'DSH-Siri':
+      return hasProcess(procs, (n, c) => isSiriProcess({ name: n, cmd: c }));
     case 'DSH-MianSheng-BackgroundWatch':
       return hasProcess(procs, (n, c) => n === 'node.exe' && /background-watch\.mjs/i.test(c));
     case 'DSH-DeskClock-RDPConsole':

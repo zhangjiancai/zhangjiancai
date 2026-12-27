@@ -14,13 +14,13 @@ export const DATA_DIR = process.env.DOCK_DATA_DIR ? path.resolve(process.env.DOC
 export const BACKUP_DIR = path.join(DATA_DIR, 'backups');
 export const LOGS_DIR = path.join(ROOT, 'logs');
 export const FFT_DIR = path.join(WORKSPACE, 'fft-spectrum');
-export const LINGXI_DIR = process.env.DOCK_LINGXI_DIR
-  ? path.resolve(process.env.DOCK_LINGXI_DIR)
-  : path.join(WORKSPACE, '..', 'computer', 'lingxi');
+export const SIRI_DIR = process.env.DOCK_SIRI_DIR
+  ? path.resolve(process.env.DOCK_SIRI_DIR)
+  : path.join(WORKSPACE, '..', 'computer', 'siri');
 
 export const PORT = Number(process.env.DOCK_PORT || 3090);
 export const HOST = process.env.DOCK_HOST || '0.0.0.0';
-export const VERSION = '1.5.0';
+export const VERSION = '2.0.0';
 // The LAN TLS proxy (tools\lan-tls\proxy.mjs) terminates both safe-context entries.
 export const LAN_TLS_DSH_PORT = 3443;
 export const LAN_TLS_DOCK_PORT = 3444;
@@ -70,9 +70,9 @@ export const PATHS = Object.freeze({
   upsConfigFile: path.join(MIJIA_DIR, 'ups', 'config.json'),
   upsStatusFile: path.join(MIJIA_DIR, 'ups', 'state', 'status.json'),
   upsLogFile: path.join(MIJIA_DIR, 'ups', 'logs', 'watcher.log'),
-  lingxiDir: LINGXI_DIR,
-  lingxiExe: path.join(LINGXI_DIR, 'dist', 'Lingxi-win32-x64', 'Lingxi.exe'),
-  lingxiDevExe: path.join(LINGXI_DIR, 'node_modules', 'electron', 'dist', 'electron.exe'),
+  siriDir: SIRI_DIR,
+  siriExe: path.join(SIRI_DIR, 'dist', 'Siri-win32-x64', 'Siri.exe'),
+  siriDevExe: path.join(SIRI_DIR, 'node_modules', 'electron', 'dist', 'electron.exe'),
   agentScript: path.join(SCRIPTS_DIR, 'snapshot-agent.ps1'),
 });
 

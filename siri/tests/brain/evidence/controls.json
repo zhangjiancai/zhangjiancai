@@ -1,0 +1,1195 @@
+{
+  "ok": true,
+  "runAt": "2026-12-27T08:21:52.323Z",
+  "startup": {
+    "warmMs": 31342,
+    "startupMs": 31374,
+    "detail": "Siri大脑已就绪（sdk-preset · chat 预设 · deepseek-account / deepseek-flash）",
+    "capturedAt": "2026-12-27T08:22:24.099Z"
+  },
+  "queue": {
+    "a": {
+      "id": "queue-a",
+      "prompt": "请用一句话介绍上海。",
+      "sentSessionId": null,
+      "response": {
+        "type": "final",
+        "id": "queue-a",
+        "text": "上海是中国最大的经济中心城市，也是地处长江入海口的国际化大都市；黄浦江两岸既有外滩的老建筑，也有陆家嘴的摩天楼，繁华又包容。",
+        "sessionId": "session-9cef915cf478464f8f886c3567b7e26c",
+        "ms": 5518,
+        "answerMs": 5517,
+        "queueMs": 1,
+        "finishReason": "completed",
+        "ts": 1798359749618
+      },
+      "responseAtMs": 37269,
+      "statuses": [
+        {
+          "t": 31752,
+          "state": "thinking",
+          "detail": "Siri正在思考…"
+        },
+        {
+          "t": 37269,
+          "state": "answering",
+          "detail": "Siri正在回答…"
+        },
+        {
+          "t": 37269,
+          "state": "done",
+          "detail": "回答完成"
+        }
+      ]
+    },
+    "b": {
+      "id": "queue-b",
+      "prompt": "请用一句话介绍成都。",
+      "sentSessionId": null,
+      "response": {
+        "type": "final",
+        "id": "queue-b",
+        "text": "成都是四川省会，素有“天府之国”之称；这里生活节奏安逸，茶馆和火锅文化很出名，大熊猫也是这座城市的招牌。",
+        "sessionId": "session-9cef915cf478464f8f886c3567b7e26c",
+        "ms": 6179,
+        "answerMs": 663,
+        "queueMs": 5516,
+        "finishReason": "completed",
+        "ts": 1798359750281
+      },
+      "responseAtMs": 37932,
+      "statuses": [
+        {
+          "t": 31753,
+          "state": "warming",
+          "detail": "前面还有一问，Siri正在排队…"
+        },
+        {
+          "t": 37269,
+          "state": "thinking",
+          "detail": "Siri正在思考…"
+        },
+        {
+          "t": 37932,
+          "state": "answering",
+          "detail": "Siri正在回答…"
+        }
+      ]
+    }
+  },
+  "cancel": {
+    "longPrompt": "请用大约五百字，详细讲讲杭州从古至今的历史，分阶段说清楚。",
+    "thinkingAt": 37933,
+    "cancelled": {
+      "type": "cancelled",
+      "id": "cancel-me",
+      "reason": "cancel"
+    },
+    "cancelAckMs": 1,
+    "readyAfterCancel": {
+      "warmMs": 12722,
+      "startupMs": 51010,
+      "atMs": 51385
+    },
+    "afterCancel": {
+      "id": "after-cancel",
+      "prompt": "用一句话说声你好。",
+      "sentSessionId": "session-9cef915cf478464f8f886c3567b7e26c",
+      "response": {
+        "type": "final",
+        "id": "after-cancel",
+        "text": "你好，今天过得怎么样？有需要的话，随时叫我。",
+        "sessionId": "session-58213d206ea54f2780e06c27222708ad",
+        "ms": 16588,
+        "answerMs": 3495,
+        "queueMs": 370,
+        "finishReason": "completed",
+        "fallback": "session-retired",
+        "ts": 1798359767230
+      },
+      "responseAtMs": 54880,
+      "statuses": [
+        {
+          "t": 38292,
+          "state": "warming",
+          "detail": "前面还有一问，Siri正在排队…"
+        },
+        {
+          "t": 38662,
+          "state": "warming",
+          "detail": "正在等待Siri的大脑就绪…"
+        },
+        {
+          "t": 51385,
+          "state": "warming",
+          "detail": "上一轮已经取消，正在开启新对话…"
+        },
+        {
+          "t": 51385,
+          "state": "thinking",
+          "detail": "Siri正在思考…"
+        },
+        {
+          "t": 54880,
+          "state": "answering",
+          "detail": "Siri正在回答…"
+        },
+        {
+          "t": 54880,
+          "state": "done",
+          "detail": "回答完成"
+        }
+      ]
+    }
+  },
+  "newSessionDuringAsk": {
+    "oldSessionId": "session-58213d206ea54f2780e06c27222708ad",
+    "interrupted": {
+      "type": "cancelled",
+      "id": "ns-interrupt",
+      "reason": "cancel"
+    },
+    "ack": {
+      "type": "newSession",
+      "id": "new-session-1",
+      "sessionId": null,
+      "detail": "已开启新对话"
+    },
+    "alias": {
+      "type": "session",
+      "id": "new-session-1",
+      "sessionId": null,
+      "detail": "已开启新对话"
+    },
+    "readyAfterNewSession": {
+      "warmMs": 11730,
+      "startupMs": 66872,
+      "atMs": 67247
+    },
+    "afterNewSession": {
+      "id": "after-new-session",
+      "prompt": "请用一句话介绍南京。",
+      "sentSessionId": null,
+      "response": {
+        "type": "final",
+        "id": "after-new-session",
+        "text": "南京是江苏的省会，也是中国“六朝古都”；这里既有厚重的历史遗迹，如明城墙、中山陵，也有今日繁华的现代都市气息。“",
+        "sessionId": "session-5d4c3834230d4ed4943e556ebe4c42ee",
+        "ms": 3497,
+        "answerMs": 3497,
+        "queueMs": 0,
+        "finishReason": "completed",
+        "ts": 1798359783094
+      },
+      "responseAtMs": 70745,
+      "statuses": [
+        {
+          "t": 67248,
+          "state": "thinking",
+          "detail": "Siri正在思考…"
+        },
+        {
+          "t": 70745,
+          "state": "answering",
+          "detail": "Siri正在回答…"
+        },
+        {
+          "t": 70745,
+          "state": "done",
+          "detail": "回答完成"
+        }
+      ]
+    }
+  },
+  "missingSession": {
+    "bogusSessionId": "session-does-not-exist-000000000000000000000000",
+    "response": {
+      "type": "final",
+      "id": "missing-session",
+      "text": "早安，今天周日，愿你睡到自然醒，再慢慢开始这一天。",
+      "sessionId": "session-7a694dbeb30b41e3bb183f8bc08cfd33",
+      "ms": 1065,
+      "answerMs": 972,
+      "queueMs": 0,
+      "finishReason": "completed",
+      "fallback": "session-not-found",
+      "ts": 1798359784161
+    },
+    "responseAtMs": 71811,
+    "statuses": [
+      {
+        "t": 70746,
+        "state": "warming",
+        "detail": "正在接上之前的对话…"
+      },
+      {
+        "t": 70839,
+        "state": "warming",
+        "detail": "找不到之前的对话，已开始新对话…"
+      },
+      {
+        "t": 70839,
+        "state": "thinking",
+        "detail": "Siri正在思考…"
+      },
+      {
+        "t": 71811,
+        "state": "answering",
+        "detail": "Siri正在回答…"
+      },
+      {
+        "t": 71811,
+        "state": "done",
+        "detail": "回答完成"
+      }
+    ]
+  },
+  "checks": [
+    "两条都 final，且 A 先于 B 完成（串行 FIFO）",
+    "排队的 B 也沿用了 A 建立的同一会话（B 的耗时包含排队）",
+    "cancel 立即回 cancelled，被取消的提问不再产生 final/error",
+    "cancel 后旧 harness 被关闭并重启（收到新的 ready）",
+    "cancel 后紧接着的追问在重启后得到 final：旧会话作废并换新 sessionId，不补答被取消的长问题",
+    "newSession 中断进行中的提问：cancelled + newSession/session ack(sessionId=null)",
+    "newSession 后重启并换用全新 sessionId，回答正常",
+    "不存在的 sessionId 不报错：final 带回新 sessionId 且标记 fallback=session-not-found",
+    "全部控制路径结束后大脑仍 ready、空闲、stdout 无脏数据",
+    "关闭 stdin 后以 code=0 退出"
+  ],
+  "answers": [
+    {
+      "id": "queue-a",
+      "prompt": "请用一句话介绍上海。",
+      "sentSessionId": null,
+      "response": {
+        "type": "final",
+        "id": "queue-a",
+        "text": "上海是中国最大的经济中心城市，也是地处长江入海口的国际化大都市；黄浦江两岸既有外滩的老建筑，也有陆家嘴的摩天楼，繁华又包容。",
+        "sessionId": "session-9cef915cf478464f8f886c3567b7e26c",
+        "ms": 5518,
+        "answerMs": 5517,
+        "queueMs": 1,
+        "finishReason": "completed",
+        "ts": 1798359749618
+      },
+      "responseAtMs": 37269,
+      "statuses": [
+        {
+          "t": 31752,
+          "state": "thinking",
+          "detail": "Siri正在思考…"
+        },
+        {
+          "t": 37269,
+          "state": "answering",
+          "detail": "Siri正在回答…"
+        },
+        {
+          "t": 37269,
+          "state": "done",
+          "detail": "回答完成"
+        }
+      ]
+    },
+    {
+      "id": "queue-b",
+      "prompt": "请用一句话介绍成都。",
+      "sentSessionId": null,
+      "response": {
+        "type": "final",
+        "id": "queue-b",
+        "text": "成都是四川省会，素有“天府之国”之称；这里生活节奏安逸，茶馆和火锅文化很出名，大熊猫也是这座城市的招牌。",
+        "sessionId": "session-9cef915cf478464f8f886c3567b7e26c",
+        "ms": 6179,
+        "answerMs": 663,
+        "queueMs": 5516,
+        "finishReason": "completed",
+        "ts": 1798359750281
+      },
+      "responseAtMs": 37932,
+      "statuses": [
+        {
+          "t": 31753,
+          "state": "warming",
+          "detail": "前面还有一问，Siri正在排队…"
+        },
+        {
+          "t": 37269,
+          "state": "thinking",
+          "detail": "Siri正在思考…"
+        },
+        {
+          "t": 37932,
+          "state": "answering",
+          "detail": "Siri正在回答…"
+        }
+      ]
+    },
+    {
+      "id": "after-cancel",
+      "prompt": "用一句话说声你好。",
+      "sentSessionId": "session-9cef915cf478464f8f886c3567b7e26c",
+      "response": {
+        "type": "final",
+        "id": "after-cancel",
+        "text": "你好，今天过得怎么样？有需要的话，随时叫我。",
+        "sessionId": "session-58213d206ea54f2780e06c27222708ad",
+        "ms": 16588,
+        "answerMs": 3495,
+        "queueMs": 370,
+        "finishReason": "completed",
+        "fallback": "session-retired",
+        "ts": 1798359767230
+      },
+      "responseAtMs": 54880,
+      "statuses": [
+        {
+          "t": 38292,
+          "state": "warming",
+          "detail": "前面还有一问，Siri正在排队…"
+        },
+        {
+          "t": 38662,
+          "state": "warming",
+          "detail": "正在等待Siri的大脑就绪…"
+        },
+        {
+          "t": 51385,
+          "state": "warming",
+          "detail": "上一轮已经取消，正在开启新对话…"
+        },
+        {
+          "t": 51385,
+          "state": "thinking",
+          "detail": "Siri正在思考…"
+        },
+        {
+          "t": 54880,
+          "state": "answering",
+          "detail": "Siri正在回答…"
+        },
+        {
+          "t": 54880,
+          "state": "done",
+          "detail": "回答完成"
+        }
+      ]
+    },
+    {
+      "id": "after-new-session",
+      "prompt": "请用一句话介绍南京。",
+      "sentSessionId": null,
+      "response": {
+        "type": "final",
+        "id": "after-new-session",
+        "text": "南京是江苏的省会，也是中国“六朝古都”；这里既有厚重的历史遗迹，如明城墙、中山陵，也有今日繁华的现代都市气息。“",
+        "sessionId": "session-5d4c3834230d4ed4943e556ebe4c42ee",
+        "ms": 3497,
+        "answerMs": 3497,
+        "queueMs": 0,
+        "finishReason": "completed",
+        "ts": 1798359783094
+      },
+      "responseAtMs": 70745,
+      "statuses": [
+        {
+          "t": 67248,
+          "state": "thinking",
+          "detail": "Siri正在思考…"
+        },
+        {
+          "t": 70745,
+          "state": "answering",
+          "detail": "Siri正在回答…"
+        },
+        {
+          "t": 70745,
+          "state": "done",
+          "detail": "回答完成"
+        }
+      ]
+    }
+  ],
+  "transcript": [
+    {
+      "dir": "meta",
+      "t": 0,
+      "event": "spawn",
+      "node": "v24.22.3",
+      "platform": "win32",
+      "script": "D:\\zjc20\\Documents\\computer\\siri\\src\\brain.mjs",
+      "envOverrides": {
+        "SIRI_BRAIN_REASONING": "low"
+      }
+    },
+    {
+      "dir": "meta",
+      "t": 0,
+      "event": "pid",
+      "pid": 23672
+    },
+    {
+      "dir": "err",
+      "t": 405,
+      "line": "[2026-12-27T08:21:52.739Z] [brain] 大脑桥启动 pid=23672 node=v24.22.3 profile=sdk-preset provider=deepseek-account model=deepseek-flash reasoning=low maxTokens=2048 initTimeoutMs=180000 askTimeoutMs=230000"
+    },
+    {
+      "dir": "err",
+      "t": 405,
+      "line": "[2026-12-27T08:21:52.754Z] [brain] 路径：sdk=C:\\Users\\zjc20\\deepseek-harness\\packages\\sdk\\client\\lib\\index.js patch=D:\\zjc20\\Documents\\computer\\siri\\patches\\siri-chat.patch.yml cwd=D:\\zjc20\\Documents\\computer\\siri dshHome=C:\\Users\\zjc20\\.dsh"
+    },
+    {
+      "dir": "err",
+      "t": 406,
+      "line": "[2026-12-27T08:21:52.756Z] [brain] 唤醒大脑（startup）…"
+    },
+    {
+      "dir": "out",
+      "t": 31749,
+      "message": {
+        "type": "ready",
+        "detail": "Siri大脑已就绪（sdk-preset · chat 预设 · deepseek-account / deepseek-flash）",
+        "profile": "sdk-preset",
+        "preset": "chat",
+        "provider": "deepseek-account",
+        "model": "deepseek-flash",
+        "reasoningEffort": "low",
+        "maxTokens": 2048,
+        "sessionId": null,
+        "warmMs": 31342,
+        "startupMs": 31374,
+        "pid": 23672,
+        "ts": 1798359744099
+      }
+    },
+    {
+      "dir": "in",
+      "t": 31750,
+      "message": {
+        "type": "ask",
+        "id": "queue-a",
+        "text": "请用一句话介绍上海。"
+      }
+    },
+    {
+      "dir": "in",
+      "t": 31750,
+      "message": {
+        "type": "ask",
+        "id": "queue-b",
+        "text": "请用一句话介绍成都。"
+      }
+    },
+    {
+      "dir": "err",
+      "t": 31750,
+      "line": "[2026-12-27T08:22:24.099Z] [brain] 就绪：Siri大脑已就绪（sdk-preset · chat 预设 · deepseek-account / deepseek-flash），本次启动握手 31342ms，进程启动到就绪 31374ms，pid=23672"
+    },
+    {
+      "dir": "err",
+      "t": 31751,
+      "line": "[2026-12-27T08:22:24.101Z] [brain] 收到提问 id=queue-a 字数=10 sessionId=(沿用当前) 队列长度=1"
+    },
+    {
+      "dir": "out",
+      "t": 31752,
+      "message": {
+        "type": "status",
+        "id": "queue-a",
+        "state": "thinking",
+        "detail": "Siri正在思考…"
+      }
+    },
+    {
+      "dir": "out",
+      "t": 31753,
+      "message": {
+        "type": "status",
+        "id": "queue-b",
+        "state": "warming",
+        "detail": "前面还有一问，Siri正在排队…"
+      }
+    },
+    {
+      "dir": "err",
+      "t": 31753,
+      "line": "[2026-12-27T08:22:24.102Z] [brain] 收到提问 id=queue-b 字数=10 sessionId=(沿用当前) 队列长度=1"
+    },
+    {
+      "dir": "out",
+      "t": 37269,
+      "message": {
+        "type": "status",
+        "id": "queue-a",
+        "state": "answering",
+        "detail": "Siri正在回答…"
+      }
+    },
+    {
+      "dir": "err",
+      "t": 37269,
+      "line": "[2026-12-27T08:22:29.618Z] [brain] 回答完成 id=queue-a session=session-9cef915cf478464f8f886c3567b7e26c 总耗时=5518ms 模型耗时=5517ms 排队=1ms finish=completed 字数=62"
+    },
+    {
+      "dir": "out",
+      "t": 37269,
+      "message": {
+        "type": "final",
+        "id": "queue-a",
+        "text": "上海是中国最大的经济中心城市，也是地处长江入海口的国际化大都市；黄浦江两岸既有外滩的老建筑，也有陆家嘴的摩天楼，繁华又包容。",
+        "sessionId": "session-9cef915cf478464f8f886c3567b7e26c",
+        "ms": 5518,
+        "answerMs": 5517,
+        "queueMs": 1,
+        "finishReason": "completed",
+        "ts": 1798359749618
+      }
+    },
+    {
+      "dir": "out",
+      "t": 37269,
+      "message": {
+        "type": "status",
+        "id": "queue-a",
+        "state": "done",
+        "detail": "回答完成",
+        "ms": 5518,
+        "sessionId": "session-9cef915cf478464f8f886c3567b7e26c"
+      }
+    },
+    {
+      "dir": "out",
+      "t": 37269,
+      "message": {
+        "type": "status",
+        "id": "queue-b",
+        "state": "thinking",
+        "detail": "Siri正在思考…"
+      }
+    },
+    {
+      "dir": "out",
+      "t": 37932,
+      "message": {
+        "type": "status",
+        "id": "queue-b",
+        "state": "answering",
+        "detail": "Siri正在回答…"
+      }
+    },
+    {
+      "dir": "out",
+      "t": 37932,
+      "message": {
+        "type": "final",
+        "id": "queue-b",
+        "text": "成都是四川省会，素有“天府之国”之称；这里生活节奏安逸，茶馆和火锅文化很出名，大熊猫也是这座城市的招牌。",
+        "sessionId": "session-9cef915cf478464f8f886c3567b7e26c",
+        "ms": 6179,
+        "answerMs": 663,
+        "queueMs": 5516,
+        "finishReason": "completed",
+        "ts": 1798359750281
+      }
+    },
+    {
+      "dir": "in",
+      "t": 37933,
+      "message": {
+        "type": "ask",
+        "id": "cancel-me",
+        "text": "请用大约五百字，详细讲讲杭州从古至今的历史，分阶段说清楚。"
+      }
+    },
+    {
+      "dir": "err",
+      "t": 37933,
+      "line": "[2026-12-27T08:22:30.281Z] [brain] 回答完成 id=queue-b session=session-9cef915cf478464f8f886c3567b7e26c 总耗时=6179ms 模型耗时=663ms 排队=5516ms finish=completed 字数=52"
+    },
+    {
+      "dir": "out",
+      "t": 37933,
+      "message": {
+        "type": "status",
+        "id": "queue-b",
+        "state": "done",
+        "detail": "回答完成",
+        "ms": 6179,
+        "sessionId": "session-9cef915cf478464f8f886c3567b7e26c"
+      }
+    },
+    {
+      "dir": "err",
+      "t": 37933,
+      "line": "[2026-12-27T08:22:30.283Z] [brain] 收到提问 id=cancel-me 字数=29 sessionId=(沿用当前) 队列长度=1"
+    },
+    {
+      "dir": "out",
+      "t": 37933,
+      "message": {
+        "type": "status",
+        "id": "cancel-me",
+        "state": "thinking",
+        "detail": "Siri正在思考…"
+      }
+    },
+    {
+      "dir": "in",
+      "t": 38290,
+      "message": {
+        "type": "cancel",
+        "id": "cancel-me"
+      }
+    },
+    {
+      "dir": "err",
+      "t": 38291,
+      "line": "[2026-12-27T08:22:30.640Z] [brain] 作废会话 session-9cef915cf478464f8f886c3567b7e26c（cancel），后续不再 resume，改开新对话"
+    },
+    {
+      "dir": "out",
+      "t": 38291,
+      "message": {
+        "type": "cancelled",
+        "id": "cancel-me",
+        "reason": "cancel"
+      }
+    },
+    {
+      "dir": "in",
+      "t": 38291,
+      "message": {
+        "type": "ask",
+        "id": "after-cancel",
+        "text": "用一句话说声你好。",
+        "sessionId": "session-9cef915cf478464f8f886c3567b7e26c"
+      }
+    },
+    {
+      "dir": "err",
+      "t": 38291,
+      "line": "[2026-12-27T08:22:30.641Z] [brain] 取消进行中的提问 id=cancel-me，关闭并重启大脑运行时"
+    },
+    {
+      "dir": "err",
+      "t": 38291,
+      "line": "[2026-12-27T08:22:30.641Z] [brain] 重置大脑运行时（cancel）；待关闭旧实例=1"
+    },
+    {
+      "dir": "out",
+      "t": 38292,
+      "message": {
+        "type": "status",
+        "id": "after-cancel",
+        "state": "warming",
+        "detail": "前面还有一问，Siri正在排队…"
+      }
+    },
+    {
+      "dir": "err",
+      "t": 38292,
+      "line": "[2026-12-27T08:22:30.642Z] [brain] 收到提问 id=after-cancel 字数=9 sessionId=session-9cef915cf478464f8f886c3567b7e26c 队列长度=1"
+    },
+    {
+      "dir": "err",
+      "t": 38662,
+      "line": "[2026-12-27T08:22:31.012Z] [brain] harness.close() 完成，用时 371ms"
+    },
+    {
+      "dir": "err",
+      "t": 38662,
+      "line": "[2026-12-27T08:22:31.012Z] [brain] 旧运行时已关闭（cancel）"
+    },
+    {
+      "dir": "err",
+      "t": 38662,
+      "line": "[2026-12-27T08:22:31.012Z] [brain] 唤醒大脑（restart:cancel）…"
+    },
+    {
+      "dir": "out",
+      "t": 38662,
+      "message": {
+        "type": "status",
+        "id": "after-cancel",
+        "state": "warming",
+        "detail": "正在等待Siri的大脑就绪…"
+      }
+    },
+    {
+      "dir": "out",
+      "t": 51385,
+      "message": {
+        "type": "ready",
+        "detail": "Siri大脑已就绪（sdk-preset · chat 预设 · deepseek-account / deepseek-flash）",
+        "profile": "sdk-preset",
+        "preset": "chat",
+        "provider": "deepseek-account",
+        "model": "deepseek-flash",
+        "reasoningEffort": "low",
+        "maxTokens": 2048,
+        "sessionId": null,
+        "warmMs": 12722,
+        "startupMs": 51010,
+        "pid": 23672,
+        "ts": 1798359763734
+      }
+    },
+    {
+      "dir": "err",
+      "t": 51385,
+      "line": "[2026-12-27T08:22:43.734Z] [brain] 就绪：Siri大脑已就绪（sdk-preset · chat 预设 · deepseek-account / deepseek-flash），本次启动握手 12722ms，进程启动到就绪 51010ms，pid=23672"
+    },
+    {
+      "dir": "err",
+      "t": 51385,
+      "line": "[2026-12-27T08:22:43.734Z] [brain] 忽略已作废的会话 session-9cef915cf478464f8f886c3567b7e26c，改用 (新会话)"
+    },
+    {
+      "dir": "out",
+      "t": 51385,
+      "message": {
+        "type": "status",
+        "id": "after-cancel",
+        "state": "warming",
+        "detail": "上一轮已经取消，正在开启新对话…"
+      }
+    },
+    {
+      "dir": "out",
+      "t": 51385,
+      "message": {
+        "type": "status",
+        "id": "after-cancel",
+        "state": "thinking",
+        "detail": "Siri正在思考…"
+      }
+    },
+    {
+      "dir": "out",
+      "t": 54880,
+      "message": {
+        "type": "status",
+        "id": "after-cancel",
+        "state": "answering",
+        "detail": "Siri正在回答…"
+      }
+    },
+    {
+      "dir": "err",
+      "t": 54880,
+      "line": "[2026-12-27T08:22:47.230Z] [brain] 回答完成 id=after-cancel session=session-58213d206ea54f2780e06c27222708ad 总耗时=16588ms 模型耗时=3495ms 排队=370ms finish=completed 字数=22 fallback=session-retired"
+    },
+    {
+      "dir": "out",
+      "t": 54880,
+      "message": {
+        "type": "final",
+        "id": "after-cancel",
+        "text": "你好，今天过得怎么样？有需要的话，随时叫我。",
+        "sessionId": "session-58213d206ea54f2780e06c27222708ad",
+        "ms": 16588,
+        "answerMs": 3495,
+        "queueMs": 370,
+        "finishReason": "completed",
+        "fallback": "session-retired",
+        "ts": 1798359767230
+      }
+    },
+    {
+      "dir": "out",
+      "t": 54880,
+      "message": {
+        "type": "status",
+        "id": "after-cancel",
+        "state": "done",
+        "detail": "回答完成",
+        "ms": 16588,
+        "sessionId": "session-58213d206ea54f2780e06c27222708ad"
+      }
+    },
+    {
+      "dir": "in",
+      "t": 54881,
+      "message": {
+        "type": "ask",
+        "id": "ns-interrupt",
+        "text": "请分别详细介绍中国的四大名著，每本至少两百字。"
+      }
+    },
+    {
+      "dir": "err",
+      "t": 54881,
+      "line": "[2026-12-27T08:22:47.231Z] [brain] 收到提问 id=ns-interrupt 字数=23 sessionId=(沿用当前) 队列长度=1"
+    },
+    {
+      "dir": "out",
+      "t": 54881,
+      "message": {
+        "type": "status",
+        "id": "ns-interrupt",
+        "state": "thinking",
+        "detail": "Siri正在思考…"
+      }
+    },
+    {
+      "dir": "in",
+      "t": 55246,
+      "message": {
+        "type": "cancel",
+        "id": "ns-interrupt"
+      }
+    },
+    {
+      "dir": "in",
+      "t": 55246,
+      "message": {
+        "type": "newSession",
+        "id": "new-session-1"
+      }
+    },
+    {
+      "dir": "err",
+      "t": 55246,
+      "line": "[2026-12-27T08:22:47.596Z] [brain] 作废会话 session-58213d206ea54f2780e06c27222708ad（cancel），后续不再 resume，改开新对话"
+    },
+    {
+      "dir": "out",
+      "t": 55246,
+      "message": {
+        "type": "cancelled",
+        "id": "ns-interrupt",
+        "reason": "cancel"
+      }
+    },
+    {
+      "dir": "err",
+      "t": 55247,
+      "line": "[2026-12-27T08:22:47.596Z] [brain] 取消进行中的提问 id=ns-interrupt，关闭并重启大脑运行时"
+    },
+    {
+      "dir": "err",
+      "t": 55247,
+      "line": "[2026-12-27T08:22:47.596Z] [brain] 重置大脑运行时（cancel）；待关闭旧实例=1"
+    },
+    {
+      "dir": "out",
+      "t": 55247,
+      "message": {
+        "type": "newSession",
+        "id": "new-session-1",
+        "sessionId": null,
+        "detail": "已开启新对话"
+      }
+    },
+    {
+      "dir": "err",
+      "t": 55248,
+      "line": "[2026-12-27T08:22:47.597Z] [brain] newSession id=new-session-1：已清空当前会话；打断进行中的提问并重启运行时"
+    },
+    {
+      "dir": "err",
+      "t": 55248,
+      "line": "[2026-12-27T08:22:47.597Z] [brain] 重置大脑运行时（newSession）；待关闭旧实例=0"
+    },
+    {
+      "dir": "out",
+      "t": 55248,
+      "message": {
+        "type": "session",
+        "id": "new-session-1",
+        "sessionId": null,
+        "detail": "已开启新对话"
+      }
+    },
+    {
+      "dir": "err",
+      "t": 55516,
+      "line": "[2026-12-27T08:22:47.866Z] [brain] harness.close() 完成，用时 270ms"
+    },
+    {
+      "dir": "err",
+      "t": 55516,
+      "line": "[2026-12-27T08:22:47.866Z] [brain] 旧运行时已关闭（cancel）"
+    },
+    {
+      "dir": "err",
+      "t": 55516,
+      "line": "[2026-12-27T08:22:47.866Z] [brain] 唤醒大脑（restart:newSession）…"
+    },
+    {
+      "dir": "out",
+      "t": 67247,
+      "message": {
+        "type": "ready",
+        "detail": "Siri大脑已就绪（sdk-preset · chat 预设 · deepseek-account / deepseek-flash）",
+        "profile": "sdk-preset",
+        "preset": "chat",
+        "provider": "deepseek-account",
+        "model": "deepseek-flash",
+        "reasoningEffort": "low",
+        "maxTokens": 2048,
+        "sessionId": null,
+        "warmMs": 11730,
+        "startupMs": 66872,
+        "pid": 23672,
+        "ts": 1798359779596
+      }
+    },
+    {
+      "dir": "in",
+      "t": 67247,
+      "message": {
+        "type": "ask",
+        "id": "after-new-session",
+        "text": "请用一句话介绍南京。"
+      }
+    },
+    {
+      "dir": "err",
+      "t": 67247,
+      "line": "[2026-12-27T08:22:59.596Z] [brain] 就绪：Siri大脑已就绪（sdk-preset · chat 预设 · deepseek-account / deepseek-flash），本次启动握手 11730ms，进程启动到就绪 66872ms，pid=23672"
+    },
+    {
+      "dir": "err",
+      "t": 67248,
+      "line": "[2026-12-27T08:22:59.597Z] [brain] 收到提问 id=after-new-session 字数=10 sessionId=(沿用当前) 队列长度=1"
+    },
+    {
+      "dir": "out",
+      "t": 67248,
+      "message": {
+        "type": "status",
+        "id": "after-new-session",
+        "state": "thinking",
+        "detail": "Siri正在思考…"
+      }
+    },
+    {
+      "dir": "out",
+      "t": 70745,
+      "message": {
+        "type": "status",
+        "id": "after-new-session",
+        "state": "answering",
+        "detail": "Siri正在回答…"
+      }
+    },
+    {
+      "dir": "err",
+      "t": 70745,
+      "line": "[2026-12-27T08:23:03.094Z] [brain] 回答完成 id=after-new-session session=session-5d4c3834230d4ed4943e556ebe4c42ee 总耗时=3497ms 模型耗时=3497ms 排队=0ms finish=completed 字数=56"
+    },
+    {
+      "dir": "out",
+      "t": 70745,
+      "message": {
+        "type": "final",
+        "id": "after-new-session",
+        "text": "南京是江苏的省会，也是中国“六朝古都”；这里既有厚重的历史遗迹，如明城墙、中山陵，也有今日繁华的现代都市气息。“",
+        "sessionId": "session-5d4c3834230d4ed4943e556ebe4c42ee",
+        "ms": 3497,
+        "answerMs": 3497,
+        "queueMs": 0,
+        "finishReason": "completed",
+        "ts": 1798359783094
+      }
+    },
+    {
+      "dir": "out",
+      "t": 70745,
+      "message": {
+        "type": "status",
+        "id": "after-new-session",
+        "state": "done",
+        "detail": "回答完成",
+        "ms": 3497,
+        "sessionId": "session-5d4c3834230d4ed4943e556ebe4c42ee"
+      }
+    },
+    {
+      "dir": "in",
+      "t": 70746,
+      "message": {
+        "type": "ask",
+        "id": "missing-session",
+        "text": "请用一句话说声早安。",
+        "sessionId": "session-does-not-exist-000000000000000000000000"
+      }
+    },
+    {
+      "dir": "err",
+      "t": 70746,
+      "line": "[2026-12-27T08:23:03.095Z] [brain] 收到提问 id=missing-session 字数=10 sessionId=session-does-not-exist-000000000000000000000000 队列长度=1"
+    },
+    {
+      "dir": "out",
+      "t": 70746,
+      "message": {
+        "type": "status",
+        "id": "missing-session",
+        "state": "warming",
+        "detail": "正在接上之前的对话…"
+      }
+    },
+    {
+      "dir": "err",
+      "t": 70839,
+      "line": "[2026-12-27T08:23:03.188Z] [brain] 会话 session-does-not-exist-000000000000000000000000 不存在（session \"session-does-not-exist-000000000000000000000000\" not found (-32603)），自动改为新对话"
+    },
+    {
+      "dir": "out",
+      "t": 70839,
+      "message": {
+        "type": "status",
+        "id": "missing-session",
+        "state": "warming",
+        "detail": "找不到之前的对话，已开始新对话…"
+      }
+    },
+    {
+      "dir": "out",
+      "t": 70839,
+      "message": {
+        "type": "status",
+        "id": "missing-session",
+        "state": "thinking",
+        "detail": "Siri正在思考…"
+      }
+    },
+    {
+      "dir": "out",
+      "t": 71811,
+      "message": {
+        "type": "status",
+        "id": "missing-session",
+        "state": "answering",
+        "detail": "Siri正在回答…"
+      }
+    },
+    {
+      "dir": "err",
+      "t": 71811,
+      "line": "[2026-12-27T08:23:04.161Z] [brain] 回答完成 id=missing-session session=session-7a694dbeb30b41e3bb183f8bc08cfd33 总耗时=1065ms 模型耗时=972ms 排队=0ms finish=completed 字数=25 fallback=session-not-found"
+    },
+    {
+      "dir": "out",
+      "t": 71811,
+      "message": {
+        "type": "final",
+        "id": "missing-session",
+        "text": "早安，今天周日，愿你睡到自然醒，再慢慢开始这一天。",
+        "sessionId": "session-7a694dbeb30b41e3bb183f8bc08cfd33",
+        "ms": 1065,
+        "answerMs": 972,
+        "queueMs": 0,
+        "finishReason": "completed",
+        "fallback": "session-not-found",
+        "ts": 1798359784161
+      }
+    },
+    {
+      "dir": "out",
+      "t": 71811,
+      "message": {
+        "type": "status",
+        "id": "missing-session",
+        "state": "done",
+        "detail": "回答完成",
+        "ms": 1065,
+        "sessionId": "session-7a694dbeb30b41e3bb183f8bc08cfd33"
+      }
+    },
+    {
+      "dir": "in",
+      "t": 71812,
+      "message": {
+        "type": "ping",
+        "id": "ping-end"
+      }
+    },
+    {
+      "dir": "out",
+      "t": 71812,
+      "message": {
+        "type": "pong",
+        "id": "ping-end",
+        "ok": true,
+        "ready": true,
+        "warming": false,
+        "busy": false,
+        "queued": 0,
+        "sessionId": "session-7a694dbeb30b41e3bb183f8bc08cfd33",
+        "profile": "sdk-preset",
+        "preset": "chat",
+        "provider": "deepseek-account",
+        "model": "deepseek-flash",
+        "reasoningEffort": "low",
+        "maxTokens": 2048,
+        "startupMs": 66872,
+        "uptimeMs": 71437,
+        "ts": 1798359784161
+      }
+    },
+    {
+      "dir": "err",
+      "t": 71815,
+      "line": "[2026-12-27T08:23:04.164Z] [brain] stdin 已关闭，开始退出"
+    },
+    {
+      "dir": "err",
+      "t": 71815,
+      "line": "[2026-12-27T08:23:04.164Z] [brain] 正在退出（code=0）…"
+    },
+    {
+      "dir": "err",
+      "t": 71815,
+      "line": "[2026-12-27T08:23:04.164Z] [brain] 重置大脑运行时（shutdown）；待关闭旧实例=1"
+    },
+    {
+      "dir": "err",
+      "t": 72072,
+      "line": "[2026-12-27T08:23:04.422Z] [brain] harness.close() 完成，用时 258ms"
+    },
+    {
+      "dir": "err",
+      "t": 72072,
+      "line": "[2026-12-27T08:23:04.422Z] [brain] 旧运行时已关闭（shutdown）"
+    },
+    {
+      "dir": "err",
+      "t": 72072,
+      "line": "[2026-12-27T08:23:04.422Z] [brain] 退出清理完成"
+    },
+    {
+      "dir": "meta",
+      "t": 72137,
+      "event": "exit",
+      "code": 0,
+      "signal": null
+    }
+  ],
+  "finalPing": {
+    "type": "pong",
+    "id": "ping-end",
+    "ok": true,
+    "ready": true,
+    "warming": false,
+    "busy": false,
+    "queued": 0,
+    "sessionId": "session-7a694dbeb30b41e3bb183f8bc08cfd33",
+    "profile": "sdk-preset",
+    "preset": "chat",
+    "provider": "deepseek-account",
+    "model": "deepseek-flash",
+    "reasoningEffort": "low",
+    "maxTokens": 2048,
+    "startupMs": 66872,
+    "uptimeMs": 71437,
+    "ts": 1798359784161
+  },
+  "exit": {
+    "code": 0,
+    "signal": null
+  },
+  "durationMs": 72164
+}

@@ -86,6 +86,7 @@ test('portal API end-to-end (isolated instance)', { timeout: 90000 }, async (t) 
   let r = await json('/api/health');
   assert.equal(r.res.status, 200);
   assert.equal(r.data.app, 'dock');
+  assert.equal(r.data.version, '2.0.0');
   r = await json('/api/me');
   assert.equal(r.data.authenticated, false);
   assert.equal(r.data.brand.name, '渡口');
@@ -96,8 +97,8 @@ test('portal API end-to-end (isolated instance)', { timeout: 90000 }, async (t) 
   assert.equal(r.res.status, 401);
   r = await json('/api/actions', { method: 'POST', body: { action: 'clock.restart' } });
   assert.equal(r.res.status, 401);
-  r = await json('/api/actions', { method: 'POST', body: { action: 'lingxi.launch' } });
-  assert.equal(r.res.status, 401, 'launching Lingxi requires a signed-in session');
+  r = await json('/api/actions', { method: 'POST', body: { action: 'siri.launch' } });
+  assert.equal(r.res.status, 401, 'launching Siri requires a signed-in session');
 
   // --- login: wrong key then right key ---
   r = await json('/api/auth/login', { method: 'POST', body: { key: 'DOCK-AAAA-BBBB-CCCC-DDDD' } });
@@ -134,9 +135,9 @@ test('portal API end-to-end (isolated instance)', { timeout: 90000 }, async (t) 
   assert.equal(scheduledByName.get('DSH-Auto-Update').triggerKind, 'weekly');
   assert.equal(scheduledByName.get('DSH-UPS-Watcher').control, 'tool');
   assert.equal(scheduledByName.get('DSH-UPS-Watcher').toolId, 'ups');
-  assert.equal(scheduledByName.get('DSH-Lingxi').control, 'tool');
-  assert.equal(scheduledByName.get('DSH-Lingxi').toolId, 'lingxi');
-  assert.equal(scheduledByName.get('DSH-Lingxi').triggerKind, 'logon');
+  assert.equal(scheduledByName.get('DSH-Siri').control, 'tool');
+  assert.equal(scheduledByName.get('DSH-Siri').toolId, 'siri');
+  assert.equal(scheduledByName.get('DSH-Siri').triggerKind, 'logon');
   assert.equal(scheduledByName.get('DSH-MianSheng-MorningReport').control, 'schedule');
   assert.equal(scheduledByName.get('DSH-MianSheng-MorningReport').triggerKind, 'daily');
   assert.equal(scheduledByName.get('DSH-MianSheng-BackgroundWatch').control, 'schedule');
@@ -164,16 +165,23 @@ test('portal API end-to-end (isolated instance)', { timeout: 90000 }, async (t) 
   assert.ok(upsTool);
   assert.equal(upsTool.power.targetId, 'ups');
   assert.equal(upsTool.settings.lowBatteryPercent, 30);
-  const lingxiTool = dashboard.tools.find((tool) => tool.id === 'lingxi');
-  assert.ok(lingxiTool, '灵犀 is exposed on the dashboard');
-  assert.equal(lingxiTool.en, 'LINGXI');
-  assert.equal(lingxiTool.category, 'desktop');
-  assert.equal(lingxiTool.power.targetId, 'lingxi');
-  assert.equal(typeof lingxiTool.power.on, 'boolean');
-  assert.equal(typeof lingxiTool.settings.autostartRegistered, 'boolean');
-  assert.equal(typeof lingxiTool.settings.autostartEnabled, 'boolean');
-  assert.deepEqual(lingxiTool.primary, { kind: 'action', id: 'lingxi.launch', payload: {}, label: lingxiTool.power.on ? '唤出灵犀' : '启动灵犀' });
-  assert.equal(dashboard.services.find((service) => service.id === 'lingxi').power.targetId, 'lingxi');
+  const siriTool = dashboard.tools.find((tool) => tool.id === 'siri');
+  assert.ok(siriTool, 'Siri is exposed on the dashboard');
+  assert.equal(siriTool.en, 'SIRI');
+  assert.equal(siriTool.category, 'desktop');
+  assert.equal(siriTool.power.targetId, 'siri');
+  assert.equal(typeof siriTool.power.on, 'boolean');
+  assert.equal(typeof siriTool.settings.autostartRegistered, 'boolean');
+  assert.equal(typeof siriTool.settings.autostartEnabled, 'boolean');
+  assert.equal(siriTool.icon, 'siri');
+  assert.match(siriTool.description, /语音唤醒说 Siri/);
+  assert.match(siriTool.description, /自动隐藏/);
+  assert.match(siriTool.description, /可扩展技能/);
+  assert.equal(dashboard.tools.find((tool) => tool.id === 'lingxi'), undefined, 'the legacy tool id is no longer exposed');
+  assert.deepEqual(siriTool.primary, { kind: 'action', id: 'siri.launch', payload: {}, label: siriTool.power.on ? '唤出 Siri' : '启动 Siri' });
+  assert.equal(dashboard.services.find((service) => service.id === 'siri').power.targetId, 'siri');
+  assert.equal(dashboard.services.find((service) => service.id === 'siri').name, 'Siri');
+  assert.equal(dashboard.services.find((service) => service.id === 'lingxi'), undefined);
   const dsh = dashboard.tools.find((tool) => tool.id === 'dsh');
   assert.ok(dsh.primary.url.startsWith('/go/dsh?via='));
   for (const entry of dsh.entries) {
@@ -212,10 +220,10 @@ test('portal API end-to-end (isolated instance)', { timeout: 90000 }, async (t) 
   // --- action endpoint validation (no live system mutation here) ---
   r = await json('/api/actions', { method: 'POST', cookie, body: { action: 'does.not.exist' } });
   assert.equal(r.res.status, 403, 'mutations without CSRF are rejected first');
-  r = await json('/api/actions', { method: 'POST', cookie, body: { action: 'lingxi.launch' } });
-  assert.equal(r.res.status, 403, 'launching Lingxi requires CSRF even with a valid session');
-  r = await json('/api/actions', { method: 'POST', cookie, body: { action: 'power.set', payload: { target: 'lingxi', on: true } } });
-  assert.equal(r.res.status, 403, 'the Lingxi power switch requires CSRF even with a valid session');
+  r = await json('/api/actions', { method: 'POST', cookie, body: { action: 'siri.launch' } });
+  assert.equal(r.res.status, 403, 'launching Siri requires CSRF even with a valid session');
+  r = await json('/api/actions', { method: 'POST', cookie, body: { action: 'power.set', payload: { target: 'siri', on: true } } });
+  assert.equal(r.res.status, 403, 'the Siri power switch requires CSRF even with a valid session');
   r = await json('/api/actions', { method: 'POST', cookie, csrf, body: { action: 'does.not.exist' } });
   assert.equal(r.res.status, 404);
   r = await json('/api/actions', { method: 'POST', cookie, csrf, body: { action: 'clock.override', payload: { level: 0.123 } } });
@@ -227,8 +235,8 @@ test('portal API end-to-end (isolated instance)', { timeout: 90000 }, async (t) 
   assert.equal(r.res.status, 400);
   r = await json('/api/actions', { method: 'POST', cookie, csrf, body: { action: 'power.set', payload: { target: 'dsh', on: 'yes' } } });
   assert.equal(r.res.status, 400, 'switch state must be a boolean and must not touch DSH');
-  r = await json('/api/actions', { method: 'POST', cookie, csrf, body: { action: 'power.set', payload: { target: 'lingxi', on: 'yes' } } });
-  assert.equal(r.res.status, 400, 'the Lingxi switch must reject non-boolean values before touching any process');
+  r = await json('/api/actions', { method: 'POST', cookie, csrf, body: { action: 'power.set', payload: { target: 'siri', on: 'yes' } } });
+  assert.equal(r.res.status, 400, 'the Siri switch must reject non-boolean values before touching any process');
   r = await json('/api/actions', { method: 'POST', cookie, csrf, body: { action: 'tool.saveSettings', payload: { tool: 'clock', settings: { overrideMinutes: 5 } } } });
   assert.equal(r.res.status, 400);
   assert.match(r.data.error, /15–480/);

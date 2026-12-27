@@ -11,7 +11,7 @@ $taskNames = @(
   'DSH-Web-GUI',
   'DSH-Web-LAN-TLS',
   'DSH-UPS-Watcher',
-  'DSH-Lingxi',
+  'DSH-Siri',
   'DSH-WeChat-Bridge',
   'DSH-DeskClock',
   'DSH-DeskClock-Watchdog',
@@ -99,7 +99,7 @@ function Get-Snapshot {
     # Only process families that the portal's service detection or cleanup logic
     # actually needs. Enumerating ~280 unrelated processes every refresh was pure
     # overhead (and made the JSON payload much larger than necessary).
-    $wanted = @('node.exe', 'pythonw.exe', 'python.exe', 'powershell.exe', 'pwsh.exe', 'DeskClockHost.exe', 'LaunchHidden.exe', 'Receiver.exe', 'GPU Tweak III.exe', 'LenovoOrGLance.exe', 'ThrottleStop.exe', 'PayGuard.exe', 'wscript.exe', 'Lingxi.exe', 'electron.exe')
+    $wanted = @('node.exe', 'pythonw.exe', 'python.exe', 'powershell.exe', 'pwsh.exe', 'DeskClockHost.exe', 'LaunchHidden.exe', 'Receiver.exe', 'GPU Tweak III.exe', 'LenovoOrGLance.exe', 'ThrottleStop.exe', 'PayGuard.exe', 'wscript.exe', 'Siri.exe', 'electron.exe')
     $procFilter = ($wanted | ForEach-Object { "Name='$_'" }) -join ' OR '
     $result.processes = @(Get-CimInstance Win32_Process -Filter $procFilter | ForEach-Object {
       [ordered]@{
