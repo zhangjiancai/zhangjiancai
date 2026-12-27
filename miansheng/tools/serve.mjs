@@ -249,6 +249,24 @@ async function handleApi(req, res, url) {
     return true;
   }
 
+  if (p === '/api/morning/report' && req.method === 'POST') {
+    if (!sameOrigin(req)) {
+      sendJson(res, 403, { ok: false, code: 'bad_origin', error: '只允许同源页面归档报告' });
+      return true;
+    }
+    try {
+      const body = await readBody(req, 16 * 1024 * 1024);
+      const saved = background.archiveReport(body?.report, 'foreground');
+      sendJson(res, 200, { ok: true, ...saved });
+    } catch (err) {
+      sendJson(res, Number(err?.status) || 500, {
+        ok: false, code: err?.code || 'archive_error',
+        error: String(err?.message || '报告归档失败').slice(0, 300)
+      });
+    }
+    return true;
+  }
+
   if (p.startsWith('/api/')) {
     if (p === '/api/wechat/status' && req.method === 'GET') {
       if (!wechat) { sendJson(res, 200, { ok: false, enabled: false, configured: false, error: '微信推送已在配置里关闭' }); return true; }

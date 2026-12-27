@@ -481,13 +481,14 @@ portal/
 
 **1.2.1 使用提醒**：要省心，睡前先点一次「开始今晚」完成麦克风授权，之后保持眠声页面打开；到通常上床时间后自动开始。页面不可见、关页、锁屏或未授权时不会触发；起床后仍需手动点「结束」。
 
-**2026-12-26 追加：眠声早间报告（新增第 26 个自建计划任务）**
+**2026-12-26 追加、2026-12-27 改为合并完整报告：眠声早间报告**
 
 - **计划任务**：`DSH-MianSheng-MorningReport`，每天 **09:00** 经 `LaunchHidden` 启动 `D:\zjc20\Documents\deepseek\sleep-app\tools\morning-report.mjs`；已加入渡口“定时服务”目录（`control: schedule`、`triggerKind: daily`、`canRun: true`），可单独启停和“立即发送早间报告”，不属于眠声本机服务开关。
-- **工作方式**：读本机 `WatchBridge`（Mi Fitness 云）最近 3 天记录，只选起床时间在今天、≥60 分钟的主睡眠（忽略午睡/旧记录）；当天未同步时最多等待 180 分钟（每 120 秒重试），再读米家卧室环境（失败不阻塞），生成 1080×1400 PNG 手表睡眠简报 + ≤480 字摘要，经微信桥推送。因为不依赖浏览器守夜录音，图片和摘要都明确写“无声音记录 / 不含打鼾、异响与声压分析”；要完整声音报告仍需在眠声页面录音并结束。
-- **状态与日志**：`sleep-app\logs\morning-report-state.json`（`lastSentDay` 去重）、`sleep-app\logs\morning-report.log`、`sleep-app\logs\morning-report-<日期>.png`、`sleep-app\logs\wechat-outbox\`。微信 `context_token` 不新鲜时摘要写进 `wechat-bridge\.state\outbox\`，等用户下一条消息补发。
+- **工作方式（合并版）**：后台守夜起床结束时把声音报告与片段入队 `/api/background/report` 并归档到 `logs\background\archive\`；早间任务读取本机 `WatchBridge`（Mi Fitness 云）最近 3 天记录，只选起床时间在今天、≥60 分钟的主睡眠（忽略午睡/旧记录），当天未同步时最多等待 180 分钟（每 120 秒重试）。手表同步后，用 `src/morning-merge.js` 把归档声音报告与手表分期重新融合（`fuseWatch`）、重算评分/建议/可信度，再通过 `tools/render-report.mjs`（临时页面 + headless Chrome + `report-image.js`）生成 1080×2204/2104 完整报告 PNG，摘要用 `buildWechatSummary`，经微信桥**只发一次**；合并版会放回待导入队列，前台页面用含手表的版本覆盖仅声音版。
+- **回退**：当天没有任何声音报告时，退化为读米家环境并生成 1080×1400 手表睡眠简报（明确写“无声音记录 / 不含打鼾、异响与声压分析”）；有声音报告但到截止时间手表仍未同步时发声音报告；前台今天已发过（归档带 `wechatSentAt`）则早间任务跳过。后台 worker 不再在结束时单独推微信，前台手动结束在中午前且未融合手表时也先归档等早间合并。
+- **状态与日志**：`sleep-app\logs\morning-report-state.json`（`lastSentDay` 去重、`lastMode=merged` 表示已合并发送）、`sleep-app\logs\morning-report.log`、`sleep-app\logs\morning-report-<日期>.png`、`sleep-app\logs\background\archive\`、`sleep-app\logs\wechat-outbox\`。微信 `context_token` 不新鲜时摘要写进 `wechat-bridge\.state\outbox\`，等用户下一条消息补发。
 - **配置与注册**：`integration.json` 可放 `morningReport: { enabled, time, waitMinutes, pollSeconds, minDurationMin }`（`tools\install-morning-report-task.ps1 -At "HH:mm"` 改触发时间，`-Status` / `-Start` / `-Uninstall`）。手动验证 `node tools\morning-report.mjs --dry-run --no-wait` / `--force --no-wait`。
-- **验证**：2026-12-26 实测发送成功（03:36–10:44、睡眠 7 小时 5 分、效率 94%、深睡 44/浅睡 249/REM 132/清醒 3 分），计划任务手工触发返回 0 且当日去重生效；眠声测试 44/44 通过，渡口测试 26/26 通过（原 25 + 新任务统计更新）。
+- **验证**：2026-12-26 手表简报回退路径发送成功；2026-12-27 实测声音报告（01:00–08:30，`night_my4o0fof_wqwbpq`）与 11:31 同步的手表记录（02:36–10:42）合并为一份完整报告（overlap 354 分钟，1080×2204 PNG 294,569 字节）并只发送这一份，状态 `lastMode=merged`；眠声测试 54/54 通过（原 50 + 合并/归档 4），渡口测试 26/26 通过（定时服务目录覆盖 27 个任务）。
 
 > 注：上面 2026-12-24 写的“不新增 Windows 计划任务”仅描述当时状态；2026-12-26 的眠声早间报告是唯一新增项。
 

@@ -12,7 +12,7 @@
 这轮把睡眠窗口自动守夜从“页面里的定时器”改成真正独立的本机后台任务：
 
 1. **后台自动守夜**：Windows 登录自启守护进程 `DSH-MianSheng-BackgroundWatch`。到「通常上床」自动启动独立无头 Chrome 加载眠声并收音，到「通常起床」自动结束、分析并导出报告。**不需要眠声页面保持打开或在前台，也不依赖页面麦克风授权；关页、切后台、锁屏都不影响，到点自动结束。** 30 分钟宽限只用于守护进程/电脑晚起后的补启。
-2. **报告自动送达**：后台守夜报告与可选片段经本机服务 `logs/background/reports/` 排队；眠声页面下次打开（或已开着时每 15 秒）自动导入浏览器 IndexedDB，出现在历史和报告页。后台结束时也会按「报告自动发微信」设置自动推送。
+2. **报告自动送达并合并手表**：后台守夜报告与可选片段经本机服务 `logs/background/reports/` 排队，同时归档到 `logs/background/archive/`；眠声页面下次打开（或已开着时每 15 秒）自动导入浏览器 IndexedDB，出现在历史和报告页。**后台结束时不单独发微信**：早间任务等 Mi Fitness 手表睡眠同步后，把声音报告与手表分期/环境融合成一份完整报告，只推送一次（2026-12-27 调整）。
 3. **一套作息、无页面依赖**：后台设置是本机权威来源，新设备/新浏览器打开先采用它，避免默认时间反向覆盖；页面设置改动即时同步。手动在页面开始守夜会登记前台 lease，后台自动避让，不重复开录。
 4. **界面去掉旧限制**：首页与设置不再要求“保持此页打开、在前台、已授权、起床手动结束”；提示改为“到 01:00 自动开始，到 08:30 自动结束并生成报告”。
 5. **1.2.1 已有功能保留**：极简界面、个人声音小模型、可信度四因子、手表融合、极简报告/历史/设置，以及手表+环境早间微信报告。
@@ -47,7 +47,7 @@ cd D:\zjc20\Documents\deepseek\sleep-app
 .\start-sleep.cmd
 # 或只起服务：npm start
 # 本机地址：http://127.0.0.1:8778/
-  npm test                    # 当前 50 项，约 2 秒
+  npm test                    # 当前 54 项，约 2 秒
 node tools/check-integrations.mjs   # 会真实读取米家和手表云（可能刷新 token）
 ```
 
@@ -72,7 +72,7 @@ node tools/check-integrations.mjs   # 会真实读取米家和手表云（可能
 
 1. 在**这台 Windows 电脑**上设好「通常上床 / 通常起床」，打开「到睡眠窗口自动开始」。当前为 01:00 / 08:30。
 2. 电脑保持开机并已登录该 Windows 用户、眠声本机服务运行即可；不需要打开眠声页面，也不需要让手机留在守夜页。
-3. 01:00 到点，后台自动用电脑默认麦克风开始守夜；08:30 自动结束、分析并导出报告，按设置自动发微信。
+3. 01:00 到点，后台自动用电脑默认麦克风开始守夜；08:30 自动结束、分析并导出报告；随后早间任务等手表睡眠同步，把声音报告和手表数据合并成一份完整报告发微信。
 4. 早上打开眠声网页（电脑或手机均可），报告会自动进入该浏览器的历史和报告页；片段也会一起导入。
 
 ### 手动守夜（页面方式，仍保留）
@@ -89,12 +89,12 @@ node tools/check-integrations.mjs   # 会真实读取米家和手表云（可能
 设置 → 作息 → 「到睡眠窗口自动开始」。打开后由 Windows 计划任务 `DSH-MianSheng-BackgroundWatch` 的守护进程负责：
 
 - **到点自动开始**：在「通常上床」时刻自动启动；最多晚 30 分钟仍补启（供电脑刚唤醒/服务刚恢复时使用），超过窗口等下一晚。例如设 23:00，23:00–23:30 内开始，23:30 之后不补录。同一个“日期 + 目标上床时间”只自动开始一次。
-- **起床自动结束**：从开始后一直录到「通常起床」时刻，到点自动停止、flush 特征、分析、生成完整声音报告（可融合手表与米家环境），并自动尝试发微信（若开启自动推送）。不再需要在守夜页手动点「结束」。
+- **起床自动结束**：从开始后一直录到「通常起床」时刻，到点自动停止、flush 特征、分析、生成声音报告并归档回传（不单独发微信）；早间任务会等手表睡眠同步后再合并成一份完整报告统一发送。不再需要在守夜页手动点「结束」。
 - **不依赖页面**：守护进程通过 `LaunchHidden` 在已登录的 Windows 用户会话内常驻，后台实际录音者是独立 profile 的无头 Chrome（`?worker=1`），使用电脑默认麦克风和自己预授权的权限。因此眠声页面可以关闭、切到后台、电脑锁屏；不会使用手机麦克风，也不需要手机页面保持打开。登录自启 + 每 5 分钟看门狗保持守护进程常驻。
-- **报告自动汇入**：后台结束前把报告和可选片段通过本机 `POST /api/background/report` 写入 `logs/background/reports/`。当前页面每 15 秒检查一次，有新报告就保存进浏览器 IndexedDB 并确认；未开页面时留到下次打开自动导入。前台只导入，不重复推送，不会漏掉微信已在后台发送的报告。
+- **报告自动汇入**：后台结束前把报告和可选片段通过本机 `POST /api/background/report` 写入 `logs/background/reports/`，同时归档到 `logs/background/archive/`（前台 ack 后归档仍保留，供早间合并使用）。当前页面每 15 秒检查一次，有新报告就保存进浏览器 IndexedDB 并确认；未开页面时留到下次打开自动导入。若页面先导入了仅声音版，早间任务合并后把新版放回队列，页面会自动用含手表分期的完整版覆盖。
 - **前台手动避让**：页面手动开始守夜会向 `/api/background/lease` 发 30 秒心跳（5 分钟过期）；后台此时不自动开始。若两边恰好重叠，后台会先结束并导出部分报告，让前台手动这段继续；不会整晚双录。
 - **设置同步**：`logs/background/settings.json`（不入库）是后台作息的权威来源。页面启动先采用它，页面内修改作息/片段/环境/微信自动推送等设置后立即回写；新设备或新浏览器打开不会用本地默认时间覆盖。后台每次开始时重新读取，保证使用最新设置。个人声音模型和样本仍只在原浏览器内，后台默认使用规则基线。
-- **微信发送**：后台结束并导出报告后调用和页面相同的 `/api/wechat/report` 通道，需要本机微信桥已登录且 iLink `context_token` 新鲜；失败不影响报告留待页面导入。
+- **微信发送**：后台不再单独推送；由早间任务在手表记录同步后合并声音 + 手表 + 环境，调用 `/api/wechat/report` 只发一份完整报告（`tools/render-report.mjs` 用临时页面 + headless Chrome 画图，确保与页面报告一致）。早间任务失败不影响报告留待页面导入。
 
 安装、查看和手动控制：
 
@@ -238,7 +238,7 @@ analyzeNight → 入睡/夜醒/构成/时段/干扰 → fuseWatch → sleepScore
 - 报告页「发到微信」按钮：对真实报告和示例报告都可手动触发；示例的图片与摘要都会标「示例 · 非真实记录」。
 - 设置里 `autoPushWechat` 默认开：仅对真实报告在生成后自动推一次；示例不自动推。没有微信桥配置时会弹出明确错误，不反复重试。
 - 发送时按钮显示「发送中…」，成功/失败都 toast。
-- **每天早间定时报告**（2026-12-26 新增，见 8.4）：不依赖浏览器守夜，用 Mi Fitness 手表睡眠 + 米家卧室环境生成手表睡眠简报图与摘要，每天固定时间推微信。
+- **每天早间定时报告**（2026-12-26 新增、2026-12-27 改为合并版，见 8.4）：等待当天手表睡眠同步，把后台/前台的声音报告与手表/环境融合成一份完整报告，每天只推一次；没有声音报告时才退化为手表睡眠简报。
 
 ### 8.2 数据怎么流动
 
@@ -255,9 +255,9 @@ analyzeNight → 入睡/夜醒/构成/时段/干扰 → fuseWatch → sleepScore
 - 解决：在微信里给桥接发 `/status` 或任意消息，再回到报告页重发即可；如果仍失败，检查微信桥进程和配对状态。无需改代码或重启眠声服务。
 - 微信发送后的副本在 `logs/wechat-outbox/`，已 gitignore。
 
-### 8.4 每日早间微信报告（定时任务，2026-12-26）
+### 8.4 每日早间微信报告（定时任务；2026-12-27 改为合并完整报告）
 
-之前眠声只在浏览器里结束录音、生成报告的那一刻才尝试自动推送；如果前一晚没有在页面里生成报告（关页/锁屏/未录音/忘记点结束），或者推送时 iLink `context_token` 已过期，微信就收不到任何东西。现在新增了独立的早间报告任务：
+之前的问题：后台守夜在起床时间（08:30）结束时手表记录通常还没同步，于是先推一份“仅声音”完整报告；11:31 手表同步后早间任务又单独推一份手表简报/摘要，用户会先后收到两份拆开的报告。2026-12-27 起改为**等手表睡眠同步后合并成一份完整报告，只发一次**：
 
 - **计划任务**：`DSH-MianSheng-MorningReport`，每天 **09:00** 由 `LaunchHidden.exe` 隐藏启动 `node tools/morning-report.mjs`（登录用户会话内运行，不需要管理员）。注册/修改/查看：
 
@@ -268,19 +268,21 @@ analyzeNight → 入睡/夜醒/构成/时段/干扰 → fuseWatch → sleepScore
   powershell -ExecutionPolicy Bypass -File tools\install-morning-report-task.ps1 -Uninstall
   ```
 
-- **取数**：调本机 `WatchBridge`（Mi Fitness 云）取最近 3 天记录，只选“起床时间在今天（本地日）、时长 ≥60 分钟”的主睡眠，忽略午睡和昨天的旧记录；当天记录还没同步时，在 `waitMinutes`（默认 180 分钟）内每 `pollSeconds`（默认 120 秒）重试，拿到才发，不会拿昨晚旧数据凑数。再读取米家卧室温湿度/光照（失败不阻塞）。
-- **内容**：生成 1080×1400 的深色 PNG 报告卡（整夜睡眠分期时间线、深睡/浅睡/REM/清醒分钟与占比、入睡耗时、夜醒次数、心率/血氧/呼吸、卧室当前环境）和 ≤480 字摘要，经本机微信桥发到已配对用户。因为没有当晚的声音录音，图片与摘要都会明确标注“无声音记录 / 不含打鼾、异响与声压分析”，不伪造声音指标。
-- **去重与失败**：`logs/morning-report-state.json` 记录 `lastSentDay`，每天只发一次；`logs/morning-report.log` 记运行日志；PNG 副本在 `logs/morning-report-<日期>.png` 与 `logs/wechat-outbox/`。如果 iLink 返回 `context_token` 不新鲜，会把文字摘要写入 `wechat-bridge/.state/outbox/`，等你下一条微信消息时由桥接补发（这是 iLink 只允许近期有用户入站消息才能主动推送的限制）。
-- **配置**：可选 `integration.json` 的 `morningReport`（示例见 `integration.example.json`）：`{ enabled, time, waitMinutes, pollSeconds, minDurationMin }`；`time` 只给安装脚本参考，实际触发时间由计划任务决定，改时间用 `-At "HH:mm"` 重新注册。`enabled=false` 时脚本直接退出。环境变量 `MIANSHENG_MORNING_WAIT_MINUTES` / `MIANSHENG_MORNING_POLL_SECONDS` 可临时覆盖等待与轮询。
+- **声音报告归档**：后台守夜结束时把报告和片段通过 `POST /api/background/report` 入队并**同时归档**到 `logs/background/archive/<id>.json`；前台手动生成/恢复的报告也会 `POST /api/morning/report` 归档（`/api/wechat/report` 发送成功后回写 `wechatSentAt`）。前台页面导入并 ack 只删待导入队列，不删归档。
+- **等待手表并合并**：早间任务调 `WatchBridge`（Mi Fitness 云）取最近 3 天记录，只选“起床时间在今天（本地日）、时长 ≥60 分钟”的主睡眠；当天记录未同步时在 `waitMinutes`（默认 180 分钟）内每 `pollSeconds`（默认 120 秒）重试。拿到手表记录且今天的归档声音报告存在时，用 `src/morning-merge.js` 的 `mergeNightReport` 重新 `fuseWatch`（只覆盖与录音重合的手表段；短录音不会吞掉整晚），重算 `sleepScore` / `buildAdvice` / `compareWithSubjective` / `applyConfidence`，清掉“手表未同步”提示，再由 `tools/render-report.mjs` 用临时页面 + headless Chrome 调用 `src/report-image.js` 画出 1080×2204/2104 完整报告 PNG，摘要用 `buildWechatSummary`，经本机微信桥**只发一次**。
+- **回退规则**：① 当天完全没有声音报告（后台守夜关闭/失败）→ 发 1080×1400 手表睡眠简报（读米家环境），明确标注“无声音记录 / 不含打鼾、异响与声压分析”；② 有声音报告但到截止时间手表仍未同步 → 发该声音报告（不伪造手表融合）；③ 今天的完整报告已由前台手动发过（归档带今天 `wechatSentAt`）→ 早间任务不重复发；④ 手表已同步但暂时没有声音报告时再等 2 分钟确认，避免和后台报告入队竞争。
+- **不再拆开发**：后台 worker 不再在结束时自动推微信；前台手动结束且自动推送开启时，若还没有手表融合并且当前在中午 12 点前，也会先归档、提示“等手表同步后由早间任务合并发送”，不单独推一份仅声音版。合并成功后把新版放回 `/api/background/reports` 队列（保留 clips），页面会覆盖已有的仅声音版报告。
+- **去重与失败**：`logs/morning-report-state.json` 记录 `lastSentDay`/`lastMode`（`merged` / `sound-only` / `watch-only` / `foreground`），每天只发一次；`logs/morning-report.log` 记运行日志；PNG 在 `logs/morning-report-<日期>.png` 与 `logs/wechat-outbox/`。如果 iLink 返回 `context_token` 不新鲜，把文字摘要写入 `wechat-bridge/.state/outbox/`，等你下一条微信消息时由桥接补发（iLink 只允许近期有用户入站消息时主动推送）。
+- **配置**：可选 `integration.json` 的 `morningReport`：`{ enabled, time, waitMinutes, pollSeconds, minDurationMin }`；`time` 只给安装脚本参考，实际触发时间由计划任务决定，改时间用 `-At "HH:mm"` 重新注册。环境变量 `MIANSHENG_MORNING_WAIT_MINUTES` / `MIANSHENG_MORNING_POLL_SECONDS` 可临时覆盖。`tools/render-report.mjs` 要求眠声本机服务（默认 `http://127.0.0.1:8778`，可用 `MIANSHENG_SLEEP_URL` 覆盖）在运行。
 - **手动验证**：
 
   ```powershell
-  node tools\morning-report.mjs --dry-run --no-wait   # 只生成 logs/morning-report-preview.png 与预览摘要
+  node tools\morning-report.mjs --dry-run --no-wait   # 生成 logs/morning-report-preview.png（合并或简报）与摘要，不发送
   node tools\morning-report.mjs --force --no-wait     # 忽略今天已发过去重，立即发一次
   node tools\morning-report.mjs --wait-minutes 30     # 只等 30 分钟手表同步
   ```
 
-- **与完整声音报告的关系**：早间报告只覆盖手表与环境数据，不包含打鼾/异响/声压。1.3.0 起完整声音报告由后台守夜在起床时自动生成并另行推送；早间任务仍按固定时间独立发送手表简报。2026-12-26 实测：生成并发送 `2026-12-26` 报告（03:36–10:44、睡眠 7 小时 5 分、效率 94%）成功；计划任务手工触发返回 0 且去重生效。
+- **实测（2026-12-27）**：昨晚后台守夜 01:00–08:30 生成声音报告（`night_my4o0fof_wqwbpq`），11:31 手表主睡眠 02:36–10:42 同步；早间任务合并成功（`fuseWatch` overlap，重合 354 分钟，手表睡眠 354 分钟，声音事件/打鼾/异响/声压都在），生成 1080×2204 PNG（294,569 字节）并只发送这一份合并报告，状态 `lastMode=merged`。2026-12-26 的手表简报回退路径此前也已实测成功；`npm test` 54 项通过（新增合并/归档 4 项）。
 
 ---
 
@@ -313,7 +315,7 @@ analyzeNight → 入睡/夜醒/构成/时段/干扰 → fuseWatch → sleepScore
 
 ```powershell
 npm test
-# 2026-12-26：50 项通过（原 44 项 + 后台守夜决策/存储/界面 6 项）
+# 2026-12-27：54 项通过（原 50 项 + 早间合并/归档/候选选择 4 项）
 ```
 
 覆盖：
@@ -326,6 +328,7 @@ npm test
 - 睡眠窗口：就寝前/准时/30 分钟宽限/超时/同晚去重/跨午夜/起床边界；后台守护决策在起床点自动 stop 并标记 handled、关闭开关立即 stop；设置/首页不再出现旧的页面/授权/不自动结束限制。
 - 后台存储：版本化设置归一化与范围校验、报告与片段持久化/校验/确认、前台 lease 过期、守护状态超时判定、守护 recording 元数据往返；后台报告/片段导入通过新临时浏览器实测。
 - 早间报告：只选今天主睡眠（忽略午睡/昨天）、摘要与图片明确“无声音记录”、无环境/无心率降级、SVG 卡片关键内容与兜底色块。
+- 早间合并与归档：声音报告 + 后同步手表重新融合并重算分数/建议/可信度、幂等重算、无重合拒绝且不改原报告；候选只选今天非示例报告；后台队列 ack 不删归档、前台归档不进待导入队列。
 
 浏览器/CDP 实测：
 - 1440×1000 首页、示例报告、设置；390×844 首页、报告、设置：截图在 `shots/new-*.png`，无横向溢出、无 JS 异常。
@@ -355,11 +358,13 @@ sleep-app/
 │  ├─ background.js                                # 后台设置/状态/报告/lease 同源客户端
 │  ├─ report-image.js  report-summary.js  wechat.js  # PNG、摘要、推送客户端
 │  ├─ morning-report.js                          # 早间手表睡眠报告模型、摘要与 SVG
+│  ├─ morning-merge.js                           # 声音报告 + 手表记录合并/重算/候选选择
 ├─ tools/
 │  ├─ serve.mjs  wechat.mjs  mijia.mjs  watch.mjs  watch_bridge.py
 │  ├─ background-watch.mjs  background-store.mjs  background-config.mjs
 │  ├─ install-background-watch-task.ps1            # 后台守夜登录自启+5分钟看门狗
 │  ├─ morning-report.mjs  install-morning-report-task.ps1  # 每日早间报告与定时任务
+│  ├─ render-report.mjs                            # Node 侧用临时页面+headless Chrome 画完整报告 PNG
 │  ├─ check-integrations.mjs  cdp.mjs  make-fixture.mjs  make-icons.mjs
 │  ├─ https-proxy.mjs  start-lan-https.ps1  make-lan-cert.ps1
 ├─ tests/

@@ -118,16 +118,16 @@ export const SCHEDULED_META = Object.freeze({
   },
   'DSH-MianSheng-MorningReport': {
     displayName: '眠声早间报告',
-    description: '每天 09:00 读取 Mi Fitness 手表睡眠与米家环境并推送到微信。',
+    description: '每天 09:00 等手表睡眠同步后，把声音报告与手表/环境合并成一份完整报告推送到微信。',
     longDescription:
-      '由眠声的 tools\\install-morning-report-task.ps1 注册，每天 09:00 经 LaunchHidden 启动 node tools\\morning-report.mjs：等待当天主睡眠记录同步（最长约 3 小时），生成手表睡眠简报 PNG 与摘要，经微信桥发给已配对用户；没有当晚声音录音时明确标注不含打鼾/异响分析。可在渡口单独启停与立即运行；它不依赖眠声 8778 本机服务，也不受眠声服务开关影响。',
+      '由眠声的 tools\\install-morning-report-task.ps1 注册，每天 09:00 经 LaunchHidden 启动 node tools\\morning-report.mjs：等待当天主睡眠记录同步（最长约 3 小时），把后台/前台归档的声音报告与手表分期重新融合、重算评分并生成完整报告 PNG（声音+手表+环境）只发一次；没有声音报告时才退回手表睡眠简报（明确标注无声音记录）。可在渡口单独启停与立即运行；画完整报告图需要眠声 8778 本机服务在运行，任务本身不受眠声服务开关影响。',
     scheduleText: '每天 09:00',
     group: 'core', icon: 'clock', tone: 'indigo', control: 'schedule', triggerKind: 'daily', canRun: true,
     runLabel: '立即发送早间报告',
     runConfirm: '立即运行一次眠声早间报告？会读取手表与米家数据并通过微信桥推送到你的微信；当天已经发过时脚本会自动跳过。',
     offConfirm: '停用后每天 09:00 不再自动生成和推送眠声早间报告；手表、米家与本机眠声服务不受影响，仍可在眠声页面手动生成完整报告。',
     safety: '只读取 Mi Fitness 与米家云数据，写眠声 logs/ 与微信桥 outbox；不会修改浏览器里的录音或报告。',
-    note: '改触发时间用眠声 tools\\install-morning-report-task.ps1 -At "HH:mm" 重新注册；状态在 sleep-app\\logs\\morning-report-state.json，日志在 sleep-app\\logs\\morning-report.log。',
+    note: '改触发时间用眠声 tools\\install-morning-report-task.ps1 -At "HH:mm" 重新注册；状态在 sleep-app\\logs\\morning-report-state.json（lastMode=merged 表示已合并发送），声音报告归档在 sleep-app\\logs\\background\\archive\\，日志在 sleep-app\\logs\\morning-report.log。',
     logPath: 'sleep-app\\logs\\morning-report.log',
   },
   'DSH-MianSheng-BackgroundWatch': {

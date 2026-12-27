@@ -6,6 +6,7 @@ import path from 'node:path';
 
 export const MANUAL_LEASE_TTL_MS = 5 * 60 * 1000;
 const MAX_REPORT_BYTES = 12 * 1024 * 1024;
+const ARCHIVE_KEEP_DAYS = 30;
 const CLOCK_RE = /^([01]?\d|2[0-3]):([0-5]\d)$/;
 
 function storeError(status, code, message) {
@@ -159,10 +160,12 @@ export class BackgroundStore {
     this.daemonFile = path.join(this.dir, 'daemon-state.json');
     this.leaseFile = path.join(this.dir, 'lease.json');
     this.reportsDir = path.join(this.dir, 'reports');
+    this.archiveDir = path.join(this.dir, 'archive');
   }
 
   ensure() {
     fs.mkdirSync(this.reportsDir, { recursive: true });
+    fs.mkdirSync(this.archiveDir, { recursive: true });
   }
 
   _read(file, fallback = null) {
@@ -279,7 +282,54 @@ export class BackgroundStore {
       throw storeError(413, 'report_too_large', '后台报告及片段超过容量限制');
     }
     this._write(path.join(this.reportsDir, `${id}.json`), payload);
+    // 额外保留一份归档：前台页面导入并 ack 后，早间合并任务仍能拿到声音报告与手表合并。
+    this.archiveReport(payload.report, 'background');
     return { id, receivedAt: payload.receivedAt, clips: cleanedClips.length };
+  }
+
+  /** 归档一份已完成的报告，不进入前台待导入队列。 */
+  archiveReport(report, source = 'foreground') {
+    const id = validateReport(report);
+    const payload = {
+      report: { ...report, id, isDemo: false },
+      source: cleanText(source, 40) || 'foreground',
+      archivedAt: this.now()
+    };
+    const raw = JSON.stringify(payload);
+    if (Buffer.byteLength(raw) > MAX_REPORT_BYTES) {
+      throw storeError(413, 'report_too_large', '报告超过归档容量限制');
+    }
+    this.ensure();
+    this._write(path.join(this.archiveDir, `${id}.json`), payload);
+    this.pruneArchive();
+    return { id, archivedAt: payload.archivedAt };
+  }
+
+  listArchivedReports() {
+    let files = [];
+    try { files = fs.readdirSync(this.archiveDir).filter((f) => f.endsWith('.json')); } catch { return []; }
+    const out = [];
+    for (const name of files) {
+      const id = cleanId(name.slice(0, -5));
+      if (!id) continue;
+      const payload = this._read(path.join(this.archiveDir, name));
+      if (!payload?.report?.id) continue;
+      out.push(payload);
+    }
+    return out.sort((a, b) => (a.archivedAt || 0) - (b.archivedAt || 0));
+  }
+
+  pruneArchive() {
+    const cutoff = this.now() - ARCHIVE_KEEP_DAYS * 24 * 3600 * 1000;
+    try {
+      for (const name of fs.readdirSync(this.archiveDir)) {
+        if (!name.endsWith('.json')) continue;
+        const file = path.join(this.archiveDir, name);
+        try {
+          if (fs.statSync(file).mtimeMs < cutoff) fs.unlinkSync(file);
+        } catch { /* ignore one file */ }
+      }
+    } catch { /* archive dir may not exist yet */ }
   }
 
   listReports() {

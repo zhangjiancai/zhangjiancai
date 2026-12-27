@@ -77,6 +77,15 @@ export function postBackgroundReport(report, clips = []) {
   }, 30000);
 }
 
+/** 前台手动结束/恢复的报告也归档给本机服务，供早间任务等待手表后合并发送。 */
+export function postMorningReportCandidate(report) {
+  return jsonFetch('./api/morning/report', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ report })
+  }, 30000);
+}
+
 export function setForegroundLease(payload) {
   return jsonFetch('./api/background/lease', {
     method: 'POST',

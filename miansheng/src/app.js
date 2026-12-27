@@ -22,7 +22,7 @@ import { renderReportPng } from './report-image.js';
 import { buildWechatSummary } from './report-summary.js';
 import {
   isBackgroundWorker, fetchBackgroundStatus, fetchBackgroundSettings, saveBackgroundSettings,
-  fetchBackgroundReports, acknowledgeBackgroundReport, postBackgroundReport,
+  fetchBackgroundReports, acknowledgeBackgroundReport, postBackgroundReport, postMorningReportCandidate,
   setForegroundLease, clearForegroundLeaseSoon, BACKGROUND_SETTING_KEYS
 } from './background.js?v=1.3.0';
 
@@ -785,16 +785,19 @@ async function finishSleep(subjective = null) {
     if (state.workerMode) {
       state.backgroundWatch = session.backgroundWatch || state.backgroundWatch;
       await exportBackgroundReport(report);
-      if (state.settings.autoPushWechat) {
-        try { await pushReportToWechat(report, { auto: true }); } catch (e) { console.warn('background wechat push failed', e); }
-        const latest = state.sessions.find((s) => s.id === report.id) || report;
-        await exportBackgroundReport(latest);
-      }
+      // 不在这里单独推微信：早间任务会等 Mi Fitness 手表睡眠记录同步后，
+      // 把声音报告与手表/环境合并成一份完整报告再发送，避免先发一份仅声音版本。
     } else {
       navigate(`#/report/${report.id}`);
       toast('报告整理好了。');
+      try { await postMorningReportCandidate(report); } catch (e) { console.warn('archive report candidate failed', e); }
       if (state.settings.autoPushWechat) {
-        setTimeout(() => { pushReportToWechat(report, { auto: true }).catch(() => {}); }, 350);
+        const canPushNow = !!report.watch || state.settings.useWatchSleep === false || new Date().getHours() >= 12;
+        if (canPushNow) {
+          setTimeout(() => { pushReportToWechat(report, { auto: true }).catch(() => {}); }, 350);
+        } else {
+          toast('报告已保存；等手表睡眠同步后由早间任务合并成完整报告再发微信。');
+        }
       }
       refreshBackgroundState({ importReports: false }).catch(() => {});
     }
@@ -1671,6 +1674,13 @@ async function importBackgroundReports() {
           imported = true;
         }
       }
+      if (existing && report.watch && !existing.watch) {
+        // 早间任务在手表同步后把同一份报告合并更新，覆盖之前的仅声音版本。
+        const updated = { ...existing, ...report, subjective: report.subjective ?? existing.subjective ?? null };
+        await store.saveSession(updated);
+        state.sessions = [updated, ...state.sessions.filter((s) => s.id !== report.id)];
+        imported = true;
+      }
       for (const clip of item.clips || []) {
         if (await store.getClip(clip.id)) continue;
         const binary = atob(clip.dataBase64);
@@ -1954,6 +1964,7 @@ async function pushReportToWechat(report, { auto = false } = {}) {
       await store.saveSession(stored);
       const idx = state.sessions.findIndex((s) => s.id === stored.id);
       if (idx >= 0) state.sessions[idx] = stored;
+      try { await postMorningReportCandidate(stored); } catch { /* 归档失败不影响手动发送 */ }
     }
     toast(report.isDemo ? '示例报告已发到微信，已标注“示例”。' : '睡眠报告已发到微信。');
     return { ok: true, ...result };
