@@ -98,6 +98,62 @@ export function buildSpectrumView(runtime, options, context = null) {
   };
 }
 
+// Lingxi is a small always-available desktop companion: its primary button
+// launches it, or summons the already-running Electron instance again. The
+// login autostart task is reported separately from the live process so a
+// missing task is never presented as a working on/off switch.
+export function buildLingxiView(runtime) {
+  const l = runtime?.lingxi || {};
+  const running = Boolean(l.running);
+  const known = runtime?.snapshotOk !== false;
+  const primary = { kind: 'action', id: 'lingxi.launch', payload: {}, label: running ? '唤出灵犀' : '启动灵犀' };
+
+  if (!known) {
+    return {
+      runtime: { tone: 'idle', label: '状态未知', detail: '主机状态采集暂时不可用，请稍后刷新重试；仍可尝试启动或唤出灵犀。' },
+      entries: [],
+      primary,
+    };
+  }
+
+  const taskRegistered = Boolean(l.taskRegistered);
+  const taskEnabled = Boolean(l.taskEnabled) && taskRegistered;
+  const autostartText = !taskRegistered ? '登录自启未安装' : taskEnabled ? '登录自启已启用' : '登录自启已停用';
+  if (running) {
+    return {
+      runtime: {
+        tone: 'ok',
+        label: '运行中',
+        detail: `住在屏幕边缘的桌面灵伴正在运行 · ${autostartText}${l.variant === 'dev' ? ' · 开发回退实例（Electron）' : ''}`,
+      },
+      entries: [],
+      primary,
+    };
+  }
+  if (taskEnabled) {
+    return {
+      runtime: {
+        tone: 'warn',
+        label: '未运行',
+        detail: 'DSH-Lingxi 登录自启已启用，但灵犀进程不在运行；点击右侧开关可重新启动。',
+      },
+      entries: [],
+      primary,
+    };
+  }
+  return {
+    runtime: {
+      tone: 'idle',
+      label: taskRegistered ? '已关闭' : '未启动',
+      detail: taskRegistered
+        ? '灵犀已关闭，登录自启已停用；点击开关或“启动灵犀”即可重新开启。'
+        : '灵犀尚未运行；未找到 DSH-Lingxi 计划任务，登录自启未安装。仍可先启动使用，运行 lingxi\\scripts\\install.ps1 可注册登录自启。',
+    },
+    entries: [],
+    primary,
+  };
+}
+
 export function buildTools(runtime, preferences, services = null, context = null) {
   const options = loadToolOptions();
   const settingsMap = buildToolSettings(runtime);
@@ -255,6 +311,10 @@ export function buildTools(runtime, preferences, services = null, context = null
         entries: [],
         primary: { kind: 'route', label: '查看更新计划', route: '#/services' },
       };
+    }
+
+    if (base.id === 'lingxi') {
+      return { ...common, ...buildLingxiView(runtime) };
     }
 
     return common;

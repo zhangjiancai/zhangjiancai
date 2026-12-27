@@ -109,5 +109,9 @@ export function buildToolSettings(runtime) {
     wechat: { maxChars: readWechatMaxChars() },
     ups: readUpsConfig(),
     updates: {},
+    lingxi: {
+      autostartRegistered: Boolean(runtime?.lingxi?.taskRegistered),
+      autostartEnabled: Boolean(runtime?.lingxi?.taskEnabled),
+    },
   };
 }

@@ -1,0 +1,206 @@
+{
+  "orb-480": {
+    "idle": {
+      "frames": 189,
+      "avgMs": 16.66,
+      "fps": 60,
+      "p50": 16.7,
+      "p95": 17.2,
+      "p99": 19.3,
+      "maxMs": 19.7,
+      "over20ms": 0,
+      "over34ms": 0
+    },
+    "listening": {
+      "frames": 189,
+      "avgMs": 16.66,
+      "fps": 60,
+      "p50": 16.7,
+      "p95": 17.7,
+      "p99": 19.2,
+      "maxMs": 23,
+      "over20ms": 1,
+      "over34ms": 0
+    },
+    "recognizing": {
+      "frames": 189,
+      "avgMs": 16.67,
+      "fps": 60,
+      "p50": 16.7,
+      "p95": 16.8,
+      "p99": 17,
+      "maxMs": 19.1,
+      "over20ms": 0,
+      "over34ms": 0
+    },
+    "thinking": {
+      "frames": 189,
+      "avgMs": 16.67,
+      "fps": 60,
+      "p50": 16.7,
+      "p95": 16.8,
+      "p99": 16.9,
+      "maxMs": 17,
+      "over20ms": 0,
+      "over34ms": 0
+    },
+    "speaking": {
+      "frames": 189,
+      "avgMs": 16.67,
+      "fps": 60,
+      "p50": 16.7,
+      "p95": 16.8,
+      "p99": 17,
+      "maxMs": 17,
+      "over20ms": 0,
+      "over34ms": 0
+    },
+    "error": {
+      "frames": 189,
+      "avgMs": 16.66,
+      "fps": 60,
+      "p50": 16.7,
+      "p95": 16.8,
+      "p99": 17,
+      "maxMs": 17.2,
+      "over20ms": 0,
+      "over34ms": 0
+    }
+  },
+  "veil-520x700@2x": {
+    "idle": {
+      "frames": 189,
+      "avgMs": 16.75,
+      "fps": 59.7,
+      "p50": 16.7,
+      "p95": 18,
+      "p99": 20.6,
+      "maxMs": 34.8,
+      "over20ms": 2,
+      "over34ms": 1
+    },
+    "listening": {
+      "frames": 189,
+      "avgMs": 16.66,
+      "fps": 60,
+      "p50": 16.6,
+      "p95": 18.2,
+      "p99": 18.8,
+      "maxMs": 20.8,
+      "over20ms": 1,
+      "over34ms": 0
+    },
+    "recognizing": {
+      "frames": 189,
+      "avgMs": 17.02,
+      "fps": 58.8,
+      "p50": 16.8,
+      "p95": 18.5,
+      "p99": 32.9,
+      "maxMs": 34,
+      "over20ms": 5,
+      "over34ms": 0
+    },
+    "thinking": {
+      "frames": 189,
+      "avgMs": 17.73,
+      "fps": 56.4,
+      "p50": 16.7,
+      "p95": 31.5,
+      "p99": 37.3,
+      "maxMs": 47.1,
+      "over20ms": 11,
+      "over34ms": 5
+    },
+    "speaking": {
+      "frames": 189,
+      "avgMs": 16.66,
+      "fps": 60,
+      "p50": 16.7,
+      "p95": 18.4,
+      "p99": 19.3,
+      "maxMs": 19.4,
+      "over20ms": 0,
+      "over34ms": 0
+    },
+    "error": {
+      "frames": 189,
+      "avgMs": 16.66,
+      "fps": 60,
+      "p50": 16.6,
+      "p95": 18.1,
+      "p99": 19.1,
+      "maxMs": 20.9,
+      "over20ms": 1,
+      "over34ms": 0
+    }
+  },
+  "orb-300(1.25x)": {
+    "idle": {
+      "frames": 189,
+      "avgMs": 16.84,
+      "fps": 59.4,
+      "p50": 16.8,
+      "p95": 20.6,
+      "p99": 31.6,
+      "maxMs": 36,
+      "over20ms": 11,
+      "over34ms": 1
+    },
+    "listening": {
+      "frames": 189,
+      "avgMs": 16.67,
+      "fps": 60,
+      "p50": 16.6,
+      "p95": 20.1,
+      "p99": 21.4,
+      "maxMs": 25.6,
+      "over20ms": 10,
+      "over34ms": 0
+    },
+    "recognizing": {
+      "frames": 189,
+      "avgMs": 16.66,
+      "fps": 60,
+      "p50": 16.8,
+      "p95": 19.7,
+      "p99": 20.5,
+      "maxMs": 21.6,
+      "over20ms": 4,
+      "over34ms": 0
+    },
+    "thinking": {
+      "frames": 189,
+      "avgMs": 17.19,
+      "fps": 58.2,
+      "p50": 16.6,
+      "p95": 21,
+      "p99": 35.3,
+      "maxMs": 42.7,
+      "over20ms": 16,
+      "over34ms": 2
+    },
+    "speaking": {
+      "frames": 189,
+      "avgMs": 16.84,
+      "fps": 59.4,
+      "p50": 16.8,
+      "p95": 19.9,
+      "p99": 29.6,
+      "maxMs": 31.5,
+      "over20ms": 9,
+      "over34ms": 0
+    },
+    "error": {
+      "frames": 189,
+      "avgMs": 16.67,
+      "fps": 60,
+      "p50": 16.7,
+      "p95": 19,
+      "p99": 20,
+      "maxMs": 24.2,
+      "over20ms": 1,
+      "over34ms": 0
+    }
+  }
+}

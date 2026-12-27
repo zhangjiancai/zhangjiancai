@@ -20,6 +20,7 @@ const ups = await import('../src/ups.mjs');
 const secureContext = await import('../src/secure-context.mjs');
 const tools = await import('../src/tools.mjs');
 const services = await import('../src/services.mjs');
+const lingxi = await import('../src/lingxi.mjs');
 
 test.after(() => {
   try {
@@ -30,7 +31,7 @@ test.after(() => {
 });
 
 test('catalog is internally consistent', () => {
-  assert.equal(catalog.TOOLS.length, 9);
+  assert.equal(catalog.TOOLS.length, 10);
   const ids = catalog.TOOLS.map((tool) => tool.id);
   assert.equal(new Set(ids).size, ids.length);
   for (const tool of catalog.TOOLS) {
@@ -40,6 +41,16 @@ test('catalog is internally consistent', () => {
     assert.ok(Array.isArray(tool.tags) && tool.tags.length >= 3);
   }
   assert.deepEqual(catalog.TOOL_IDS, ids);
+  const lx = catalog.getTool('lingxi');
+  assert.ok(lx, '灵犀 is registered as the tenth tool');
+  assert.equal(lx.name, '灵犀');
+  assert.equal(lx.en, 'LINGXI');
+  assert.equal(lx.category, 'desktop');
+  assert.equal(lx.icon, 'lingxi');
+  assert.equal(lx.tone, 'indigo');
+  assert.match(lx.longDescription, /DSH/);
+  assert.ok(lx.capabilities.some((item) => /SenseVoice/.test(item)));
+  assert.equal(catalog.TOOLS[catalog.TOOLS.length - 1].id, 'lingxi', 'new tools are appended to preserve existing order');
 });
 
 test('runtime generates a persistent access key, session secret, and default preferences', () => {
@@ -162,7 +173,7 @@ test('pinned tools keep catalog order and unknown ids are rejected', () => {
 });
 
 test('power metadata covers every tool plus the LAN HTTPS entry', () => {
-  const expected = ['dsh', 'lan-tls', 'wechat', 'clock', 'lockbright', 'dexcast', 'sleep', 'spectrum', 'updates', 'ups'];
+  const expected = ['dsh', 'lan-tls', 'wechat', 'clock', 'lockbright', 'dexcast', 'sleep', 'spectrum', 'updates', 'ups', 'lingxi'];
   assert.deepEqual([...power.POWER_TARGETS].sort(), [...expected].sort());
   for (const target of expected) {
     const meta = power.POWER_META[target];
@@ -178,6 +189,7 @@ test('power metadata covers every tool plus the LAN HTTPS entry', () => {
     dexcast: { running: true },
     sleep: { running: false },
     ups: { running: true },
+    lingxi: { running: true },
     taskByName: new Map([
       ['DSH-Winget-AutoUpdate', { registered: true, enabled: true }],
       ['DSH-Auto-Update', { registered: true, enabled: true }],
@@ -191,6 +203,9 @@ test('power metadata covers every tool plus the LAN HTTPS entry', () => {
   assert.equal(states.spectrum, true);
   assert.equal(states.updates, true);
   assert.equal(states.ups, true);
+  assert.equal(states.lingxi, true, 'the Lingxi power state follows its live process');
+  runtime.lingxi.running = false;
+  assert.equal(power.getPowerStates(runtime, options).lingxi, false);
   runtime.taskByName.get('DSH-Auto-Update').enabled = false;
   assert.equal(power.getPowerStates(runtime, options).updates, false, 'either update task being off closes the shared tool');
   runtime.taskByName.get('DSH-Auto-Update').enabled = true;
@@ -259,9 +274,9 @@ test('tool option defaults are normalized and bounded', () => {
   assert.equal(clamped.dexcast.warmTimeoutSec, 600);
 });
 
-test('scheduled catalogue covers all 27 custom tasks with safe control classes', () => {
-  assert.equal(scheduled.SCHEDULED_ORDER.length, 27);
-  assert.equal(new Set(scheduled.SCHEDULED_ORDER).size, 27);
+test('scheduled catalogue covers all 28 custom tasks with safe control classes', () => {
+  assert.equal(scheduled.SCHEDULED_ORDER.length, 28);
+  assert.equal(new Set(scheduled.SCHEDULED_ORDER).size, 28);
   const controls = {};
   const groups = {};
   for (const name of scheduled.SCHEDULED_ORDER) {
@@ -277,8 +292,8 @@ test('scheduled catalogue covers all 27 custom tasks with safe control classes',
     controls[meta.control] = (controls[meta.control] || 0) + 1;
     groups[meta.group] = (groups[meta.group] || 0) + 1;
   }
-  assert.deepEqual(controls, { self: 1, tool: 10, service: 1, schedule: 11, readonly: 4 });
-  assert.deepEqual(groups, { core: 12, desktop: 3, maintenance: 6, startup: 6 });
+  assert.deepEqual(controls, { self: 1, tool: 11, service: 1, schedule: 11, readonly: 4 });
+  assert.deepEqual(groups, { core: 13, desktop: 3, maintenance: 6, startup: 6 });
   const runnable = scheduled.SCHEDULED_ORDER.filter((name) => scheduled.SCHEDULED_META[name].canRun);
   assert.equal(runnable.length, 11);
   assert.ok(runnable.includes('Dell-Thermal-Quiet'));
@@ -287,6 +302,9 @@ test('scheduled catalogue covers all 27 custom tasks with safe control classes',
   assert.ok(runnable.includes('DSH-MianSheng-BackgroundWatch'));
   assert.equal(scheduled.SCHEDULED_META['DSH-Auto-Update-Once'].canRun, undefined);
   assert.equal(scheduled.SCHEDULED_META['DSH-RDP-Keeper'].control, 'readonly');
+  assert.equal(scheduled.SCHEDULED_META['DSH-Lingxi'].control, 'tool');
+  assert.equal(scheduled.SCHEDULED_META['DSH-Lingxi'].toolId, 'lingxi');
+  assert.equal(scheduled.SCHEDULED_META['DSH-Lingxi'].triggerKind, 'logon');
 });
 
 test('scheduled task normalization separates task state from live helper processes', () => {
@@ -327,6 +345,9 @@ test('scheduled task normalization separates task state from live helper process
   assert.equal(scheduled.normalizeScheduledTask({ name: 'DSH-DeskClock', registered: true, enabled: true, state: 'Ready', lastResult: 0 }, [{ name: 'DeskClockHost.exe', cmd: '' }]).active, true);
   assert.equal(scheduled.SCHEDULED_META['DSH-UPS-Watcher'].toolId, 'ups');
   assert.equal(scheduled.taskHasLiveProcess('DSH-UPS-Watcher', [{ name: 'pwsh.exe', cmd: 'pwsh -File D:\\mijia\\ups\\ups-watcher.ps1' }]), true);
+  assert.equal(scheduled.taskHasLiveProcess('DSH-Lingxi', [{ name: 'Lingxi.exe', cmd: '"D:\\zjc20\\Documents\\computer\\lingxi\\dist\\Lingxi-win32-x64\\Lingxi.exe" --autostart' }]), true);
+  assert.equal(scheduled.taskHasLiveProcess('DSH-Lingxi', [{ name: 'electron.exe', cmd: '"D:\\zjc20\\Documents\\computer\\lingxi\\node_modules\\electron\\dist\\electron.exe" "D:\\zjc20\\Documents\\computer\\lingxi"' }]), true);
+  assert.equal(scheduled.taskHasLiveProcess('DSH-Lingxi', [{ name: 'electron.exe', cmd: '"C:\\OtherApp\\electron.exe" .' }]), false, 'other Electron applications are not Lingxi');
   assert.equal(scheduled.taskHasLiveProcess('DSH-MianSheng-BackgroundWatch', [{ name: 'node.exe', cmd: 'node D:\\zjc20\\Documents\\deepseek\\sleep-app\\tools\\background-watch.mjs' }]), true);
 });
 
@@ -412,4 +433,69 @@ test('spectrum availability follows the current secure context and offers a sign
   assert.equal(disabled.runtime.label, '已关闭');
   assert.equal(disabled.primary, null);
   assert.deepEqual(disabled.entries, []);
+});
+
+test('LINGXI launch helpers prefer the packaged exe, fall back to Electron, and match only Lingxi processes', () => {
+  const dir = 'D:\\zjc20\\Documents\\computer\\lingxi';
+  const packaged = `${dir}\\dist\\Lingxi-win32-x64\\Lingxi.exe`;
+  const dev = `${dir}\\node_modules\\electron\\dist\\electron.exe`;
+  const present = (...files) => (file) => files.includes(file);
+
+  assert.deepEqual(
+    lingxi.resolveLingxiLaunch({ dir, packagedExe: packaged, devExe: dev, exists: present(packaged, dev) }),
+    { mode: 'packaged', exe: packaged, args: [], cwd: dir },
+    'packaged build always wins, with no --autostart argument so the launch animation plays',
+  );
+  assert.deepEqual(
+    lingxi.resolveLingxiLaunch({ dir, packagedExe: packaged, devExe: dev, exists: present(dev) }),
+    { mode: 'dev', exe: dev, args: [dir], cwd: dir },
+    'development fallback points Electron at the Lingxi project directory',
+  );
+  assert.equal(lingxi.resolveLingxiLaunch({ dir, packagedExe: packaged, devExe: dev, exists: () => false }), null);
+
+  assert.equal(lingxi.LINGXI_TASK, 'DSH-Lingxi');
+  assert.equal(lingxi.isLingxiProcess({ name: 'Lingxi.exe', cmd: `"${packaged}" --autostart` }, dir), true);
+  assert.equal(lingxi.isLingxiProcess({ name: 'Lingxi.exe', cmd: '' }, dir), true, 'packaged exe without a command line is still Lingxi');
+  assert.equal(lingxi.isLingxiProcess({ name: 'electron.exe', cmd: `"${dev}" "${dir}"` }, dir), true);
+  assert.equal(lingxi.isLingxiProcess({ name: 'electron.exe', cmd: '"C:\\OtherApp\\electron.exe" .' }, dir), false, 'unrelated Electron processes are never matched');
+  assert.equal(lingxi.isLingxiProcess({ name: 'electron.exe', cmd: '' }, dir), false);
+  assert.equal(lingxi.isLingxiProcess({ name: 'node.exe', cmd: `"${dir}\\src\\brain.mjs"` }, dir), false);
+  assert.equal(lingxi.isLingxiProcess({ name: 'Lingxi.exe', cmd: '"D:\\other\\Lingxi.exe"' }, dir), false);
+  assert.equal(lingxi.isLingxiProcess({ name: 'notepad.exe', cmd: dir }, dir), false);
+  assert.equal(lingxi.isLingxiProcess({ name: 'electron.exe', cmd: `"${dir}2\\node_modules\\electron\\dist\\electron.exe" .` }, dir), false, 'sibling folders with the same prefix do not match');
+  assert.equal(lingxi.isLingxiProcess({ name: 'lingxi.EXE', cmd: `"${packaged.toUpperCase()}"` }, dir), true, 'Windows paths match case-insensitively');
+  assert.equal(lingxi.isLingxiProcess({ name: 'electron.exe', cmd: `"${dev.replaceAll('\\', '/')}" "${dir.replaceAll('\\', '/')}"` }, dir), true, 'forward-slash command lines match too');
+});
+
+test('LINGXI tool view reports process and autostart state without faking a switch', () => {
+  const running = tools.buildLingxiView({ snapshotOk: true, lingxi: { running: true, variant: 'packaged', taskRegistered: true, taskEnabled: true } });
+  assert.equal(running.runtime.tone, 'ok');
+  assert.equal(running.runtime.label, '运行中');
+  assert.match(running.runtime.detail, /登录自启已启用/);
+  assert.deepEqual(running.primary, { kind: 'action', id: 'lingxi.launch', payload: {}, label: '唤出灵犀' });
+
+  const devRunning = tools.buildLingxiView({ snapshotOk: true, lingxi: { running: true, variant: 'dev', taskRegistered: false, taskEnabled: false } });
+  assert.equal(devRunning.runtime.label, '运行中');
+  assert.match(devRunning.runtime.detail, /开发回退实例/);
+  assert.match(devRunning.runtime.detail, /登录自启未安装/);
+
+  const enabledButStopped = tools.buildLingxiView({ snapshotOk: true, lingxi: { running: false, taskRegistered: true, taskEnabled: true } });
+  assert.equal(enabledButStopped.runtime.tone, 'warn');
+  assert.equal(enabledButStopped.runtime.label, '未运行');
+  assert.equal(enabledButStopped.primary.label, '启动灵犀');
+
+  const notInstalled = tools.buildLingxiView({ snapshotOk: true, lingxi: { running: false, taskRegistered: false, taskEnabled: false } });
+  assert.equal(notInstalled.runtime.label, '未启动');
+  assert.match(notInstalled.runtime.detail, /install\.ps1/);
+  assert.equal(notInstalled.primary.id, 'lingxi.launch');
+
+  const disabled = tools.buildLingxiView({ snapshotOk: true, lingxi: { running: false, taskRegistered: true, taskEnabled: false } });
+  assert.equal(disabled.runtime.label, '已关闭');
+  assert.doesNotMatch(disabled.runtime.detail, /install\.ps1/);
+
+  const unknown = tools.buildLingxiView({ snapshotOk: false, lingxi: {} });
+  assert.equal(unknown.runtime.label, '状态未知');
+  assert.equal(unknown.primary.id, 'lingxi.launch');
+
+  assert.deepEqual(tools.buildLingxiView({ snapshotOk: true, lingxi: { running: false, variant: 'dev' } }).entries, []);
 });

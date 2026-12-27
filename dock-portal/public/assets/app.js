@@ -2323,6 +2323,12 @@ function toolSettingsFieldsHTML(tool) {
       <small>UPS 放电时，剩余电量低于此值会发送一次“UPS 电量低”米家通知；10–90。保存时若守护正在运行会自动重启它。</small>
     </label>`;
   }
+  if (tool.id === 'lingxi') {
+    const autostart = s.autostartRegistered
+      ? (s.autostartEnabled ? '已启用（DSH-Lingxi）' : '已停用（DSH-Lingxi 已注册）')
+      : '未安装（没有找到 DSH-Lingxi 计划任务）';
+    return `<div class="settings-readonly"><strong>${esc(tool.runtime.label)}</strong><p>${esc(tool.runtime.detail || '')}</p><p>登录自启：${esc(autostart)}。总开关会启用或停用 DSH-Lingxi 并启动或退出灵犀；“启动灵犀 / 唤出灵犀”按钮只负责启动与重新浮现。${s.autostartRegistered ? '' : '可运行 lingxi\\scripts\\install.ps1 注册计划任务。'}</p></div>`;
+  }
   return `<div class="settings-readonly"><strong>${esc(tool.runtime.label)}</strong><p>${esc(tool.runtime.detail || '自动更新没有额外可保存选项。')}</p><p>使用上方的总开关同时启用或停用应用更新与 DSH 更新；关闭不会执行或回滚任何升级。</p></div>`;
 }
 
@@ -2335,13 +2341,14 @@ const TOOL_SETTINGS_NOTES = {
   wechat: '保存时如果桥接正在运行，会自动重启它；正在进行中的微信会话会短暂中断。',
   ups: '低电量阈值写入 mijia\\ups\\config.json；保存时若 UPS 守护正在运行会自动重启它以立即生效。',
   updates: '总开关同时控制每周的 winget 应用更新和 DSH 更新；DSH 更新前会先编译与冒烟测试，失败会回滚。',
+  lingxi: '灵犀没有额外可保存选项；开关管理 DSH-Lingxi 登录自启与进程，启动与唤出使用工具卡按钮。',
 };
 
 function toolSettingsHTML(tool) {
   const s = tool.settings || {};
   const busy = Boolean(state.ui.busyAction);
   const saveBusy = state.ui.busyAction === `settings:${tool.id}`;
-  const canSave = tool.id !== 'updates';
+  const canSave = tool.id !== 'updates' && tool.id !== 'lingxi';
   return `<div class="overlay-layer drawer-layer settings-sheet-layer">
     <button type="button" class="overlay-backdrop" data-ui="close-tool-settings" aria-label="关闭工具设置遮罩" tabindex="-1"></button>
     <aside class="drawer settings-drawer card tone-${esc(tool.tone)}" role="dialog" aria-modal="true" aria-labelledby="tool-settings-title" tabindex="-1">

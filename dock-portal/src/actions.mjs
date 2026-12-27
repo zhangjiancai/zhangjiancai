@@ -41,6 +41,7 @@ import { POWER_META, POWER_TARGETS } from './power.mjs';
 import { CRITICAL_WINDOWS_SERVICES, decorateWindowsServices } from './win-services.mjs';
 import { SCHEDULED_META, normalizeScheduledTask } from './scheduled.mjs';
 import { readUpsConfig, writeUpsConfig } from './ups.mjs';
+import { isLingxiProcess, resolveLingxiLaunch, LINGXI_TASK } from './lingxi.mjs';
 
 export class ActionError extends Error {
   constructor(message, status = 400) {
@@ -67,6 +68,7 @@ const ACTION_LABELS = Object.freeze({
   'autostart.set': '更改开机自启',
   'power.set': '切换工具开关',
   'tool.saveSettings': '保存工具设置',
+  'lingxi.launch': '启动 / 唤出灵犀',
   'winservice.control': '管理 Windows 服务',
   'schedule.set': '管理定时服务',
 });
@@ -273,6 +275,7 @@ const isLockWatchdogProc = (p) => /LockBright[\\/].*watchdog\.py/i.test(p.cmd ||
 const isDexGateProc = (p) => /powershell|pwsh/i.test(p.name || '') && /dexcast-service\.ps1/i.test(p.cmd || '');
 const isLanProxyProc = (p) => /lan-tls[\\/]proxy\.mjs/i.test(p.cmd || '');
 const isUpsWatcherProc = (p) => /powershell|pwsh/i.test(p.name || '') && /ups-watcher\.ps1/i.test(p.cmd || '');
+const isLingxiProc = (p) => isLingxiProcess(p, PATHS.lingxiDir);
 
 async function probeDsh() {
   let url = 'http://127.0.0.1:3080/';
@@ -338,6 +341,62 @@ function launchLanTlsDirect() {
     ['--tag=lan-tls-portal', '--no-wait', '--', process.execPath, PATHS.lanTlsProxy],
     PATHS.lanTlsDir,
   );
+}
+
+async function spawnLingxi(spec) {
+  let child;
+  let spawnError = null;
+  let exitCode = null;
+  let exitSignal = null;
+  try {
+    child = spawn(spec.exe, spec.args, {
+      cwd: spec.cwd,
+      detached: true,
+      windowsHide: true,
+      stdio: 'ignore',
+    });
+  } catch (error) {
+    throw new ActionError(`无法启动灵犀：${error.message}`, 502);
+  }
+  child.on('error', (error) => { spawnError = error; });
+  child.on('exit', (code, signal) => {
+    exitCode = code;
+    exitSignal = signal;
+  });
+  child.unref();
+  // A second Electron instance hands its request to the running app and exits
+  // with code 0 almost immediately. Any non-zero exit or spawn error means the
+  // launch/summon request was not delivered.
+  await sleep(700);
+  if (spawnError) throw new ActionError(`无法启动灵犀：${spawnError.message}`, 502);
+  if (exitCode !== null && exitCode !== 0) {
+    throw new ActionError(`灵犀启动进程异常退出（退出码 ${exitCode}${exitSignal ? `，${exitSignal}` : ''}）。请查看 %APPDATA%\\Lingxi\\logs\\main.log。`, 502);
+  }
+  return child;
+}
+
+// Launch the packaged Lingxi.exe when available; otherwise start the project's
+// Electron development fallback with the Lingxi directory as its app argument.
+// When Lingxi is already running, spawning it again is intentional: Electron's
+// single-instance lock delivers second-instance and the app plays its summon
+// animation from the Start menu corner. We never pass --autostart here so the
+// first launch shows the full entrance animation.
+async function launchLingxiProcess() {
+  const spec = resolveLingxiLaunch();
+  if (!spec) {
+    throw new ActionError('尚未找到灵犀程序：请确认打包版 dist\\Lingxi-win32-x64\\Lingxi.exe 已生成，或已安装 node_modules\\electron（开发回退）。', 409);
+  }
+  const checkAt = Date.now();
+  const before = await freshUntil(checkAt);
+  const alreadyRunning = procsOf(before, isLingxiProc).length > 0;
+  const startedAt = Date.now();
+  await spawnLingxi(spec);
+  if (alreadyRunning) return { mode: spec.mode, alreadyRunning: true };
+  const up = await waitForProcState(isLingxiProc, true, startedAt, 20000);
+  if (!up.ok) {
+    throw new ActionError(`灵犀没有在 20 秒内启动（${spec.mode === 'dev' ? '开发回退实例' : '打包版'}）。请查看 %APPDATA%\\Lingxi\\logs\\main.log，或确认程序可以在桌面上直接打开。`, 504);
+  }
+  return { mode: spec.mode, alreadyRunning: false };
 }
 
 async function powerDsh(on) {
@@ -618,6 +677,64 @@ async function powerUps(on) {
   };
 }
 
+async function powerLingxi(on) {
+  const task = LINGXI_TASK;
+  const before = await freshUntil(Date.now());
+  if (!before) {
+    throw new ActionError('主机状态采集暂时不可用，无法确认 DSH-Lingxi 计划任务状态，请稍后重试。', 502);
+  }
+  const taskRow = (before.tasks || []).find((item) => item.name === task);
+  const taskRegistered = Boolean(taskRow?.registered);
+  if (on) {
+    if (taskRegistered) {
+      // Start through the registered task so Lingxi runs with the same
+      // Limited / Interactive identity as its logon autostart. The task uses
+      // `Lingxi.exe --autostart` (quiet dock); the tool card's launch button
+      // remains the path for the full entrance animation.
+      await enableTasks([task], true);
+      const now = await freshUntil(Date.now());
+      if (procsOf(now, isLingxiProc).length > 0) {
+        return { message: '灵犀已经在运行，DSH-Lingxi 登录自启已启用。', auditLabel: '开启灵犀（已在运行）' };
+      }
+      const startedAt = Date.now();
+      const result = await runTaskAction(task, 'start', { timeoutMs: 20000 });
+      if (!result.ok) {
+        throw new ActionError(`灵犀登录自启任务（DSH-Lingxi）启动失败：${result.error || '未知错误'}。可改用工具卡的“启动灵犀”直接启动。`, 502);
+      }
+      const up = await waitForProcState(isLingxiProc, true, startedAt, 25000);
+      if (!up.ok) {
+        throw new ActionError('已向 DSH-Lingxi 发出启动请求，但 25 秒内没有出现灵犀进程。请查看 %APPDATA%\\Lingxi\\logs\\main.log，或改用工具卡的“启动灵犀”。', 504);
+      }
+      return { message: '灵犀已开启并启动，DSH-Lingxi 登录自启已启用。', auditLabel: '开启灵犀' };
+    }
+    const now = await freshUntil(Date.now());
+    if (procsOf(now, isLingxiProc).length > 0) {
+      return { message: '灵犀已经在运行；未找到 DSH-Lingxi 计划任务，登录自启未安装。', auditLabel: '开启灵犀（已在运行）' };
+    }
+    const launched = await launchLingxiProcess();
+    const devNote = launched.mode === 'dev' ? '（开发回退实例：Electron）' : '';
+    return {
+      message: `灵犀已启动${devNote}；未找到 DSH-Lingxi 计划任务，本次未能启用登录自启。请先运行 lingxi\\scripts\\install.ps1 注册，注册后再用这里的开关开启。`,
+      auditLabel: '开启灵犀',
+    };
+  }
+  if (taskRegistered) await enableTasks([task], false);
+  const startedAt = Date.now();
+  const snap = await freshUntil(startedAt);
+  const procs = procsOf(snap, isLingxiProc);
+  for (const proc of procs) await killTree(proc.id);
+  const gone = await waitForProcState(isLingxiProc, false, startedAt, 15000);
+  if (!gone.ok) {
+    throw new ActionError('灵犀进程没有按预期退出。请在任务管理器检查 Lingxi.exe / Electron 后重试。', 502);
+  }
+  return {
+    message: taskRegistered
+      ? '灵犀已关闭，DSH-Lingxi 登录自启已停用。'
+      : '灵犀已关闭；未找到 DSH-Lingxi 计划任务，本次只退出了进程。',
+    auditLabel: '关闭灵犀',
+  };
+}
+
 async function setPowerTarget(target, on) {
   switch (target) {
     case 'dsh':
@@ -640,6 +757,8 @@ async function setPowerTarget(target, on) {
       return powerUpdates(on);
     case 'ups':
       return powerUps(on);
+    case 'lingxi':
+      return powerLingxi(on);
     default:
       throw new ActionError('不支持的工具开关。');
   }
@@ -928,6 +1047,23 @@ const handlers = {
         ? '已恢复开机自启；下次登录和看门狗将按计划拉起它。'
         : '已关闭开机自启；当前正在运行的服务不会被停止，下次登录起生效。',
       auditLabel: `${input.enabled ? '开启' : '关闭'} ${group === 'deskclock' ? '桌面时钟' : 'LockBright'} 开机自启`,
+    };
+  },
+
+  async 'lingxi.launch'() {
+    const result = await launchLingxiProcess();
+    const devNote = result.mode === 'dev' ? '（开发回退实例：Electron）' : '';
+    if (result.alreadyRunning) {
+      return {
+        ok: true,
+        message: '灵犀已经在运行，正在重新唤出：它会从开始菜单方向重新浮现。',
+        auditLabel: '唤出灵犀',
+      };
+    }
+    return {
+      ok: true,
+      message: `灵犀已启动${devNote}，正在屏幕边缘与你会合。`,
+      auditLabel: result.mode === 'dev' ? '启动灵犀（开发回退实例）' : '启动灵犀',
     };
   },
 

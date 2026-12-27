@@ -1,0 +1,9 @@
+node_modules/
+dist/
+release/
+tmp/
+.state/
+*.log
+playwright-report/
+test-results/
+src/renderer/.preview/

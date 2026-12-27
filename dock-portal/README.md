@@ -4,7 +4,7 @@
 
 渡口 DOCK 是一个在本机独立运行的个人工具箱与系统控制台：集中导航现有功能，读取真实的进程、接口和 Windows 服务状态，并让每一件工具都能在页面上开启、关闭和调整常用选项。它不依赖 DSH 的网页进程。
 
-当前版本 **v1.4.1**（2026-12-24 晚：修复实时频谱仪麦克风不可用，导航站新增局域网 HTTPS 入口 `3444` 与登录衔接；2026-12-22 晚 v1.4.0 重写简洁界面并修复侧边栏重叠；同日稍早 v1.3.0 新增「UPS 守护」工具与 GitHub 备份规范；v1.2 接入全部自建定时服务与实时功率；v1.1 起具备全量启停、Windows 服务与性能优化）。
+当前版本 **v1.5.0**（2026-12-27：接入第 10 件工具「灵犀 LINGXI」——住在屏幕边缘的桌面灵伴，可从渡口启动、唤出，并通过总开关管理 `DSH-Lingxi` 登录自启与进程；2026-12-26 眠声 1.3.0 后台守夜；2026-12-25 每周 DSH 自动更新；2026-12-24 晚 v1.4.1 修复实时频谱仪麦克风并新增局域网 HTTPS 入口 `3444`；更早已有 UPS 守护、简洁界面、定时服务、实时功率与全量启停）。
 
 ![总览](docs/overview.png)
 
@@ -20,7 +20,7 @@
 - 访问口令在 [`data/access-key.txt`](data/access-key.txt)。带口令的完整链接写在 `data/access-links.txt`（均只保存在本机，别转发给他人）。
 - 快捷方式位于真实桌面 `D:\OneDrive_Personal\OneDrive\Desktop\渡口 DOCK.url` 和开始菜单程序目录，搜索“渡口”也能打开。
 - 服务只面向本机 / 局域网 / tailnet，没有公网端口。
-- 升级后旧页面请刷新一次；新版本为 **v1.4.1**。直接用局域网 HTTP 打开频谱仪时，卡片会显示“需 HTTPS”，点“用 HTTPS 打开”会自动衔接登录并跳到安全入口；详见第 14 节。
+- 升级后旧页面请刷新一次；新版本为 **v1.5.0**。直接用局域网 HTTP 打开频谱仪时，卡片会显示“需 HTTPS”，点“用 HTTPS 打开”会自动衔接登录并跳到安全入口；详见第 14 节。灵犀的启动、唤出与总开关见第 18 节。
 
 ## 2. 里面有什么
 
@@ -43,7 +43,7 @@
 - **异常时**：任一只读不到时合计显示 `—` 并注明「读数不完整」，其余仍显示；三只都失败且之前有过成功读数时保留上次数据并标「上次读数 / 米家云暂时不可用」，不会谎称实时。从未成功则显示错误提示。
 - **只读**：只读取开关和电功率属性，不写入任何设备，也不改米家极客版规则；米家云登录态失效时卡片会报错，可用 `node ..\deskclock\gateway\node_modules\@eyaeya\xgg-cli\dist\cli.js cloud device get --did 976908065 --properties 2.1,5.1 --source device` 排查登录态。
 
-### 全部工具（9 件，全部可开关、可设置）
+### 全部工具（10 件，全部可开关）
 
 ![全部工具](docs/tools.png)
 
@@ -64,12 +64,15 @@
 | 微信桥接 | 启用 `DSH-WeChat-Bridge` 并启动；关闭时停用任务、停止桥接进程 | 单条消息分片上限 100–2000 字（写入 `WECHAT_MAX_CHARS`，保存时如正在运行会重启桥接） | `bridge.mjs` 进程快照 + 最近日志 |
 | 自动更新 | 一个开关同时启用 / 停用 `DSH-Winget-AutoUpdate` 与 `DSH-Auto-Update`；任一项缺失或停用则显示未完全开启 | 无额外可保存项；抽屉显示两项更新的状态与下次运行 | `DSH-Winget-AutoUpdate` + `DSH-Auto-Update` 计划任务状态 |
 | UPS 守护 | 启用 `DSH-UPS-Watcher` 并拉起监听；关闭时停用任务、登录自启与看门狗并停止监听进程 | 低电量通知阈值 10–90%（写入 `mijia\ups\config.json`，运行中保存会重启监听） | 进程快照 + `mijia/ups/state/status.json`（UPS 是否接入、市电/电池、电量、事件队列） |
+| 灵犀 LINGXI | 启用 `DSH-Lingxi` 并经该任务启动灵犀（任务未注册时直接启动并提示）；关闭时停用任务并只退出灵犀相关进程 | 无额外可保存项；齿轮只读显示运行 / 登录自启状态与注册方法 | 进程快照（`Lingxi.exe`，或命令行指向 `lingxi` 目录的 `electron.exe`）+ `DSH-Lingxi` 任务状态；打包 exe 优先，缺失时回退开发用 Electron |
 
 ![工具设置](docs/tool-settings.png)
 
 **统一开关语义**：开 = 启用相关登录自启 / 看门狗任务（如有）+ 启动服务 + 用新快照或真实 HTTP/TCP 探测验证；关 = 停用相关任务 + 停止进程 + 验证不可用。这样不会出现“页面关了但下次登录又自己起来”。眠声与内嵌频谱仪的应用层开关不管理系统计划任务；眠声的后台守夜守护（`DSH-MianSheng-BackgroundWatch`）与早间报告是“定时服务”页里可单独启停的独立任务。旧的“开机自启分组”已由每件工具的开关取代，设置页不再单独出现。
 
 工具设置保存后写入 [`data/tool-options.json`](src/tool-options.mjs)。其中 DexCast 的两个时间参数还会同步写入 `dexcast/portal-settings.json`，由 `dexcast-service.ps1` 启动时读取（只在没有显式传参时作为默认值，日志会记录实际生效的值）。UPS 的低电量阈值与监听共用 `mijia/ups/config.json`。
+
+灵犀的工具卡主按钮「启动灵犀 / 唤出灵犀」独立于总开关：它调用 `lingxi.launch`，优先启动打包版 `lingxi\dist\Lingxi-win32-x64\Lingxi.exe`，尚未打包时回退到 `lingxi\node_modules\electron\dist\electron.exe` + `lingxi` 项目目录；已在运行时再次启动会由 Electron 单实例触发从开始菜单重新浮现的动画。左下角总开关另管 `DSH-Lingxi` 登录自启与进程，未找到该任务时不会假称已开启自启，只启动/退出进程并给出注册提示。详见第 18 节。
 
 ### 自动更新与每周 DSH 更新（2026-12-25）
 
@@ -117,36 +120,36 @@ node tools/xgg-latest/node_modules/@eyaeya/xgg-cli/dist/cli.js cloud device acti
 
 ![服务状态](docs/services.png)
 
-- 9 张服务卡片：DSH、局域网 HTTPS、微信桥接、桌面时钟、LockBright、DexCast、眠声、自动更新、UPS 守护；每张卡片右上角都有与工具一致的电源开关。
+- 10 张服务卡片：DSH、局域网 HTTPS、微信桥接、桌面时钟、LockBright、DexCast、眠声、自动更新、UPS 守护、灵犀 LINGXI；每张卡片右上角都有与工具一致的电源开关。
 - 关闭后会如实显示“已关闭”，不再算作“需关注”；只有“任务仍启用但进程/入口不可用”才显示为需关注。
-- 下方原来是受管计划任务表，现改为 **定时服务汇总卡**：显示 25 个自建任务的运行 / 等待 / 停用 / 历史数量，并可一键打开完整的“定时服务”页。再下方是入口与网络（局域网、本机回环、Tailscale HTTPS、RDP）。
+- 下方原来是受管计划任务表，现改为 **定时服务汇总卡**：显示 28 个自建任务的运行 / 等待 / 停用 / 历史数量，并可一键打开完整的“定时服务”页。再下方是入口与网络（局域网、本机回环、Tailscale HTTPS、RDP）。
 
-### 定时服务（25 个自建计划任务全部接入）
+### 定时服务（28 个自建计划任务全部接入）
 
 ![定时服务](docs/scheduled.png)
 
-左侧导航的 **定时服务** 汇总本机所有由我们编写或登记的计划任务。2026-12-22 更新并接入 **25 项**（全部位于计划任务根目录，包含现有工具的守护、维护工具、一次性流程和第三方程序的登录辅助）：
+左侧导航的 **定时服务** 汇总本机所有由我们编写或登记的计划任务。当前共 **28 项**（自 2026-12-22 起陆续接入；全部位于计划任务根目录，包含现有工具的守护、维护工具、一次性流程和第三方程序的登录辅助）：
 
 | 分组 | 数量 | 任务（Windows 任务名） | 接入方式 |
 | --- | ---: | --- | --- |
-| 核心工具与入口 | 10 | `DSH-Personal-Portal`、`DSH-Web-GUI`、`DSH-Web-LAN-TLS`、`DSH-WeChat-Bridge`、`DSH-DeskClock`、`DSH-DeskClock-Watchdog`、`LockBright`、`LockBrightWatchdog`、`DexCast Service`、`DSH-UPS-Watcher` | 渡口自身受保护只读；LAN HTTPS 由服务开关管理；其余由对应 9 件工具中的工具总开关真正启停 |
+| 核心工具与入口 | 11 | `DSH-Personal-Portal`、`DSH-Web-GUI`、`DSH-Web-LAN-TLS`、`DSH-WeChat-Bridge`、`DSH-DeskClock`、`DSH-DeskClock-Watchdog`、`LockBright`、`LockBrightWatchdog`、`DexCast Service`、`DSH-UPS-Watcher`、`DSH-Lingxi` | 渡口自身受保护只读；LAN HTTPS 由服务开关管理；其余由对应 10 件工具中的工具总开关真正启停 |
 | 桌面与远程辅助 | 3 | `DSH-DeskClock-RDPConsole`、`DSH-DeskClock-Unlock`、`DSH-RDP-Keeper` | RDP 回迁监视器可独立开关 / 启动；SYSTEM 解锁一次性任务和旧 RDP Keeper 只读展示 |
 | 系统维护与更新 | 6 | `DSH-Prune-WslCrashes`、`DSH-PC-Hang-Report`、`DSH-Winget-AutoUpdate`、`DSH-Auto-Update`、`DSH-Auto-Update-Once`、`DSH-Web-GUI-LAN-Switch` | WSL 清理与异常报告可独立开关 / 立即运行；每周 winget 与 DSH 更新都由“自动更新”工具的总开关管理；一次性 DSH 更新和旧 LAN 切换只读展示 |
 | 硬件与登录启动 | 6 | `Dell-Thermal-Quiet`、`Dell-Thermal-Ultra`、`noUAC.GPUTweakIII`、`noUAC.LenovoOrGLance`、`noUAC.ThrottleStop`、`PayGuardKeepAlive` | 全部可独立开关计划，并可立即运行一次 |
 
-**控制分级（共 25 项）**：
+**控制分级（共 28 项）**：
 
-- **独立可控（9 项，绿标“独立可控”）**：RDP 回迁监视器、WSL 崩溃转储看护、电脑异常报告、Dell 散热 Quiet、Dell 散热 Ultra、GPU Tweak III（免 UAC 启动）、LenovoOrGLance（免 UAC 启动）、ThrottleStop（免 UAC 启动）、PayGuard 守活。
+- **独立可控（11 项，绿标“独立可控”）**：RDP 回迁监视器、WSL 崩溃转储看护、电脑异常报告、眠声早间报告、眠声后台守夜、Dell 散热 Quiet、Dell 散热 Ultra、GPU Tweak III（免 UAC 启动）、LenovoOrGLance（免 UAC 启动）、ThrottleStop（免 UAC 启动）、PayGuard 守活。
   - 行内有“计划”开关：启用 / 停用 Windows 计划任务（停用前确认），不会杀死已经在运行的后台进程。
   - 详情抽屉有“立即运行”按钮。只有任务已启用、存在可运行动作且当前没有运行 / 没有对应进程时可用；已经在运行的任务（例如 RDP 回迁监视器、ThrottleStop、PayGuard）会禁用重复运行并说明原因。
   - 立即运行会二次确认；任务完成后，页面会在后台补拉几次结果（最长约 25 秒），让“等待计划 / 上次结果”自动更新，不需要打开持续轮询。
-- **工具 / 服务管理（11 项）**：由现有工具的真正总开关管理（DSH、桌面时钟 ×2、微信桥接、LockBright ×2、DexCast、自动更新 ×2 即 winget 与每周 DSH、UPS 守护）或“服务状态”里的局域网 HTTPS 开关管理；行内提供“工具开关 / 服务开关”按钮，详情里可跳转到对应工具抽屉或服务页。自动更新工具的总开关一次管理两个任务。
+- **工具 / 服务管理（12 项）**：由现有工具的真正总开关管理（DSH、桌面时钟 ×2、微信桥接、LockBright ×2、DexCast、自动更新 ×2 即 winget 与每周 DSH、UPS 守护、灵犀 LINGXI）或“服务状态”里的局域网 HTTPS 开关管理；行内提供“工具开关 / 服务开关”按钮，详情里可跳转到对应工具抽屉或服务页。自动更新工具的总开关一次管理两个任务；灵犀的总开关同时管理 `DSH-Lingxi` 与灵犀进程。
 - **渡口自身（1 项，受保护只读）**：`DSH-Personal-Portal` 不提供关闭，避免在网页里断掉自己的看门狗；维护请使用 `scripts\register-task.ps1` 或 `scripts\install.ps1`。
 - **只读展示（4 项）**：`DSH-DeskClock-Unlock`（SYSTEM 一次性解锁，涉及保存凭据）、`DSH-RDP-Keeper`（已停用的旧方案，重复 keeper 可能踢掉 RDP）、`DSH-Auto-Update-Once`（直接运行会更新 DSH 并重启 Web GUI）、`DSH-Web-GUI-LAN-Switch`（旧 LAN 切换一次性任务）。它们显示完整状态与原因，但不提供开关或立即运行，服务端也会拒绝操作。每周的 `DSH-Auto-Update` 已改为 `control: 'tool'`，只能随“自动更新”总开关一起启停。
 
 **状态不是只看计划任务状态**：快照同时检查进程（例如 RDP 回迁监视器 `rdp-console.ps1 -Watch`、LockBright、LAN HTTPS、DexCast 守门服务、ThrottleStop / GPU Tweak III / LenovoOrGLance / PayGuard 等）。所以“任务状态 Ready 但后台进程还在”会显示为“运行中（后台进程）”；计划已停用但进程还在会以警示色显示“计划已停用 · 进程仍在运行”。一次性任务显示“已执行（一次性）”，没有触发器的登记任务显示“仅登记 · 无触发器”，已停用任务不宣传下次运行时间。
 
-**其它接入点**：总览“即将运行”按全部 25 个任务的下次运行时间排序显示最近 4 项；命令面板可搜索“前往定时服务”；初始化不再只查 11 个任务，状态助手白名单和进程枚举均已扩充。任务详情中会列出计划、上次 / 下次运行、上次结果（含常驻运行中 / 已终止 / 失败等中文解释）与日志位置（可复制）。
+**其它接入点**：总览“即将运行”按全部 28 个任务的下次运行时间排序显示最近 4 项；命令面板可搜索“前往定时服务”；初始化不再只查 11 个任务，状态助手白名单和进程枚举均已扩充。任务详情中会列出计划、上次 / 下次运行、上次结果（含常驻运行中 / 已终止 / 失败等中文解释）与日志位置（可复制）。
 
 ![定时服务详情](docs/scheduled-detail.png)
 
@@ -167,7 +170,7 @@ node tools/xgg-latest/node_modules/@eyaeya/xgg-cli/dist/cli.js cloud device acti
 - **禁用启动类型**：服务被禁用后不能手动启动；先把启动类型改回自动/手动。UI 会禁用启动按钮并给出提示。
 - **不会自动刷新此页**，避免后台变化打断你的查看；需要新数据时点“刷新列表”或顶部刷新。读取一次约 1.8–4 秒（走 Windows CIM）。
 
-本页覆盖的是 Windows 服务（`Win32_Service`，包括驱动厂商和第三方安装的服务）。内核驱动（`Win32_SystemDriver`）和厂商 / 系统自带计划任务不在 Windows 服务页范围；“定时服务”页只列我们编写的 25 个自建计划任务，不包含 Microsoft / Dell / NVIDIA / 浏览器更新器等厂商任务。
+本页覆盖的是 Windows 服务（`Win32_Service`，包括驱动厂商和第三方安装的服务）。内核驱动（`Win32_SystemDriver`）和厂商 / 系统自带计划任务不在 Windows 服务页范围；“定时服务”页只列我们编写的 28 个自建计划任务，不包含 Microsoft / Dell / NVIDIA / 浏览器更新器等厂商任务。
 
 ### 偏好设置
 
@@ -212,8 +215,9 @@ node tools/xgg-latest/node_modules/@eyaeya/xgg-cli/dist/cli.js cloud device acti
 
 | 操作 ID | 用途 | 影响与保护 |
 | --- | --- | --- |
-| `power.set` | 统一开关：`{target, on}`，target 为 9 件工具或 `lan-tls` | 开=启用任务并启动验证；关=停用任务/看门狗并停止验证。DSH、微信关闭前需确认；DexCast 关闭前确认并收起接收端；其余按工具影响说明确认。UPS 关闭后会停止监听并停用 `DSH-UPS-Watcher` |
-| `tool.saveSettings` | 保存工具设置：`{tool, settings}` | 字段级校验；Sleep/Spectrum/DSH/Clock 写入选项文件；DexCast 同步服务配置并可按需重启；WeChat 写 `.env` 并可按需重启桥接；UPS 写 `mijia/ups/config.json` 并可按需重启监听 |
+| `power.set` | 统一开关：`{target, on}`，target 为 10 件工具或 `lan-tls` | 开=启用任务并启动验证；关=停用任务/看门狗并停止验证。DSH、微信关闭前需确认；DexCast 关闭前确认并收起接收端；其余按工具影响说明确认。UPS 关闭后会停止监听并停用 `DSH-UPS-Watcher`。灵犀（`lingxi`）：开=启用 `DSH-Lingxi` 并启动，关=停用任务并只退出灵犀相关进程；任务未注册时只启动/退出进程并如实提示 |
+| `lingxi.launch` | 启动或唤出灵犀（无需参数） | 优先启动打包版 `lingxi\dist\Lingxi-win32-x64\Lingxi.exe`；缺失时回退 `lingxi\node_modules\electron\dist\electron.exe` + `lingxi` 项目目录。已运行时再次启动由 Electron 单实例触发从开始菜单方向重新浮现。无控制台窗口、写审计，需登录 + CSRF |
+| `tool.saveSettings` | 保存工具设置：`{tool, settings}` | 字段级校验；Sleep/Spectrum/DSH/Clock 写入选项文件；DexCast 同步服务配置并可按需重启；WeChat 写 `.env` 并可按需重启桥接；UPS 写 `mijia/ups/config.json` 并可按需重启监听；灵犀没有可保存选项（设置抽屉只读展示运行 / 自启状态） |
 | `winservice.control` | Windows 服务：`{name, action, startMode?, confirmName?}` | 受保护服务的停止/重启/改类型必须 `confirmName===name`；无确认返回 HTTP 428；操作后刷新服务快照并写审计 |
 | `schedule.set` | 定时服务：`{name, action: 'enable' \| 'disable' \| 'run'}` | 只允许独立可控的 9 个任务；工具 / 服务管理的任务返回 409，只读与渡口自身任务返回 403 / 409；运行前要求任务已启用、可运行且当前不处于运行中；全部写审计 |
 | `clock.override` | 临时亮度 3 / 10 / 30 / 60 / 100% | 默认 120 分钟，可由桌面时钟设置改为 15–480 分钟；只调用 DeskClock `/api/override`，到期自动恢复 |
@@ -289,17 +293,18 @@ portal/
 ├─ server.mjs                   # HTTP 入口：静态、鉴权、API、/go/dsh、/apps/spectrum/
 ├─ src/
 │  ├─ config.mjs                # 路径、端口、品牌与系统位置
-│  ├─ catalog.mjs               # 9 件工具的中文内容、分类与图标
+│  ├─ catalog.mjs               # 10 件工具的中文内容、分类与图标
 │  ├─ store.mjs                 # 口令 / 会话密钥 / 偏好 / 审计读写
 │  ├─ auth.mjs                  # 口令校验、签名 Cookie、CSRF、登录限速
 │  ├─ system.mjs                # 长驻 PowerShell 状态助手（按需快照/任务/Windows 服务）
 │  ├─ services.mjs              # 服务任务元数据与旧版兼容函数
 │  ├─ runtime.mjs               # 服务运行时状态、电源描述、摘要（v1.1 新）
-│  ├─ power.mjs                 # 10 个电源目标元数据与状态判定（v1.3 加入 UPS）
+│  ├─ power.mjs                 # 11 个电源目标元数据与状态判定（v1.3 加入 UPS；v1.5 加入灵犀）
 │  ├─ tool-options.mjs          # 工具选项读写、微信 .env 与 DexCast 配置同步（v1.1 新）
 │  ├─ win-services.mjs          # Windows 服务硬保护 / 谨慎名单（v1.1 新）
-│  ├─ scheduled.mjs             # 25 个自建定时任务目录、状态归一化与进程判定（v1.3 加入 UPS）
+│  ├─ scheduled.mjs             # 28 个自建定时任务目录、状态归一化与进程判定（含 DSH-Lingxi）
 │  ├─ ups.mjs                   # UPS 配置与状态文件读取、阈值归一化（v1.3 新）
+│  ├─ lingxi.mjs                # 灵犀路径解析（打包版优先 / Electron 回退）、Lingxi 进程精确匹配（v1.5 新）
 │  ├─ tools.mjs                 # 工具运行时状态、入口、主操作、power/settings
 │  ├─ actions.mjs               # 白名单操作（power.set / tool.saveSettings / winservice.control / schedule.set 等）
 │  ├─ preferences.mjs           # 偏好校验（refreshSeconds 0–300）
@@ -331,8 +336,8 @@ portal/
 ## 8. 实现要点与已踩过的坑
 
 - **PowerShell 启动慢**：长驻 `snapshot-agent.ps1` 通过 JSON 行协议复用进程。v1.1 移除了后台每 7 秒快照；只按需刷新，单一 in-flight Promise 合并并发；快照超时不会立即杀可能仍在处理任务操作的助手，只有连续两次长超时才重建。
-- **进程过滤**：只枚举 `node.exe / pythonw.exe / python.exe / powershell.exe / pwsh.exe / DeskClockHost.exe / LaunchHidden.exe / Receiver.exe`，以及 v1.2 为定时服务判定增加的 `GPU Tweak III.exe / LenovoOrGLance.exe / ThrottleStop.exe / PayGuard.exe / wscript.exe`，降低 WMI 开销；如果以后新增工具依赖其他进程名，要同步扩充过滤表。
-- **计划任务白名单**：`snapshot-agent.ps1` 的 `$taskNames` 现在包含全部 25 个自建任务；`schedule.set` 只对 `scheduled.mjs` 中 `control: 'schedule'` 的 9 项开放启用 / 停用 / 运行，其余在服务端拒绝。计划开关 != 结束进程，连续后台服务（RDP 回迁监视器）停用计划后当前进程会继续工作到重启；已有工具管理的任务仍由 `power.set` 做真正的启停。一次性任务（如异常报告）可手动运行，但涉及 DSH 自动更新或 SYSTEM 解锁的任务必须保持只读。
+- **进程过滤**：只枚举 `node.exe / pythonw.exe / python.exe / powershell.exe / pwsh.exe / DeskClockHost.exe / LaunchHidden.exe / Receiver.exe`，以及 v1.2 为定时服务判定增加的 `GPU Tweak III.exe / LenovoOrGLance.exe / ThrottleStop.exe / PayGuard.exe / wscript.exe`，与 v1.5 为灵犀增加的 `Lingxi.exe / electron.exe`，降低 WMI 开销；如果以后新增工具依赖其他进程名，要同步扩充过滤表。`electron.exe` 只在命令行命中灵犀项目目录时才视为灵犀进程，不会误伤其他 Electron 应用。
+- **计划任务白名单**：`snapshot-agent.ps1` 的 `$taskNames` 现在包含全部 28 个自建任务；`schedule.set` 只对 `scheduled.mjs` 中 `control: 'schedule'` 的 11 项开放启用 / 停用 / 运行，其余在服务端拒绝。计划开关 != 结束进程，连续后台服务（RDP 回迁监视器）停用计划后当前进程会继续工作到重启；已有工具管理的任务仍由 `power.set` 做真正的启停。一次性任务（如异常报告）可手动运行，但涉及 DSH 自动更新或 SYSTEM 解锁的任务必须保持只读。
 - **DexCast 27183 是唤醒端口**：不能拿 TCP 探测当存活检查（会触发唤醒手机）；只在守门进程已停止后短探一次做残留清理，且绝不结束 `portal\server.mjs`。
 - **Windows 服务单线程队列**：`winservices` 和快照共用助手 stdin 队列，因此列表接口不放进自动轮询；前端懒加载 + 缓存 + in-flight 合并，避免多个标签页拖住快照。
 - **Windows 服务延迟启动标志**：CIM `Win32_Service.DelayedAutoStart` 已直接提供，优先用它而不是逐个注册表读取；`setstartmode` 写注册表 `DelayedAutostart` 以设置/清除延迟标志。
@@ -349,7 +354,8 @@ portal/
 - 某些按需触发的 Windows 服务（例如 FontCache / 字体缓存）即使停止成功，也可能立刻被系统重新拉起；“停止”返回的是当时 SCM 状态，刷新后可能看到又变为运行中。测试稳定启停建议用 `PrintNotify` 等普通按需服务。
 - 导航站不是所有应用完整设置的替代品：DeskClock 的外观 / 米家 / 防烧屏完整配置仍在 `/config`；DSH 插件与系统设置仍在 DSH 内；LockBright 摄像头阈值等高级项仍在原生配置。
 - Windows 服务页覆盖 `Win32_Service`（341 项）；不覆盖内核驱动服务、未纳入目录的厂商计划任务。
-- 定时服务页覆盖我们编写 / 登记的 25 个计划任务；不包含 Microsoft、Dell、NVIDIA、浏览器更新器等厂商任务。只读的 4 项（SYSTEM 一次性解锁、旧 RDP Keeper、一次性 DSH 更新、旧 LAN 切换）和渡口自身任务不能在页面里开关或触发；每周 DSH 更新已归入“自动更新”总开关。DSH 更新会重启 Web GUI，SYSTEM 解锁涉及保存凭据，这是有意的安全边界。
+- 定时服务页覆盖我们编写 / 登记的 28 个计划任务；不包含 Microsoft、Dell、NVIDIA、浏览器更新器等厂商任务。只读的 4 项（SYSTEM 一次性解锁、旧 RDP Keeper、一次性 DSH 更新、旧 LAN 切换）和渡口自身任务不能在页面里开关或触发；每周 DSH 更新已归入“自动更新”总开关。DSH 更新会重启 Web GUI，SYSTEM 解锁涉及保存凭据，这是有意的安全边界。
+- 灵犀的启动/唤出与开关依赖灵犀项目自身：打包版 `Lingxi.exe` 由灵犀的 `npm run package` 产出，登录自启由 `lingxi\scripts\install.ps1` 注册（默认停用，不自动注册）。未找到任务时渡口只启动/退出进程并明确提示“登录自启未安装”；未找到任何可执行文件时 `lingxi.launch` 返回 409 并说明缺什么，不会拉起别的 Electron 应用。
 - 定时服务的“计划开关”只改变 Windows 任务计划状态，不会杀死已在运行的后台进程或第三方程序：RDP 回迁监视器当前进程会继续到重启；免 UAC 启动的 GPU Tweak III / LenovoOrGLance / ThrottleStop 以及 PayGuard 也不会因为停用计划就被关闭。需要立即停止这些程序时请使用它们自己的窗口 / 退出方式。
 - 定时服务的“立即运行”依赖 Windows 任务计划程序按原动作执行；Dell 散热立即切换会真实改变当前散热策略，异常报告会尝试发微信；测试期间只实际触发过 WSL 崩溃转储看护，其它运行入口做了可用性 / 禁用态检查。
 - 眠声本机服务只绑定 `127.0.0.1:8778`；手机录音仍需 HTTPS 安全上下文。DexCast 仍依赖手机、未锁屏等真实前提。
@@ -579,3 +585,88 @@ portal/
 - **DOCK 开关边界**：眠声工具卡/服务卡的电源开关仍只管理 8778 本机服务（`sleep.start` / `sleep.stop` / `autoStartWithPortal`）；后台守夜与早间报告是“定时服务”页里可单独启停/立即启动的 `schedule` 任务，不受眠声服务电源开关管理。`schedule.set` 的“停用”只阻止后续自启与看门狗，不会立即掐断已运行的守护或正在录的夜晚；关闭说明已写明这一点。更改守夜时间应到眠声「设置 → 作息」，不要改计划任务。
 - **目录与文档**：`src/catalog.mjs` 的眠声卡片更新为 1.3 后台自动守夜口径与能力；DOCK 版本 `src/config.mjs` → 1.4.2。眠声 README 4.1、BACKUP 与本文件同步记录：新文件 `src/background.js`、`tools/background-watch.mjs`、`tools/background-store.mjs`、`tools/background-config.mjs`、`tools/install-background-watch-task.ps1`，新接口 `/api/background/{status,settings,reports,report,ack,lease}`（均同源校验，报告/片段有大小、条数与结构校验），`logs/background/` 不入库。
 - **验证（2026-12-26）**：眠声 `npm test` → **50/50**；DOCK `node --test tests\unit.test.mjs tests\api.test.mjs tests\energy.test.mjs` → **26/26**。眠声隔离测试服务 8791 + 守护 `--fake-mic` 设 22:58–23:00：22:58:45 自动开录、23:00:00 自动结束并导出 75 秒/3 epochs 报告、`pendingReports=1`；全新临时浏览器自动导入该报告与模拟片段 WAV。生产配置为 01:00–08:30、自动开始开、保留片段开；新开临时浏览器首页/设置显示“到 01:00 自动开始，08:30 自动结束”、旧限制文案为 0，且新浏览器未覆盖后台设置。生产 DOCK 已重启并核对 `/api/health` 为 `1.4.2`、`/api/dashboard` 任务 27 项，`DSH-MianSheng-BackgroundWatch` 为 `registered=true / enabled=true / 运行中 / active=true`，`DSH-MianSheng-MorningReport` 为 `等待计划 / 可立即运行`。
+
+## 18. 灵犀 LINGXI 接入（v1.5.0，2026-12-27）
+
+> 住在屏幕边缘的桌面灵伴：连上 DSH 回答问题，支持文字与语音；本机 SenseVoice 识别中文，自然中文语音朗读。
+
+### 入口与操作
+
+- **DOCK「全部工具 → 桌面」第 10 件工具卡「灵犀 LINGXI」**：工具 id `lingxi`，catalog 置末尾以保留原有 9 件工具顺序；icon `lingxi`（线性轨道 + 星点），tone `indigo`。搜索「灵犀 / LINGXI / 桌面灵伴 / 语音」或命令面板也能找到。
+- 工具卡右下主按钮：未运行时「启动灵犀」，运行中「唤出灵犀」；每次都调用 `lingxi.launch`。
+- 工具详情抽屉展示运行态、登录自启状态与启动 / 唤出主按钮。右上角齿轮的设置抽屉只读显示运行态、自启是否已注册 / 启用以及注册提示，没有额外可保存选项（`tool.saveSettings` 不接收 lingxi）。
+- 工具卡左下总开关与服务状态页第 10 张卡「灵犀 LINGXI」的开关：`power.set {target:"lingxi", on}`。
+- 「定时服务 → 核心工具与入口」新增 `DSH-Lingxi`（`control:'tool'`、`toolId:'lingxi'`），不能在该页直接启停，由灵犀总开关负责。
+
+### 文件与状态口径
+
+| 项 | 路径 / 口径 |
+| --- | --- |
+| 灵犀项目 | `D:\zjc20\Documents\computer\lingxi`（可用环境变量 `DOCK_LINGXI_DIR` 覆盖） |
+| 打包版（优先） | `lingxi\dist\Lingxi-win32-x64\Lingxi.exe` |
+| 开发回退 | `lingxi\node_modules\electron\dist\electron.exe`，参数为 `D:\zjc20\Documents\computer\lingxi`，cwd 同上 |
+| 灵犀自身日志 / 状态 | `%APPDATA%\Lingxi\logs\main.log`、`%APPDATA%\Lingxi\state.json`（由灵犀主进程管理，DOCK 不读取、不修改） |
+| 计划任务 | `DSH-Lingxi`：动作直接执行 `Lingxi.exe --autostart`，WorkingDirectory 为该 exe 目录，AtLogOn 当前用户 + 8 秒延迟，Limited / Interactive，不经 LaunchHidden；由 `lingxi\scripts\install.ps1` 注册，**默认注册为 Disabled**，`-EnableTask` 才启用，`-StartNow` 只立即启动。DOCK 不自动注册计划任务。 |
+| 进程识别 | `src/lingxi.mjs` 的 `isLingxiProcess()`：仅当进程名为 `Lingxi.exe`（无命令行时也算）或 `electron.exe` 且命令行（`/`→`\` 规范化、忽略大小写）指向本项目目录及路径边界时才算灵犀。其他 Electron 应用、同前缀兄弟目录、`node.exe` 的会话大脑 / 语音子进程都不算；关闭开关时绝不按映像名 `electron.exe` 全杀。 |
+
+`runtime.lingxi`（`src/runtime.mjs` 从进程快照 + `DSH-Lingxi` 任务实时计算）字段：
+
+- `running` / `pid` / `pids`：是否存在 / 哪些被匹配的灵犀进程（含主进程与 Electron 子进程）。
+- `variant`：`packaged`（检测到 `Lingxi.exe`）、`dev`（仅 `electron.exe` 回退）或空。
+- `taskRegistered` / `taskEnabled`：`DSH-Lingxi` 是否已注册 / 已启用；未注册时都为 false。
+- `packagedAvailable` / `devAvailable`：两个可执行文件当前是否存在（只读 `fs.existsSync`）。
+- **`power.on` = `running`**（是否正在运行），登录自启单独由 `taskEnabled` 展示，两者不混为一谈：
+  - 运行中：工具「运行中」（ok）；详情注明登录自启已启用 / 已停用 / 未安装，以及是否为开发回退实例。
+  - 未运行但任务已启用：工具「未运行」（warn）；服务卡标为需关注，提示用开关重新启动。
+  - 未运行、任务已注册但停用：工具「已关闭」（idle）。
+  - 未运行且任务未注册：工具「未启动」（idle），如实提示登录自启未安装，仍可启动；服务卡「未安装自启」。
+  - 主机快照不可用：工具 / 服务「状态未知」；工具仍保留启动 / 唤出按钮。
+- 服务状态页新增第 10 张卡「灵犀 LINGXI」（kind 桌面灵伴），状态与工具同源；dashboard 的 `toolsTotal` / `servicesTotal` 均为 10。
+
+### 动作与接口
+
+所有动作仍走 `POST /api/actions`：必须已登录会话（无会话 401）+ `X-Dock-CSRF`（缺失或错误 403），由 `performAction` 串行执行并写 `data/audit.jsonl`（成功、失败都写）。未新增独立 HTTP 路由，也未改动登录、Cookie、CSP、静态白名单与 Windows 服务硬保护逻辑。
+
+| 动作 | 请求 | 行为 |
+| --- | --- | --- |
+| `lingxi.launch` | `{ "action": "lingxi.launch" }`（`payload` 可省略） | `src/actions.mjs`：`resolveLingxiLaunch()` 选打包版或 Electron 回退，用独立进程、`detached:true`、`windowsHide:true`、`stdio:'ignore'` 启动（不出现控制台窗口）。**已运行时仍会再启动一次**，由 Electron 单实例锁的 `second-instance` 触发 `relaunchFromStart()` 从开始菜单方向重新浮现；首个实例不带 `--autostart`，播放完整诞生动画。20 秒内未出现灵犀进程返回 504；找不到可执行文件返回 409；子进程报错或非零退出返回 502。审计标签：`启动灵犀`、`启动灵犀（开发回退实例）`、`唤出灵犀`。 |
+| `power.set` `{target:"lingxi", on:true}` | 同 `/api/actions` | 读取新快照确认 `DSH-Lingxi`：已注册则先启用任务并等待快照确认 enabled，随后若未运行则**通过任务计划程序启动 `DSH-Lingxi`**（与登录自启相同的 Limited / Interactive 身份、`--autostart` 静默停靠），等待灵犀进程出现（最多 25 秒）。任务启动指令失败返回 502，未见进程返回 504；已在运行则直接返回。任务未注册时不自动注册，仍直接启动灵犀（开发回退或打包版，20 秒等待），并在返回消息中写明“本次未能启用登录自启”。 |
+| `power.set` `{target:"lingxi", on:false}` | 同 `/api/actions` | 已注册则先停用 `DSH-Lingxi` 并等待快照确认；随后只对 `isLingxiProcess` 命中的 PID 逐个 `taskkill /PID <pid> /T /F`（进程树），等待快照确认全部消失（最多 15 秒），仍存在返回 502。任务未注册时只退出进程并如实说明。 |
+| `tool.saveSettings` | — | 灵犀没有可保存选项，设置抽屉只读展示状态与注册方法。 |
+
+`power.set` 的布尔校验（非布尔 400）在进入 `setPowerTarget` 前执行；`POWER_TARGETS` 新增 `lingxi`，`POWER_META.lingxi.offConfirm` 说明关闭会退出灵犀并停用登录自启。
+
+### 启动、唤出、停止与排障
+
+- **启动**：点工具卡「启动灵犀」或 `lingxi.launch`。优先启动打包版；打包版不存在时才回退到 Electron + 灵犀项目目录。
+- **唤出**：灵犀运行中时主按钮文案变为「唤出灵犀」，点击仍调用 `lingxi.launch`（再次启动程序），单实例把它转成重新浮现动画。
+- **停止 / 自启**：用总开关（`power.set`）。开启 = 启用 `DSH-Lingxi` 并经该任务启动（任务未注册时直接启动并提示无法启用自启）；关闭 = 停用任务 + 只结束灵犀相关进程树。不要用计划任务的 `Stop` 直接结束 Electron（会留下子进程或漏关）。
+- 返回 **409 / 找不到程序**：确认 `lingxi\dist\Lingxi-win32-x64\Lingxi.exe` 已由 `npm run package` 生成，或 `lingxi\node_modules\electron\dist\electron.exe` 已安装；也可用 `DOCK_LINGXI_DIR` 指向其他灵犀目录。
+- **启动超时 504 / 非零退出 502**：看 `%APPDATA%\Lingxi\logs\main.log`，或直接双击 `Lingxi.exe` 排除打包 / 依赖问题。开发回退实例在进程表里显示为 `electron.exe`，命令行包含 `lingxi` 项目目录。
+- **开关开启后提示“登录自启未安装”**：运行 `pwsh -File D:\zjc20\Documents\computer\lingxi\scripts\install.ps1` 注册（默认停用、不启动）；之后再在 DOCK 打开开关，或注册时加 `-EnableTask`。DOCK 不会自动注册任务。
+- **关闭后仍有进程**：在任务管理器确认是 `Lingxi.exe`，还是命令行包含 `lingxi` 项目目录的 `electron.exe`。若进程命令行不在该项目目录，DOCK 有意不结束它（防止误杀其他 Electron 应用）；也可从灵犀托盘菜单退出或重试开关。
+- **核对状态**：登录后看 `GET /api/dashboard` 的 `tools[id=lingxi].power`、`services[id=lingxi]`、`tasks[name=DSH-Lingxi]`；或 `Get-ScheduledTask -TaskName DSH-Lingxi`。快照助手 `$taskNames` 已包含 `DSH-Lingxi`，`$wanted` 已加入 `Lingxi.exe`、`electron.exe`。
+- **登录自启时机**：当前用户登录 8 秒后以 Limited / Interactive 直接执行 `Lingxi.exe --autostart`，静默停靠在屏幕边缘（不播放入场动画）；再次从 DOCK 唤出才重新浮现。
+- **升级灵犀后**：可用 `scripts\install.ps1` 重建快捷方式与任务（`-NoShortcuts` / `-NoDesktop` / `-NoTask` 可跳过对应步骤）。DOCK 通过实时进程 / 任务快照即可看到新状态；但 DOCK 自身代码改动需统一重启 DOCK 后才生效（旧的快照助手进程不会热加载新脚本）。
+
+### 验证结果（2026-12-27，DOCK 侧）
+
+- 完整测试 `node --test tests\unit.test.mjs tests\api.test.mjs tests\energy.test.mjs` → **28/28 通过**（原 26/26 基线 + 2 项灵犀单测）。新增覆盖：
+  - catalog 10 件；`lingxi` 的 name / en / category / icon / tone / 长描述 / SenseVoice 能力；置末尾。
+  - `POWER_TARGETS` 含 `lingxi`；`getPowerStates` 跟随 `runtime.lingxi.running`；`SCHEDULED_META['DSH-Lingxi']` 为 tool / lingxi / logon；任务总数 28、控制分级 `{self:1, tool:11, service:1, schedule:11, readonly:4}`、core 组 13。
+  - `resolveLingxiLaunch`：打包版优先（args 为空）、仅 Electron 存在时回退为 `[lingxiDir]` + cwd `lingxiDir`、都不存在返回 null；`isLingxiProcess`：打包 / 回退 / 大小写 / 正反斜杠、无命令行、其他 Electron、`node.exe`、同前缀兄弟目录都判断正确。
+  - `buildLingxiView`：运行中（打包 / 开发回退）、任务启用但未运行（warn）、已关闭、未注册（未启动 + install.ps1 提示）、快照不可用（状态未知）；主按钮始终是 `lingxi.launch`，已运行时文案为「唤出灵犀」。
+  - API 端到端（隔离 `DOCK_DATA_DIR` + 临时端口）：dashboard `toolsTotal=10 / servicesTotal=10 / tools=10 / services=10 / tasks=28`；`tasks[DSH-Lingxi]` 为 control tool / toolId lingxi；`tools[lingxi]` 的 power / settings / primary 与 `services[lingxi].power` 正确；未登录 `lingxi.launch` → 401；已登录但无 CSRF 的 `lingxi.launch` 与 `power.set lingxi` → 403；`power.set lingxi on:"yes"` → 400。
+- 只读实机探针：直接执行 `scripts\snapshot-agent.ps1` 输出 `ok=True tasks=28`，其中 `DSH-Lingxi` 当前为 `registered=false / state=Missing`（尚未打包、未注册，未虚假显示为运行）；进程表当时无 `Lingxi.exe` / `electron.exe`。`node --check` 通过所有改动的 `.mjs` 与前端 `app.js` / `icons.js`；PowerShell 解析通过。
+- **未在本轮执行（移交 lead 在打包并统一重启后做线上验证；本轮未重启生产 DOCK、未启动灵犀）**：真实打包版 `Lingxi.exe` 的启动与再次唤出；`DSH-Lingxi` 注册后 `power.set on/off` 的真实任务 / 进程树切换；浏览器里灵犀卡片与设置抽屉的渲染截图；`/api/health` 返回 `1.5.0` 与生产 dashboard 10 / 10 / 28 的确认。当前实现不依赖真实启动即可保持原 9 件工具功能与全部守卫（见 28/28 测试）。
+
+### Lead 线上验收（2026-12-27 16:35–16:37）
+
+- **部署**：最终打包 `lingxi\dist\Lingxi-win32-x64\Lingxi.exe`（版本 1.0.0，约 372.6 MB）并运行 `lingxi\scripts\install.ps1`：开始菜单与桌面「灵犀」快捷方式已落地，`DSH-Lingxi` 已注册（初始 Disabled）。仅重启 `DSH-Personal-Portal`（未触碰 `DSH-Web-GUI`）；`GET /api/health` → **1.5.0**；`/api/dashboard` → **工具 10 / 服务 10**，`DSH-Lingxi` 存在；复跑 DOCK 测试 **28/28**。
+- **真实 DOCK 动作链路**（登录会话 + `X-Dock-CSRF`，调用生产 `/api/actions`，使用 `data/audit.jsonl` 核对）：
+  1. `lingxi.launch`（未运行）→ `{ok:true}`，约 4 秒内出现 `Lingxi.exe` 进程（4 个 Electron 进程），日志出现 `launch flight begins` → `launch flight landed`；dashboard `runtime.label=运行中`、`primary.label=唤出灵犀`、`autostartEnabled=false`。审计：`启动灵犀`、`ok:true`。
+  2. 再次 `lingxi.launch` → 单实例保持，`launch flight landed` 次数 **1 → 2**（从开始菜单方向重新浮现）；审计：`唤出灵犀`。
+  3. `power.set {target:"lingxi",on:false}` → 20 秒内 `Lingxi.exe` **4 → 0**、内部 `brain.mjs` / `stt-worker.mjs` 子进程 **0**，`DSH-Lingxi=Disabled`，dashboard `runtime.label=已关闭`、`primary.label=启动灵犀`；审计：`关闭灵犀`。
+  4. `power.set {target:"lingxi",on:true}` → 任务启用并由任务计划启动，`Lingxi.exe` 4 个进程、`DSH-Lingxi` 任务 State=Running，dashboard `runtime.label=运行中`、`autostartEnabled=true`、详情“登录自启已启用”；审计：`开启灵犀`。`--autostart` 启动日志从 `creating window {"x":1040,"y":0}` 静默停靠，没有新增起飞日志；DSH 约 11 秒后就绪、SenseVoice 约 4 秒就绪。
+- **前端实测**：真实 Chrome 打开生产入口（无 pageerror/console error），「全部工具」出现第 10 张 **灵犀 LINGXI** 卡（indigo 轨道星点、定位/标签/描述正确），运行后卡显示 **运行中 / 唤出灵犀** 且开关为开；「服务状态」页第 10 张卡显示“桌面灵伴正在运行 · 登录自启已启用”。截图：`lingxi\docs\proofs\dock-lingxi-running.png`、`dock-lingxi-service.png`。
+- 线上验收后 **保留灵犀运行且登录自启已启用**；用户可在 DOCK 开关里随时 OFF/ON。

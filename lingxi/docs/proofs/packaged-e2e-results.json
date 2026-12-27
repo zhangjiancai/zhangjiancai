@@ -1,0 +1,41 @@
+{
+  "ok": true,
+  "startedAt": "2026-12-27T08:34:00.774Z",
+  "steps": [
+    {
+      "name": "launched-packaged",
+      "at": 1798360442170,
+      "isPackaged": true,
+      "appPath": "D:\\zjc20\\Documents\\computer\\lingxi\\dist\\Lingxi-win32-x64\\resources\\app",
+      "exe": "D:\\zjc20\\Documents\\computer\\lingxi\\dist\\Lingxi-win32-x64\\Lingxi.exe",
+      "version": "1.0.0"
+    },
+    {
+      "name": "ready",
+      "at": 1798360453414
+    },
+    {
+      "name": "packaged-dsh-answer",
+      "at": 1798360462846,
+      "answer": "上海是中国最大的经济中心，也是开放包容的国际大都市。",
+      "ms": 8415
+    },
+    {
+      "name": "packaged-speaking",
+      "at": 1798360467663
+    },
+    {
+      "name": "packaged-voice-answer",
+      "at": 1798360476620,
+      "answer": "北京是中国的首都。"
+    }
+  ],
+  "errors": [],
+  "packaged": {
+    "isPackaged": true,
+    "appPath": "D:\\zjc20\\Documents\\computer\\lingxi\\dist\\Lingxi-win32-x64\\resources\\app",
+    "exe": "D:\\zjc20\\Documents\\computer\\lingxi\\dist\\Lingxi-win32-x64\\Lingxi.exe",
+    "version": "1.0.0"
+  },
+  "finishedAt": "2026-12-27T08:34:37.359Z"
+}

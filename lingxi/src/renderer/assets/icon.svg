@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <radialGradient id="bg" cx="72%" cy="22%" r="110%">
+      <stop offset="0" stop-color="#232b62"/>
+      <stop offset="0.5" stop-color="#0d1029"/>
+      <stop offset="1" stop-color="#050611"/>
+    </radialGradient>
+    <radialGradient id="aura" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#8fe6ff" stop-opacity=".5"/>
+      <stop offset="0.55" stop-color="#7f8cff" stop-opacity=".2"/>
+      <stop offset="1" stop-color="#7f8cff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glass" cx="34%" cy="28%" r="78%">
+      <stop offset="0" stop-color="#33407f"/>
+      <stop offset="0.42" stop-color="#161b45"/>
+      <stop offset="0.82" stop-color="#090b21"/>
+      <stop offset="1" stop-color="#050614"/>
+    </radialGradient>
+    <radialGradient id="core" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.28" stop-color="#ffe9d2"/>
+      <stop offset="0.62" stop-color="#9fe9ff" stop-opacity=".72"/>
+      <stop offset="1" stop-color="#9fe9ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="silkA" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#8e7bff" stop-opacity=".15"/>
+      <stop offset="0.45" stop-color="#9f8aff"/>
+      <stop offset="0.8" stop-color="#7fe6ff"/>
+      <stop offset="1" stop-color="#fff3e3"/>
+    </linearGradient>
+    <linearGradient id="silkB" x1="1" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#6ad4ff" stop-opacity=".12"/>
+      <stop offset="0.5" stop-color="#74dcff"/>
+      <stop offset="1" stop-color="#ffe8d1"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#e9faff" stop-opacity=".9"/>
+      <stop offset="0.45" stop-color="#8fb6ff" stop-opacity=".24"/>
+      <stop offset="1" stop-color="#d5b4ff" stop-opacity=".7"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#8f82ff" stop-opacity=".1"/>
+      <stop offset="0.5" stop-color="#a9d8ff" stop-opacity=".86"/>
+      <stop offset="1" stop-color="#ffe4ca" stop-opacity=".95"/>
+    </linearGradient>
+    <clipPath id="ball"><circle cx="128" cy="126" r="70"/></clipPath>
+  </defs>
+
+  <!-- 深空靛黑圆角方 -->
+  <rect x="6" y="6" width="244" height="244" rx="60" fill="url(#bg)"/>
+  <rect x="6.75" y="6.75" width="242.5" height="242.5" rx="59.25" fill="none" stroke="#b8d7ff" stroke-opacity=".14" stroke-width="1.5"/>
+
+  <!-- 外晕 -->
+  <circle cx="128" cy="126" r="112" fill="url(#aura)"/>
+
+  <!-- 前后轨道 -->
+  <g fill="none" stroke="url(#ring)" stroke-linecap="round">
+    <path d="M 44 142 C 58 106 204 88 218 120" stroke-width="2.4" opacity=".5"/>
+    <path d="M 58 164 C 104 204 200 192 214 144" stroke-width="3.4"/>
+    <circle cx="213" cy="144" r="4.2" fill="#ffe6cc" stroke="none"/>
+  </g>
+
+  <!-- 玻璃珠 -->
+  <circle cx="128" cy="126" r="70" fill="url(#glass)"/>
+  <g clip-path="url(#ball)">
+    <circle cx="128" cy="126" r="68" fill="url(#aura)" opacity=".9"/>
+    <!-- 能量丝花瓣 -->
+    <g fill="none" stroke-linecap="round">
+      <path d="M 126 130 C 90 120 74 86 96 72 C 122 58 156 80 164 118" stroke="url(#silkA)" stroke-width="11" opacity=".22"/>
+      <path d="M 126 130 C 90 120 74 86 96 72 C 122 58 156 80 164 118" stroke="url(#silkA)" stroke-width="3.4" opacity=".92"/>
+      <path d="M 126 130 C 158 148 184 160 190 136 C 196 108 166 82 136 82" stroke="url(#silkB)" stroke-width="11" opacity=".2"/>
+      <path d="M 126 130 C 158 148 184 160 190 136 C 196 108 166 82 136 82" stroke="url(#silkB)" stroke-width="3.2" opacity=".92"/>
+      <path d="M 128 130 C 104 152 84 158 80 138 C 74 108 104 88 130 94" stroke="url(#silkA)" stroke-width="9" opacity=".16"/>
+      <path d="M 128 130 C 104 152 84 158 80 138 C 74 108 104 88 130 94" stroke="url(#silkA)" stroke-width="2.6" opacity=".82"/>
+    </g>
+    <!-- 星核 -->
+    <circle cx="128" cy="126" r="34" fill="url(#core)"/>
+    <g stroke="#fff4e6" stroke-linecap="round">
+      <path d="M 128 100 L 128 152" stroke-width="2" opacity=".8"/>
+      <path d="M 102 126 L 154 126" stroke-width="2" opacity=".8"/>
+      <path d="M 112 111 L 144 141" stroke-width="1.2" opacity=".5"/>
+      <path d="M 144 111 L 112 141" stroke-width="1.2" opacity=".5"/>
+    </g>
+    <circle cx="128" cy="126" r="9" fill="#fffdf8"/>
+    <circle cx="128" cy="126" r="15" fill="#fff3df" opacity=".3"/>
+    <!-- 玻璃暗角 -->
+    <circle cx="128" cy="126" r="70" fill="none" stroke="#03040d" stroke-opacity=".55" stroke-width="14"/>
+  </g>
+  <!-- 玻璃高光 -->
+  <path d="M 77 112 C 82 85 102 66 128 63" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="5.5" stroke-linecap="round"/>
+  <ellipse cx="103" cy="88" rx="15" ry="8" fill="#fff" fill-opacity=".55" transform="rotate(-32 103 88)"/>
+  <path d="M 168 180 C 182 172 190 162 194 148" fill="none" stroke="#ffd9b8" stroke-opacity=".6" stroke-width="4" stroke-linecap="round"/>
+  <!-- 外缘 -->
+  <circle cx="128" cy="126" r="69.4" fill="none" stroke="url(#rim)" stroke-width="2.2"/>
+
+  <!-- 前景微光 -->
+  <circle cx="60" cy="74" r="3.2" fill="#c6f1ff" opacity=".85"/>
+  <circle cx="204" cy="70" r="2.4" fill="#d7c8ff" opacity=".8"/>
+  <circle cx="214" cy="184" r="2.6" fill="#ffd9b5" opacity=".7"/>
+  <circle cx="42" cy="172" r="2" fill="#a5deff" opacity=".6"/>
+</svg>

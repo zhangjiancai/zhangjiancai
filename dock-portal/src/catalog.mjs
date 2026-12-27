@@ -180,6 +180,25 @@ export const TOOLS = Object.freeze([
     tags: ['winget', 'DSH', '周期任务', '维护日志'],
     note: '关闭总开关会同时停用软件与 DSH 的每周任务，不会回滚版本。winget 上次退出码为 1 通常表示个别应用需要手动更新；DSH 更新失败时保持或回滚到旧版并通知微信。日志分别在 ~/.dsh/logs/winget-update-*.log 与 ~/.dsh/logs/auto-update.log。',
   },
+  {
+    id: 'lingxi',
+    name: '灵犀',
+    en: 'LINGXI',
+    collection: '桌面灵伴',
+    category: 'desktop',
+    icon: 'lingxi',
+    tone: 'indigo',
+    description: '住在屏幕边缘的一点灵光：点开就浮现，连上 DSH 用文字或语音陪你想事情。',
+    longDescription:
+      '灵犀 LINGXI 是一款安静的桌面灵伴。它收成一枚悬在屏幕边缘的光珠，不去抢窗口；需要时从开始菜单方向重新浮现，展开「心语幕」与你对话。背后通过 DSH 会话大脑获得回答，语音在本机用 SenseVoice 识别成文字，再用自然中文语音读给你听。',
+    capabilities: [
+      '常驻屏幕边缘，点击或再次唤出时从开始菜单方向重新浮现',
+      '连上 DeepSeek Harness 回答问题，支持文字与语音两种方式',
+      '本机 SenseVoice 识别中文，配合自然语音朗读回答',
+    ],
+    tags: ['桌面灵伴', 'DSH 对话', '语音与文字'],
+    note: '工具卡的“启动灵犀 / 唤出灵犀”会打开桌面灵伴；左下角开关同时管理 DSH-Lingxi 登录自启与进程。灵犀没有额外工具选项；未找到打包版时会回退到开发用的 Electron 实例。',
+  },
 ]);
 
 export const TOOL_IDS = Object.freeze(TOOLS.map((tool) => tool.id));

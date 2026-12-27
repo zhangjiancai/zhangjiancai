@@ -1,0 +1,362 @@
+{
+  "startedAt": "2026-12-27T08:16:00.597Z",
+  "node": "v24.22.3",
+  "platform": "win32",
+  "ok": true,
+  "passed": 34,
+  "failed": 0,
+  "totalChecks": 34,
+  "measurements": {
+    "worker": {
+      "readyMs": 5395,
+      "loadMs": 5059,
+      "initMs": 5038,
+      "threads": 2,
+      "weatherVad": {
+        "text": "今天天气怎么样？",
+        "ms": 299,
+        "roundtripMs": 304,
+        "audioMs": 2737,
+        "vadUsed": true,
+        "segments": 1
+      },
+      "weatherWarm": {
+        "text": "今天天气怎么样？",
+        "ms": 221,
+        "roundtripMs": 225
+      },
+      "weatherRaw": {
+        "text": "今天天气怎么样？",
+        "ms": 252
+      },
+      "shortHi": {
+        "text": "你好。",
+        "ms": 98,
+        "audioMs": 1365,
+        "segments": 1
+      },
+      "quiet": {
+        "text": "今天天气怎么样？",
+        "ms": 231,
+        "vadUsed": true
+      },
+      "english": {
+        "text": "Hello, how are you?",
+        "ms": 174,
+        "vadUsed": true
+      },
+      "silence": {
+        "text": "",
+        "vadMs": 10,
+        "rawMs": 0
+      },
+      "errorCodes": [
+        "UNSUPPORTED_SAMPLE_RATE",
+        "UNSUPPORTED_LANGUAGE",
+        "INVALID_AUDIO",
+        "INVALID_AUDIO",
+        "INVALID_JSON",
+        "UNKNOWN_TYPE"
+      ],
+      "closeMs": 68
+    },
+    "client": {
+      "readyMs": 3687,
+      "pid": 13136,
+      "weatherText": "今天天气怎么样？",
+      "weatherMs": 230,
+      "weatherVadUsed": true,
+      "base64Ms": 214,
+      "abortMs": 19,
+      "recovery": {
+        "text": "你好。",
+        "ms": 4493
+      }
+    },
+    "vadFallback": {
+      "text": "今天天气怎么样？",
+      "ms": 1006,
+      "vadUsed": false,
+      "fallbackUsed": true,
+      "segments": 0
+    },
+    "retry": {
+      "successAfterFailures": 2,
+      "attempts": 3,
+      "elapsedMs": 79,
+      "exhaustedAttempts": 3,
+      "abortMs": 47
+    },
+    "tts": {
+      "edge": {
+        "engine": "edge-tts",
+        "format": "mp3",
+        "voice": "zh-CN-XiaoxiaoNeural",
+        "bytes": 29808,
+        "ms": 2177,
+        "attempts": 1,
+        "headerHex": "fff364c4",
+        "file": "D:\\zjc20\\Documents\\computer\\lingxi\\tests\\voice\\output\\edge-zh.mp3"
+      },
+      "escaped": {
+        "bytes": 17136,
+        "ms": 1631,
+        "attempts": 1,
+        "file": "D:\\zjc20\\Documents\\computer\\lingxi\\tests\\voice\\output\\edge-escaped.mp3"
+      },
+      "fallback": {
+        "engine": "system-speech",
+        "format": "wav",
+        "voice": "Microsoft Huihui Desktop",
+        "bytes": 153278,
+        "ms": 3946,
+        "wav": {
+          "sampleRate": 24000,
+          "channels": 1,
+          "bitsPerSample": 16,
+          "dataSize": 153232,
+          "durationMs": 3192
+        },
+        "file": "D:\\zjc20\\Documents\\computer\\lingxi\\tests\\voice\\output\\fallback-zh.wav"
+      },
+      "timeoutFallback": {
+        "engine": "system-speech",
+        "voice": "Microsoft Huihui Desktop",
+        "bytes": 153278,
+        "ms": 3482,
+        "attempts": 1,
+        "fallbackUsed": true,
+        "reason": "Edge TTS timed out after 30 ms"
+      },
+      "abortMs": 63,
+      "tempDirsBefore": 0,
+      "tempDirsAfter": 0,
+      "tempLeftover": []
+    },
+    "windows": {
+      "mp3": {
+        "itemType": "MP3 File",
+        "sampleRate": 24000,
+        "ok": true,
+        "path": "D:\\zjc20\\Documents\\computer\\lingxi\\tests\\voice\\output\\edge-zh.mp3",
+        "channels": 1,
+        "encodingBitrate": 48000,
+        "durationMs": 4968
+      },
+      "wav": {
+        "itemType": "WAV File",
+        "sampleRate": 24000,
+        "ok": true,
+        "path": "D:\\zjc20\\Documents\\computer\\lingxi\\tests\\voice\\output\\fallback-zh.wav",
+        "channels": 1,
+        "encodingBitrate": 384000,
+        "durationMs": 3192.3
+      }
+    }
+  },
+  "checks": [
+    {
+      "name": "WAV helper: parses SAPI WAV (non-44-byte fmt chunk) and extracts 16 kHz PCM16",
+      "ok": true,
+      "ms": 8,
+      "note": "87616 WAV bytes → 87570 PCM bytes, 2737 ms"
+    },
+    {
+      "name": "WAV helper: rejects malformed/non-PCM input",
+      "ok": true,
+      "ms": 1
+    },
+    {
+      "name": "worker: loads SenseVoice + Silero and emits line-delimited ready",
+      "ok": true,
+      "ms": 5395,
+      "note": "ready observed at 5395 ms (loadMs=5059, threads=2)"
+    },
+    {
+      "name": "worker: transcribes synthesized 16k PCM16 \"今天天气怎么样\" via Silero VAD",
+      "ok": true,
+      "ms": 304,
+      "note": "text=\"今天天气怎么样？\" inference=299 ms roundtrip=304 ms"
+    },
+    {
+      "name": "worker: warm second transcription is consistent and fast",
+      "ok": true,
+      "ms": 225,
+      "note": "text=\"今天天气怎么样？\" inference=221 ms roundtrip=225 ms"
+    },
+    {
+      "name": "worker: raw whole-utterance decoding (vad:false) matches",
+      "ok": true,
+      "ms": 255,
+      "note": "text=\"今天天气怎么样？\" inference=252 ms"
+    },
+    {
+      "name": "worker: short sentence \"你好\" is not dropped by VAD",
+      "ok": true,
+      "ms": 99,
+      "note": "text=\"你好。\" inference=98 ms audio=1365 ms segments=1"
+    },
+    {
+      "name": "worker: quiet speech and English are recognized",
+      "ok": true,
+      "ms": 410,
+      "note": "quiet=\"今天天气怎么样？\" (231 ms) english=\"Hello, how are you?\" (174 ms)"
+    },
+    {
+      "name": "worker: silence returns empty text instead of a hallucinated token",
+      "ok": true,
+      "ms": 12,
+      "note": "text=\"\" vad=10 ms raw=0 ms"
+    },
+    {
+      "name": "worker: invalid inputs/JSON return structured errors and worker stays reusable",
+      "ok": true,
+      "ms": 239,
+      "note": "UNSUPPORTED_SAMPLE_RATE, UNSUPPORTED_LANGUAGE, INVALID_AUDIO, INVALID_AUDIO, INVALID_JSON, UNKNOWN_TYPE"
+    },
+    {
+      "name": "worker: stdin EOF exits cleanly with code 0",
+      "ok": true,
+      "ms": 68,
+      "note": "exit code 0 in 68 ms"
+    },
+    {
+      "name": "client: start() loads worker and transcribeWav() returns SenseVoice result",
+      "ok": true,
+      "ms": 3922,
+      "note": "ready in 3687 ms (pid 13136); text=\"今天天气怎么样？\" in 230 ms"
+    },
+    {
+      "name": "client: raw PCM + base64 helpers and ping work",
+      "ok": true,
+      "ms": 459,
+      "note": "text=\"今天天气怎么样？\" ping ok"
+    },
+    {
+      "name": "client: concurrent requests remain correlated",
+      "ok": true,
+      "ms": 339,
+      "note": "A=\"今天天气怎么样？\", B=\"你好。\""
+    },
+    {
+      "name": "client: worker-side errors reject as STTError with stable code",
+      "ok": true,
+      "ms": 3,
+      "note": "UNSUPPORTED_SAMPLE_RATE, INVALID_WAV; worker still ready"
+    },
+    {
+      "name": "client: AbortSignal cancels an in-flight request; next request still works",
+      "ok": true,
+      "ms": 553,
+      "note": "aborted in 19 ms; next request: \"你好。\""
+    },
+    {
+      "name": "client: timeout rejects, retires worker, and next call auto-recovers",
+      "ok": true,
+      "ms": 4495,
+      "note": "next call after timeout reloaded + transcribed in 4493 ms: \"你好。\""
+    },
+    {
+      "name": "client: close() stops the worker",
+      "ok": true,
+      "ms": 0,
+      "note": "state=stopped, pid=null"
+    },
+    {
+      "name": "worker (VAD threshold 1.0): falls back to raw decoding instead of losing the sentence",
+      "ok": true,
+      "ms": 4736,
+      "note": "text=\"今天天气怎么样？\" vadUsed=false fallbackUsed=true ms=1006"
+    },
+    {
+      "name": "client: idle worker unloads automatically (idleTimeoutMs)",
+      "ok": true,
+      "ms": 580,
+      "note": "state=stopped after idle window"
+    },
+    {
+      "name": "retry helper: two transient failures then success (3 attempts, exponential backoff)",
+      "ok": true,
+      "ms": 79,
+      "note": "attempts=3, elapsed=79 ms (backoff 15+30 ms)"
+    },
+    {
+      "name": "retry helper: exhausted retries surface the last error with attempts count",
+      "ok": true,
+      "ms": 44,
+      "note": "attempts=3, last error preserved"
+    },
+    {
+      "name": "retry helper: AbortSignal interrupts backoff promptly",
+      "ok": true,
+      "ms": 48,
+      "note": "attempts=1, aborted after 47 ms (not 1000 ms)"
+    },
+    {
+      "name": "TTS online: msedge-tts natural Chinese Xiaoxiao MP3 succeeds and is non-empty",
+      "ok": true,
+      "ms": 2179,
+      "note": "engine=edge-tts, voice=zh-CN-XiaoxiaoNeural, 29808 bytes, 2177 ms"
+    },
+    {
+      "name": "TTS online: XML-special characters are escaped and still synthesize",
+      "ok": true,
+      "ms": 1631,
+      "note": "17136 bytes, 1631 ms"
+    },
+    {
+      "name": "TTS fallback: offline System.Speech produces a valid 24 kHz mono PCM16 WAV",
+      "ok": true,
+      "ms": 3947,
+      "note": "engine=system-speech, voice=Microsoft Huihui Desktop, 153278 bytes, duration=3192 ms, synthesis=3946 ms"
+    },
+    {
+      "name": "TTS fallback voice: actual local voice matches the default Microsoft Huihui Desktop",
+      "ok": true,
+      "ms": 0,
+      "note": "actual fallback voice=Microsoft Huihui Desktop"
+    },
+    {
+      "name": "TTS timeout: 30 ms Edge budget triggers automatic local fallback",
+      "ok": true,
+      "ms": 3482,
+      "note": "fallback after 1 timed-out attempt(s), total 3482 ms: Edge TTS timed out after 30 ms"
+    },
+    {
+      "name": "TTS error path: fallback:false surfaces TTSError(EDGE_TIMEOUT) without local synthesis",
+      "ok": true,
+      "ms": 35,
+      "note": "TTSError code=EDGE_TIMEOUT"
+    },
+    {
+      "name": "TTS abort: AbortSignal cancels in-flight Edge synthesis (no local fallback)",
+      "ok": true,
+      "ms": 63,
+      "note": "TTS_ABORTED after 63 ms"
+    },
+    {
+      "name": "TTS validation: blank text / bad voice / invalid SAPI options reject clearly",
+      "ok": true,
+      "ms": 1,
+      "note": "TTS_INVALID_INPUT, TTS_INVALID_VOICE, TTS_INVALID_OPTIONS"
+    },
+    {
+      "name": "TTS temp files: no lingxi-tts-* directories remain after success, timeout fallback and abort",
+      "ok": true,
+      "ms": 11,
+      "note": "temp dirs before=0, after=0, leftover=0"
+    },
+    {
+      "name": "Windows Shell recognizes online MP3 (type, duration, 24 kHz, bitrate)",
+      "ok": true,
+      "ms": 3883,
+      "note": "type=MP3 File, duration=4968 ms, bitrate=48000, sampleRate=24000, channels=1"
+    },
+    {
+      "name": "Windows Shell recognizes offline WAV (type, duration, 24 kHz, bitrate)",
+      "ok": true,
+      "ms": 3703,
+      "note": "type=WAV File, duration=3192.3 ms, bitrate=384000, sampleRate=24000, channels=1"
+    }
+  ]
+}
