@@ -36,6 +36,8 @@ const els = {
   speakLabel: $('#speak-label'),
   newBtn: $('#btn-new'),
   collapseBtn: $('#btn-collapse'),
+  motionSelect: $('#motion-select'),
+  motionControl: $('#motion-control'),
   statusLabel: $('#status-label'),
   linkLabel: $('#link-label'),
   sonarCanvas: $('#sonar-canvas'),
@@ -74,6 +76,58 @@ const PONDER_TEXT = {
   answering: '光正在聚拢成句子',
   recognizing: '正在辨认你的声音',
 };
+
+/* ==========================================================================
+ * Siri 2.2 · 动效速率（动画时长相对 2.1 的倍率）
+ * 四档：normal 标准 1.0× / gentle 舒缓 1.4× / slow 很慢 1.9×（默认）/ slowest 极慢 2.8×。
+ * main 通过 bootstrap(config.motion + config.timing) 与 config 事件下发权威值；
+ * 这里的同值默认值用于 main 尚未更新时的兜底，以及首帧前的 :root CSS 默认。
+ * ========================================================================== */
+const FALLBACK_MOTION_PRESETS = Object.freeze([
+  Object.freeze({ key: 'normal', label: '标准', scale: 1.0 }),
+  Object.freeze({ key: 'gentle', label: '舒缓', scale: 1.4 }),
+  Object.freeze({ key: 'slow', label: '很慢', scale: 1.9 }),
+  Object.freeze({ key: 'slowest', label: '极慢', scale: 2.8 }),
+]);
+const FALLBACK_MOTION = Object.freeze({ preset: 'slow', scale: 1.9 });
+// 与 src/main/core/config.cjs 的 2.1 基线一致，再按默认倍率 1.9 预缩放（main 未更新时的兜底）。
+const MOTION_TIMING_KEYS = Object.freeze(['flightMs', 'flightDelayMs', 'relaunchBirthDelayMs', 'relaunchFlightMs', 'windowShrinkDelayMs', 'orbFadeMs']);
+const FALLBACK_MOTION_TIMING = Object.freeze({
+  flightMs: 6460, flightDelayMs: 798, relaunchBirthDelayMs: 1710, relaunchFlightMs: 6080,
+  windowShrinkDelayMs: 1292, orbFadeMs: 3420,
+});
+// CSS 动效时长的 2.1 基线（ms）。applyMotion 按倍率四舍五入后写入 :root 的 --m-<name>。
+// 其它位置（style.css :root 静态默认值）保存的是这些基线 × 1.9，保证 JS 设置前的首帧也不跳变。
+const MOTION_CSS_BASE = Object.freeze({
+  'orb-focus': 250,
+  'tether-opacity': 720, 'tether-opacity-delay': 140,
+  'tether-line': 1350, 'tether-line-delay': 180, 'tether-line-delay2': 320, 'tether-line-delay3': 400,
+  'tether-dot': 4800, 'tether-dot-delay2': 1200, 'tether-dot-delay3': 2100,
+  'tether-dot-opacity': 1150, 'tether-dot-opacity-delay': 900,
+  'veil-open-clip': 1020, 'veil-open-transform': 960, 'veil-open-opacity': 480,
+  'veil-close-clip': 580, 'veil-close-transform': 580, 'veil-close-opacity': 400,
+  'veil-close-opacity-delay': 60, 'veil-close-visibility-delay': 640,
+  'veil-content-opacity': 720, 'veil-content-transform': 900, 'veil-content-delay': 320,
+  'veil-content-transform-delay': 280, 'veil-thread-delay': 380, 'veil-dock-delay': 500,
+  'veil-content-close-opacity': 340, 'veil-content-close-transform': 400,
+  'aurora': 22000, 'sigil-orbit': 12000,
+  'status-transition': 400,
+  'dot-breath-answering': 2400, 'dot-breath-speaking': 1700, 'dot-breath-listening': 1500,
+  'blank-in': 1050,
+  'prompt-transition': 360, 'prompt-color': 300, 'prompt-icon-transform': 500,
+  'turn-in': 820,
+  'turn-mark-transition': 600, 'turn-mark-opacity': 500,
+  'turn-meta-opacity': 600, 'turn-meta-delay': 100,
+  'ink-ad-fallback': 720,
+  'star-pulse': 3200, 'pond-star': 2250, 'pond-star-delay2': 180, 'pond-star-delay3': 360,
+  'shimmer': 3900, 'pond-dot': 1800, 'pond-dot-delay2': 160, 'pond-dot-delay3': 320,
+  'retry-transition': 300, 'retry-transform': 250,
+  'ghost-transition': 280, 'ghost-transform': 250,
+  'composer-transition': 360, 'round-transform': 300, 'round-transition': 340,
+  'mic-icon-transform': 360, 'mic-pulse': 2500,
+  'placeholder-transition': 300, 'toast-opacity': 350, 'toast-transform': 400,
+});
+const MOTION_INK_SAMPLE = '今晚可以给自己留二十分钟，做一件「没有用」的事。\n\n泡一杯热茶，把手机放到另一个房间，读几页一直想读却没翻开的书。';
 
 const state = {
   expanded: false,
@@ -118,10 +172,23 @@ const state = {
   wakeState: 'off',
   wakeWords: null,
   wakeGreetings: null,
+  motion: {
+    preset: FALLBACK_MOTION.preset,
+    scale: FALLBACK_MOTION.scale,
+    defaultPreset: 'slow',
+    presets: FALLBACK_MOTION_PRESETS.map((p) => ({ ...p })),
+  },
+  motionRequestSeq: 0,
+  lastInk: null,
   timing: {
+    flightMs: FALLBACK_MOTION_TIMING.flightMs,
+    flightDelayMs: FALLBACK_MOTION_TIMING.flightDelayMs,
+    relaunchBirthDelayMs: FALLBACK_MOTION_TIMING.relaunchBirthDelayMs,
+    relaunchFlightMs: FALLBACK_MOTION_TIMING.relaunchFlightMs,
+    windowShrinkDelayMs: FALLBACK_MOTION_TIMING.windowShrinkDelayMs,
+    orbFadeMs: FALLBACK_MOTION_TIMING.orbFadeMs,
     panelAutoHideMs: 12000,
     orbAutoHideMs: 45000,
-    relaunchBirthDelayMs: 900,
   },
   idleTimer: 0,
   wakeActionTimer: 0,
@@ -144,6 +211,7 @@ const state = {
  * ========================================================================== */
 const engine = new OrbEngine(els.orbCanvas, { reducedMotion: reducedQuery.matches });
 engine.setHover = undefined;
+engine.setMotionScale(FALLBACK_MOTION.scale); // 首帧起就是“很慢 1.9×”；boot 后若 main 配置不同再切换
 engine.start();
 engine.birth();
 
@@ -500,6 +568,126 @@ function showToast(message, ms = 2600) {
   toastTimer = setTimeout(() => els.toast.classList.remove('is-on'), ms);
 }
 
+/* ------------------------------ Siri 2.2 · 动效节奏 ------------------------------ */
+function formatMotionScale(scale) {
+  const n = Number(scale);
+  return Number.isFinite(n) ? n.toFixed(1) : '1.0';
+}
+
+// 归一化 main / mock 下发的 motion：{ preset, scale, presets:[{key,label,scale}] }。
+// 缺字段、未知 key、异常数值都安全回退到当前值或默认“很慢 1.9×”。
+function normalizeMotion(raw, current) {
+  const currentPresets = current && Array.isArray(current.presets) && current.presets.length
+    ? current.presets.map((p) => ({ ...p }))
+    : FALLBACK_MOTION_PRESETS.map((p) => ({ ...p }));
+  if (!raw || typeof raw !== 'object') {
+    return { preset: current ? current.preset : FALLBACK_MOTION.preset, scale: current ? current.scale : FALLBACK_MOTION.scale, defaultPreset: (current && current.defaultPreset) || 'slow', presets: currentPresets };
+  }
+  let presets = Array.isArray(raw.presets) && raw.presets.length
+    ? raw.presets.map((p) => ({ key: String((p && p.key) || ''), label: String((p && p.label) || (p && p.key) || ''), scale: Number(p && p.scale) }))
+      .filter((p) => p.key && p.label && Number.isFinite(p.scale) && p.scale > 0)
+    : [];
+  if (!presets.length) presets = currentPresets;
+  const wantedKey = typeof raw.preset === 'string' ? raw.preset : '';
+  let chosen = presets.find((p) => p.key === wantedKey);
+  if (!chosen) chosen = presets.find((p) => p.key === (current && current.preset)) || presets.find((p) => p.key === FALLBACK_MOTION.preset) || presets[0];
+  let scale = Number(raw.scale);
+  if (!Number.isFinite(scale) || scale <= 0) scale = chosen.scale;
+  scale = Math.min(6, Math.max(0.3, scale));
+  return { preset: chosen.key, scale, defaultPreset: typeof raw.defaultPreset === 'string' ? raw.defaultPreset : ((current && current.defaultPreset) || 'slow'), presets };
+}
+
+// JS 侧与动效同步的等待（聚焦、展开兜底、滚动跟随、演示等待）：reduced-motion 下不放大。
+function motionUiScale() {
+  if (reducedQuery.matches) return 1;
+  const s = Number(state.motion && state.motion.scale);
+  return Number.isFinite(s) && s > 0 ? s : 1;
+}
+
+// 墨入计时倍率：reduced-motion 保持 2.1 的短降级（不随倍率放大），其余按用户倍率。
+function motionInkScale() {
+  if (reducedQuery.matches) return 1;
+  const s = Number(state.motion && state.motion.scale);
+  return Number.isFinite(s) && s > 0 ? s : 1;
+}
+
+/** 把倍率预计算成一组 --m-* 毫秒自定义属性，避免 CSS calc(时间 × var) 的兼容性问题。 */
+function applyMotionCss(scale) {
+  const root = document.documentElement;
+  const s = Number(scale);
+  const safe = Number.isFinite(s) && s > 0 ? s : 1;
+  // reduced-motion：不放大任何动效 —— CSS 变量落回 2.1 基线倍率 1.0（配合既有 reduced 短降级）。
+  const effective = reducedQuery.matches ? 1 : safe;
+  root.style.setProperty('--m-scale', String(effective));
+  for (const [name, base] of Object.entries(MOTION_CSS_BASE)) {
+    root.style.setProperty(`--m-${name}`, `${Math.round(base * effective)}ms`);
+  }
+  if (els.app) els.app.dataset.motionCssScale = String(effective);
+  if (els.app) els.app.dataset.motionScale = String(safe);
+}
+
+function syncMotionOptions() {
+  const sel = els.motionSelect;
+  if (!sel) return;
+  const presets = state.motion.presets;
+  const signature = presets.map((p) => `${p.key}:${p.label}:${p.scale}`).join('|');
+  if (sel.dataset.sig !== signature) {
+    sel.textContent = '';
+    for (const p of presets) {
+      const opt = document.createElement('option');
+      opt.value = p.key;
+      opt.textContent = `${p.label} ${formatMotionScale(p.scale)}×`;
+      sel.appendChild(opt);
+    }
+    sel.dataset.sig = signature;
+  }
+  const current = presets.find((p) => p.key === state.motion.preset) || presets[0];
+  if (sel.value !== current.key) sel.value = current.key;
+  sel.setAttribute('aria-label', '动画速率');
+  const title = `动画速率：${current.label}（${formatMotionScale(state.motion.scale)}×）—— 只影响动画节奏，不影响回答速度`;
+  sel.title = title;
+  if (els.motionControl) els.motionControl.title = title;
+}
+
+/** 应用一份权威 rhythm（boot/config）或本地即时选择。只读诊断可验证所有落点。 */
+function applyMotion(rawMotion) {
+  const next = normalizeMotion(rawMotion, state.motion);
+  state.motion = next;
+  const scale = next.scale;
+  els.app.dataset.motion = next.preset;
+  engine.setMotionScale(scale);
+  applyMotionCss(scale);
+  syncMotionOptions();
+  return next;
+}
+
+async function onMotionSelectChange() {
+  const sel = els.motionSelect;
+  if (!sel) return;
+  const key = sel.value;
+  const chosen = state.motion.presets.find((p) => p.key === key);
+  if (!chosen || key === state.motion.preset) { syncMotionOptions(); return; }
+  const prev = state.motion;
+  // 先本地即时生效（选中态、--m-* 变量、OrbEngine 呼吸/诞生一起变），main 的 config 事件随后以权威值覆盖。
+  applyMotion({ preset: chosen.key, scale: chosen.scale, presets: prev.presets });
+  showToast(`动画节奏：${chosen.label}（${formatMotionScale(chosen.scale)}×）`);
+  const seq = ++state.motionRequestSeq;
+  if (MOCK_MODE) {
+    try { await bridge.call('setMotionPreset', { preset: chosen.key }); } catch (error) { console.warn('[siri] mock setMotionPreset failed', error); }
+    return;
+  }
+  try {
+    // 成功后 main 会 emit config（含 motion + 已缩放 timing）；handleConfig 会再次 applyMotion。
+    await bridge.call('setMotionPreset', { preset: chosen.key });
+  } catch (error) {
+    if (seq !== state.motionRequestSeq) return;
+    console.warn('[siri] setMotionPreset failed', error);
+    applyMotion(prev);
+    if (els.motionSelect) els.motionSelect.value = prev.preset;
+    showToast('动画速率暂时没能更改，请稍后再试。');
+  }
+}
+
 function announce(text) {
   if (!els.live) return;
   // 清空再写入，保证相同文案也能被读屏重新播报
@@ -729,23 +917,36 @@ function tokenizeInk(text) {
 /**
  * 把完整文本预先注入 DOM，再让每个字/词带着节奏依次「墨入」。
  * 不截断文字：读屏、复制都能拿到完整回答。
+ * Siri 2.2：2.1 基线的 target / 每 token 延迟与动画时长 / 尾部 1080ms 全部乘以动效倍率，
+ * 返回的 revealMs 也同步放大 → state.revealing、revealTimer、自动隐藏与唤醒抑制自然跟随。
+ * prefers-reduced-motion 保持原基线（不放大；CSS 里再由 reduced 规则压成 0.22s 短淡入）。
  */
-function buildInk(container, text, { instant = false } = {}) {
-  container.textContent = '';
+function computeInkPlan(text) {
   const tokens = tokenizeInk(text);
   const totalWeight = tokens.reduce((sum, tk) => sum + (tk.weight || 0), 0) || 1;
-  const target = clamp(900 + totalWeight * 39, 1020, 6200); // Siri 2.0：让字句更从容地落入水面
-  const step = target / totalWeight;
+  const inkScale = motionInkScale();
+  const baseTarget = clamp(900 + totalWeight * 39, 1020, 6200); // 2.1 基线
+  const baseStep = baseTarget / totalWeight;
+  const target = baseTarget * inkScale;
+  const step = baseStep * inkScale;
+  const adMs = clamp(baseStep * 5.6 + 320, 560, 1120) * inkScale;
+  const tailMs = 1080 * inkScale;
+  return { tokens, totalWeight, inkScale, baseTarget, baseStep, target, step, adMs, tailMs, revealMs: Math.round(target + tailMs) };
+}
+
+function buildInk(container, text, { instant = false } = {}) {
+  container.textContent = '';
+  const plan = computeInkPlan(text);
   let cursor = 0;
-  for (const tk of tokens) {
+  for (const tk of plan.tokens) {
     if (tk.type === 'nl') {
       container.appendChild(document.createElement('br'));
-      cursor += step * tk.weight;
+      cursor += plan.step * tk.weight;
       continue;
     }
     if (tk.type === 'space') {
       container.appendChild(document.createTextNode(' '));
-      cursor += step * tk.weight;
+      cursor += plan.step * tk.weight;
       continue;
     }
     const span = document.createElement('span');
@@ -753,12 +954,32 @@ function buildInk(container, text, { instant = false } = {}) {
     span.textContent = tk.text;
     if (!instant) {
       span.style.setProperty('--d', `${Math.round(cursor)}ms`);
-      span.style.setProperty('--ad', `${Math.round(clamp(step * 5.6 + 320, 560, 1120))}ms`);
+      span.style.setProperty('--ad', `${Math.round(plan.adMs)}ms`);
     }
     container.appendChild(span);
-    cursor += step * (tk.weight || 1);
+    cursor += plan.step * (tk.weight || 1);
   }
-  return { revealMs: instant ? 0 : Math.round(cursor + 1080) };
+  const revealMs = instant ? 0 : Math.round(cursor + plan.tailMs);
+  if (!instant) {
+    state.lastInk = {
+      textLength: String(text).length,
+      tokens: plan.tokens.length,
+      totalWeight: Math.round(plan.totalWeight * 100) / 100,
+      preset: state.motion.preset,
+      scale: state.motion.scale,
+      inkScale: plan.inkScale,
+      reducedMotion: reducedQuery.matches,
+      baseTargetMs: Math.round(plan.baseTarget),
+      targetMs: Math.round(plan.target),
+      stepMs: Math.round(plan.step * 1000) / 1000,
+      adMs: Math.round(plan.adMs),
+      tailBaseMs: 1080,
+      tailMs: Math.round(plan.tailMs),
+      revealMs,
+      at: Date.now(),
+    };
+  }
+  return { revealMs };
 }
 
 /* ---- 轮次构建 ---- */
@@ -960,7 +1181,7 @@ function openVeil() {
     if (!state.transcribing) {
       try { els.input.focus({ preventScroll: true }); } catch { /* ignore */ }
     }
-  }, 480);
+  }, Math.round(480 * motionUiScale()));
   if (state.pendingWake) performPendingWake();
 }
 
@@ -973,7 +1194,7 @@ async function requestExpand() {
     clearTimeout(state.expandFallback);
     state.expandFallback = setTimeout(() => {
       if (state.expanding && !state.expanded) { state.expanding = false; openVeil(); }
-    }, 760);
+    }, Math.round(760 * motionUiScale()));
   } catch (error) {
     state.expanding = false;
     showToast('心语幕暂时没能展开，再点一次灵珠试试。');
@@ -1463,6 +1684,10 @@ function handleConfig(evt) {
     state.timing = { ...state.timing, ...cfg.timing };
     if (wakeDetector) wakeDetector.setConfig(wakeTimingPatch());
   }
+  // Siri 2.2：权威动效节奏由 main config 事件下发（preset/scale/presets）；收到即应用。
+  if (cfg.motion && typeof cfg.motion === 'object') {
+    applyMotion(cfg.motion);
+  }
   if (cfg.wake && Array.isArray(cfg.wake.words)) {
     state.wakeWords = cfg.wake.words.slice();
     state.wakeGreetings = Array.isArray(cfg.wake.greetings) ? cfg.wake.greetings.slice() : state.wakeGreetings;
@@ -1590,7 +1815,7 @@ function resizeSonar() {
   if (!els.sonarCanvas) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
   sonarDpr = dpr;
-  const w = 96, h = 22;
+  const w = 64, h = 22;
   const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
   if (els.sonarCanvas.width !== pw || els.sonarCanvas.height !== ph) {
     els.sonarCanvas.width = pw;
@@ -1600,7 +1825,7 @@ function resizeSonar() {
 }
 
 function waveBars(vis, t) {
-  const bars = 30;
+  const bars = 26;
   const out = new Float32Array(bars);
   const liveWave = voice.wave;
   if (vis === 'listening') {
@@ -1659,14 +1884,14 @@ function drawSonar(now) {
   const ctx = sonarCtx;
   const dpr = sonarDpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, 96, 22);
+  ctx.clearRect(0, 0, 64, 22);
   const vis = computeVisual();
   const t = now / 1000;
   const vals = waveBars(vis, t);
   const colors = SONAR_COLORS[vis] || SONAR_COLORS.idle;
   const bars = vals.length;
-  const bw = 1.7;
-  const gap = (96 - bars * bw) / (bars - 1);
+  const bw = 1.5;
+  const gap = (64 - bars * bw) / (bars - 1);
   for (let i = 0; i < bars; i++) {
     const v = clamp(vals[i]);
     const h = 2.4 + v * 15.5;
@@ -1755,12 +1980,23 @@ function installDemoHooks() {
       await requestExpand();
       const start = performance.now();
       while (!state.expanded && performance.now() - start < 1500) await delay(20);
-      await delay(980);
+      // 等待展开的 clip/内容错峰/底部控件全部入场（随动效倍率放大；normal=1500ms，slow=2850ms）。
+      await delay(Math.max(980, Math.round(1500 * motionUiScale())));
     },
     async collapse() {
       await requestCollapse('demo');
-      await delay(520);
+      await delay(Math.round(700 * motionUiScale()));
     },
+    setMotionPreset(key) {
+      const presets = state.motion.presets;
+      const chosen = presets.find((p) => p.key === key) || FALLBACK_MOTION_PRESETS.find((p) => p.key === key);
+      if (!chosen) return false;
+      applyMotion({ preset: chosen.key, scale: chosen.scale, presets });
+      // 也走一遍 mock bridge：让模拟的 config/timing 跟随（与真实 main 的 setMotionPreset→config 对齐）。
+      try { const p = bridge.call('setMotionPreset', { preset: chosen.key }); if (p && p.catch) p.catch(() => {}); } catch { /* ignore */ }
+      return true;
+    },
+    getMotion() { return { ...state.motion, presets: state.motion.presets.map((p) => ({ ...p })) }; },
     async ask(text) { await submitText(String(text)); },
     async askAndWait(text, timeout = 12000) {
       const before = state.turns.length;
@@ -1794,6 +2030,7 @@ function installDemoHooks() {
         hitRegions: computeHitRegions(), mockHitRegions: bridge.__hitRegions || [],
         placeholder: els.input.placeholder, status: els.statusLabel.textContent, sonar: els.sonarLabel.textContent,
         micDisabled: els.micBtn.disabled, sendDisabled: els.sendBtn.disabled, inkCount: els.thread.querySelectorAll('.ink').length,
+        motion: state.motion.preset, motionScale: state.motion.scale,
       };
     },
     async wait(ms) { await delay(ms); },
@@ -1867,6 +2104,12 @@ function wireDom() {
   els.newBtn.addEventListener('click', newConversation);
   els.collapseBtn.addEventListener('click', () => requestCollapse('button'));
   els.speakBtn.addEventListener('click', () => setAutoSpeak(!state.autoSpeak));
+  if (els.motionSelect) {
+    els.motionSelect.addEventListener('change', () => {
+      touchActivity();
+      onMotionSelectChange();
+    });
+  }
   els.veil.addEventListener('pointerdown', () => touchActivity(), { passive: true });
 
   els.thread.addEventListener('scroll', () => {
@@ -1885,6 +2128,7 @@ function wireDom() {
     const reduced = reducedQuery.matches;
     engine.setReducedMotion(reduced);
     els.app.classList.toggle('is-reduced-motion', reduced);
+    applyMotionCss(state.motion.scale);
   };
   els.app.classList.toggle('is-reduced-motion', reducedQuery.matches);
   if (typeof reducedQuery.addEventListener === 'function') reducedQuery.addEventListener('change', onReducedChange);
@@ -1903,10 +2147,10 @@ function appFrame(now) {
     drawSonar(now);
     if (state.recording) {
       const el = (now - state.recStartedAt) / 1000;
-      const txt = `聆听中 · ${Math.floor(el / 60)}:${String(Math.floor(el % 60)).padStart(2, '0')}`;
+      const txt = `聆听中·${Math.floor(el / 60)}:${String(Math.floor(el % 60)).padStart(2, '0')}`;
       if (els.sonarLabel.textContent !== txt) els.sonarLabel.textContent = txt;
     }
-    if (state.revealing && state.autoScroll && now - state.lastRevealScroll > 230) {
+    if (state.revealing && state.autoScroll && now - state.lastRevealScroll > Math.round(230 * motionUiScale())) {
       state.lastRevealScroll = now;
       els.thread.scrollTop = els.thread.scrollHeight;
     }
@@ -1922,6 +2166,15 @@ async function boot() {
   if (typeof cfg.autoHideEnabled === 'boolean') state.autoHideEnabled = cfg.autoHideEnabled;
   if (cfg.timing && typeof cfg.timing === 'object') state.timing = { ...state.timing, ...cfg.timing };
   if (bootData.timing && typeof bootData.timing === 'object') state.timing = { ...state.timing, ...bootData.timing };
+  // Siri 2.2：优先用 main 的 config.motion；main 尚未更新（无 motion）时兜底为 slow 1.9×，
+  // 并把 main 计时相关的 6 个字段对齐到 1.9× 预缩放默认值（其余 wake/auto-hide 计时保持原值）。
+  const bootMotion = cfg.motion || bootData.motion || (bootData.info && bootData.info.config && bootData.info.config.motion) || null;
+  if (bootMotion && typeof bootMotion === 'object') {
+    applyMotion(bootMotion);
+  } else {
+    state.timing = { ...state.timing, ...FALLBACK_MOTION_TIMING };
+    applyMotion({ preset: FALLBACK_MOTION.preset, scale: FALLBACK_MOTION.scale, presets: FALLBACK_MOTION_PRESETS });
+  }
   if (cfg.wake) {
     if (Array.isArray(cfg.wake.words)) state.wakeWords = cfg.wake.words.slice();
     if (Array.isArray(cfg.wake.greetings)) state.wakeGreetings = cfg.wake.greetings.slice();
@@ -1937,6 +2190,8 @@ async function boot() {
   updateSpeakButton();
   updateLinkLabel();
   renderBlank();
+  // 首帧前就同步好节奏（:root 已有同值静态默认；这里确保 dataset/select/engine 一致）
+  applyMotion(state.motion);
   if (state.hidden) {
     els.app.classList.add('is-hidden');
     engine.stop();
@@ -1951,6 +2206,77 @@ async function boot() {
   applyWakeEnabled();
   try { await bridge.call('rendererReady'); } catch (error) { console.warn('[siri] rendererReady failed', error); }
 }
+
+// Siri 2.2 · read-only motion diagnostics（E2E / 支持日志）：不修改任何状态，不暴露对话内容。
+window.__siriMotionDiag = () => {
+  const cs = getComputedStyle(document.documentElement);
+  const vars = {};
+  for (const name of Object.keys(MOTION_CSS_BASE)) vars[`--m-${name}`] = cs.getPropertyValue(`--m-${name}`).trim();
+  vars['--m-scale'] = cs.getPropertyValue('--m-scale').trim();
+  const sample = computeInkPlan(MOTION_INK_SAMPLE);
+  const reduced = !!reducedQuery.matches;
+  const orbScale = Number(engine.motionScale) || 1;
+  return {
+    preset: state.motion.preset,
+    scale: state.motion.scale,
+    defaultPreset: state.motion.defaultPreset || 'slow',
+    presets: state.motion.presets.map((p) => ({ key: p.key, label: p.label, scale: p.scale })),
+    selectValue: els.motionSelect ? els.motionSelect.value : null,
+    selectOptions: els.motionSelect ? [...els.motionSelect.options].map((o) => ({ value: o.value, label: o.textContent.trim() })) : [],
+    dataset: els.app.dataset.motion || null,
+    datasetScale: els.app.dataset.motionScale || null,
+    cssScale: els.app.dataset.motionCssScale || null,
+    orbScale,
+    engineScale: orbScale,
+    reducedMotion: reduced,
+    inkScale: motionInkScale(),
+    timing: { ...state.timing },
+    css: {
+      scale: vars['--m-scale'],
+      veilOpenClip: vars['--m-veil-open-clip'],
+      veilOpenTransform: vars['--m-veil-open-transform'],
+      veilOpenOpacity: vars['--m-veil-open-opacity'],
+      veilCloseClip: vars['--m-veil-close-clip'],
+      veilCloseTransform: vars['--m-veil-close-transform'],
+      veilCloseOpacity: vars['--m-veil-close-opacity'],
+      veilCloseVisibilityDelay: vars['--m-veil-close-visibility-delay'],
+      veilContentOpacity: vars['--m-veil-content-opacity'],
+      veilContentTransform: vars['--m-veil-content-transform'],
+      veilThreadDelay: vars['--m-veil-thread-delay'],
+      veilDockDelay: vars['--m-veil-dock-delay'],
+      tetherOpacity: vars['--m-tether-opacity'],
+      tetherLine: vars['--m-tether-line'],
+      tetherDot: vars['--m-tether-dot'],
+      turnIn: vars['--m-turn-in'],
+      blankIn: vars['--m-blank-in'],
+      inkFallback: vars['--m-ink-ad-fallback'],
+      vars,
+    },
+    ink: state.lastInk ? { ...state.lastInk } : null,
+    inkSample: {
+      textLength: MOTION_INK_SAMPLE.length,
+      tokens: sample.tokens.length,
+      baseTargetMs: Math.round(sample.baseTarget),
+      targetMs: Math.round(sample.target),
+      stepMs: Math.round(sample.step * 1000) / 1000,
+      adMs: Math.round(sample.adMs),
+      tailBaseMs: 1080,
+      tailMs: Math.round(sample.tailMs),
+      revealMs: sample.revealMs,
+      inkScale: sample.inkScale,
+    },
+    orb: {
+      motionScale: orbScale,
+      birthActive: !!engine.birthState.active,
+      birthStoryT: Math.round((engine.birthState.t || 0) * 1000) / 1000,
+      birthStoryDuration: 2.95,
+      birthTimeScale: 1.42,
+      birthMs: Math.round(2.95 * 1.42 * (reduced ? 1 : orbScale) * 1000),
+      ambientTempo: 1.3,
+      effectiveAmbientDivisor: reduced ? null : Math.round(1.3 * orbScale * 1000) / 1000,
+    },
+  };
+};
 
 // Read-only diagnostics for wake/chime e2e tests and support logs. No microphone
 // data or conversation text is exposed here beyond the pending command flag.
@@ -1992,6 +2318,7 @@ window.__siriVoiceDiag = () => ({
 })
 
 /* ---- 开始 ---- */
+applyMotionCss(state.motion.scale);
 bridge.onEvent(onBridgeEvent);
 wireDom();
 resizeSonar();

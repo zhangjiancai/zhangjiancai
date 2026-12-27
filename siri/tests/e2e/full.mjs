@@ -22,7 +22,7 @@ fs.rmSync(stateDir, { recursive: true, force: true })
 fs.mkdirSync(out, { recursive: true })
 fs.mkdirSync(stateDir, { recursive: true })
 // Keep this feature regression deterministic; wake + auto-hide have dedicated E2E tests.
-fs.writeFileSync(path.join(stateDir, 'state.json'), JSON.stringify({ v: 2, wakeEnabled: false, autoHideEnabled: false }))
+fs.writeFileSync(path.join(stateDir, 'state.json'), JSON.stringify({ v: 2, wakeEnabled: false, autoHideEnabled: false, motionPreset: 'normal' }))
 
 const results = { startedAt: new Date().toISOString(), steps: [], pageErrors: [], consoleErrors: [], shots: [] }
 const t0 = Date.now()

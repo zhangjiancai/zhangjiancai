@@ -3,7 +3,7 @@
   "steps": [
     {
       "name": "opened",
-      "atMs": 2584,
+      "atMs": 2025,
       "inner": [
         520,
         700
@@ -15,15 +15,15 @@
       "wake": {
         "enabled": true,
         "suppressed": false,
-        "state": "starting",
-        "active": false,
+        "state": "listening",
+        "active": true,
         "wakeCount": 0,
         "segments": 0,
         "lastTranscript": "",
         "lastError": "",
-        "ctxState": "none",
+        "ctxState": "running",
         "inRate": 16000,
-        "useWorklet": false,
+        "useWorklet": true,
         "framesSeen": 0,
         "lastRms": 0,
         "inSpeech": false,
@@ -38,8 +38,8 @@
     },
     {
       "name": "panel-auto-collapsed",
-      "atMs": 5825,
-      "afterOpenMs": 3320,
+      "atMs": 5280,
+      "afterOpenMs": 3253,
       "inner": [
         240,
         240
@@ -60,22 +60,22 @@
         "ctxState": "running",
         "inRate": 16000,
         "useWorklet": true,
-        "framesSeen": 23,
+        "framesSeen": 22,
         "lastRms": 0,
         "inSpeech": false,
         "speechMs": 0,
         "silenceMs": 0,
         "busy": false,
-        "noiseFloor": 0.003910247086256526,
-        "threshold": 0.009320494172513051,
+        "noiseFloor": 0.004010509832057975,
+        "threshold": 0.00952101966411595,
         "preRollFrames": 2,
         "onsetFrames": 1
       }
     },
     {
       "name": "orb-auto-hidden",
-      "atMs": 9268,
-      "afterCollapseMs": 3463,
+      "atMs": 8717,
+      "afterCollapseMs": 3458,
       "inner": [
         240,
         240
@@ -96,13 +96,13 @@
         "ctxState": "running",
         "inRate": 16000,
         "useWorklet": true,
-        "framesSeen": 50,
+        "framesSeen": 49,
         "lastRms": 0,
         "inSpeech": false,
         "speechMs": 0,
         "silenceMs": 0,
         "busy": false,
-        "noiseFloor": 0.0019739167163864185,
+        "noiseFloor": 0.002024529965524532,
         "threshold": 0.008,
         "preRollFrames": 2,
         "onsetFrames": 1
@@ -110,7 +110,7 @@
     },
     {
       "name": "wake-called",
-      "atMs": 9327,
+      "atMs": 8768,
       "result": {
         "expanded": true,
         "wasHidden": true
@@ -118,7 +118,7 @@
     },
     {
       "name": "woken-and-listening",
-      "atMs": 10982,
+      "atMs": 10275,
       "inner": [
         520,
         700
@@ -139,13 +139,13 @@
         "ctxState": "running",
         "inRate": 16000,
         "useWorklet": true,
-        "framesSeen": 63,
+        "framesSeen": 61,
         "lastRms": 0,
         "inSpeech": false,
         "speechMs": 0,
         "silenceMs": 0,
         "busy": false,
-        "noiseFloor": 0.0019739167163864185,
+        "noiseFloor": 0.002024529965524532,
         "threshold": 0.008,
         "preRollFrames": 0,
         "onsetFrames": 1
@@ -153,7 +153,7 @@
     }
   ],
   "pageErrors": [],
-  "panelAutoHideMs": 3320,
-  "orbAutoHideMs": 3463,
-  "finishedAt": "2026-12-27T10:02:26.631Z"
+  "panelAutoHideMs": 3253,
+  "orbAutoHideMs": 3458,
+  "finishedAt": "2026-12-27T11:29:35.344Z"
 }

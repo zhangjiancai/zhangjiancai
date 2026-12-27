@@ -4,7 +4,7 @@
 
 渡口 DOCK 是一个在本机独立运行的个人工具箱与系统控制台：集中导航现有功能，读取真实的进程、接口和 Windows 服务状态，并让每一件工具都能在页面上开启、关闭和调整常用选项。它不依赖 DSH 的网页进程。
 
-当前版本 **v2.0.0**（2026-12-27：第 10 件工具升级为 **Siri** 桌面语音助手。DOCK 已于当晚同步 **Siri 2.1** 展示口径：Siri 是 DSH 的语音桌面入口，本地唤醒 / 提示音隔离 / 空闲自动隐藏，常见应用指令走本地快速通道，未命中交给 DSH 桌面智能体调用 PowerShell、文件与联网工具真正操作电脑；可从渡口启动、唤出，并通过总开关管理 `DSH-Siri` 登录自启与进程。更早已有 2026-12-26 眠声 1.3.0 后台守夜、2026-12-25 每周 DSH 自动更新、2026-12-24 晚 v1.4.1 修复实时频谱仪麦克风并新增局域网 HTTPS 入口 `3444`、UPS 守护、简洁界面、定时服务、实时功率与全量启停）。
+当前版本 **v2.0.0**（2026-12-27：第 10 件工具升级为 **Siri** 桌面语音助手。DOCK 已同步 **Siri 2.1 / 2.2** 展示口径（2.2 新增四档动画速率，默认很慢 1.9×，可在 Siri 面板底部与托盘设置）：Siri 是 DSH 的语音桌面入口，本地唤醒 / 提示音隔离 / 空闲自动隐藏，常见应用指令走本地快速通道，未命中交给 DSH 桌面智能体调用 PowerShell、文件与联网工具真正操作电脑；可从渡口启动、唤出，并通过总开关管理 `DSH-Siri` 登录自启与进程。更早已有 2026-12-26 眠声 1.3.0 后台守夜、2026-12-25 每周 DSH 自动更新、2026-12-24 晚 v1.4.1 修复实时频谱仪麦克风并新增局域网 HTTPS 入口 `3444`、UPS 守护、简洁界面、定时服务、实时功率与全量启停）。
 
 ![总览](docs/overview.png)
 
@@ -72,7 +72,7 @@
 
 工具设置保存后写入 [`data/tool-options.json`](src/tool-options.mjs)。其中 DexCast 的两个时间参数还会同步写入 `dexcast/portal-settings.json`，由 `dexcast-service.ps1` 启动时读取（只在没有显式传参时作为默认值，日志会记录实际生效的值）。UPS 的低电量阈值与监听共用 `mijia/ups/config.json`。
 
-Siri 的工具卡主按钮「启动 Siri / 唤出 Siri」独立于总开关：它调用 `siri.launch`，优先启动打包版 `siri\dist\Siri-win32-x64\Siri.exe`，尚未打包时回退到 `siri\node_modules\electron\dist\electron.exe` + `siri` 项目目录；已在运行时再次启动会由 Electron 单实例转交主实例重新唤出（重新浮现），不打开第二个窗口。左下角总开关另管 `DSH-Siri` 登录自启与进程，未找到该任务时不会假称已开启自启，只启动/退出进程并给出注册提示。Siri 的本地唤醒、提示音隔离、语音识别、空闲自动隐藏、本地快速通道与 DSH 桌面智能体由 Siri 项目提供，DOCK 只负责启动与进程 / 自启管理；Siri 2.1 的定位、根因与验收见第 18 节。
+Siri 的工具卡主按钮「启动 Siri / 唤出 Siri」独立于总开关：它调用 `siri.launch`，优先启动打包版 `siri\dist\Siri-win32-x64\Siri.exe`，尚未打包时回退到 `siri\node_modules\electron\dist\electron.exe` + `siri` 项目目录；已在运行时再次启动会由 Electron 单实例转交主实例重新唤出（重新浮现），不打开第二个窗口。左下角总开关另管 `DSH-Siri` 登录自启与进程，未找到该任务时不会假称已开启自启，只启动/退出进程并给出注册提示。Siri 的本地唤醒、提示音隔离、语音识别、空闲自动隐藏、本地快速通道与 DSH 桌面智能体由 Siri 项目提供，DOCK 只负责启动与进程 / 自启管理；Siri 2.2 的动画速率设置与 2.1 的定位、根因与验收见第 18 节。
 
 ### 自动更新与每周 DSH 更新（2026-12-25）
 
@@ -588,7 +588,7 @@ portal/
 
 ## 18. Siri 2.0 接入（v2.0.0，2026-12-27）
 
-> 第 10 件工具 **Siri** 的 2.0 接入记录见下；**2026-12-27 晚已按 Siri 2.1 同步 DOCK 展示与文档**（见「Siri 2.1 更新」）。Siri 是 **DSH 的语音桌面入口**：本地唤醒、外放提示音隔离、空闲自动隐藏；常见应用指令走可扩展技能的本地快速通道，未命中交给 DSH 桌面智能体，可按请求调用 PowerShell、文件与联网工具真正操作电脑。Siri 的语音、动效与技能由独立的 Siri 项目提供；渡口 DOCK 只做启动 / 唤出、进程与登录自启管理，不代理或改写这些能力。
+> 第 10 件工具 **Siri** 的 2.0 接入记录见下；**2026-12-27 晚已按 Siri 2.1 同步 DOCK 展示与文档**（见「Siri 2.1 更新」），并已同步 **Siri 2.2 四档动画速率可调** 的展示与文档（见「Siri 2.2 更新」）。Siri 是 **DSH 的语音桌面入口**：本地唤醒、外放提示音隔离、空闲自动隐藏；常见应用指令走可扩展技能的本地快速通道，未命中交给 DSH 桌面智能体，可按请求调用 PowerShell、文件与联网工具真正操作电脑。Siri 的语音、动效与技能由独立的 Siri 项目提供；渡口 DOCK 只做启动 / 唤出、进程与登录自启管理，不代理或改写这些能力。
 
 ### Siri 2.1 更新（2026-12-27 晚）
 
@@ -603,6 +603,23 @@ portal/
   - **未命中交给 DSH**：本地快速通道只覆盖常见指令，未命中（包括没登记的应用、更复杂的电脑操作）由 DSH 桌面智能体处理，回答与工具结果再经 Siri 朗读。DOCK 不缓存、不展示 DSH 的模型、语音或技能内部状态。
   - **全权限工具**：DSH 桌面智能体拥有与 DSH 本机会话同等的 `danger-full-access` 权限（PowerShell、文件、联网工具），能在用户请求下真正操作电脑。安全约束来自 Siri 人格提示与 DSH 会话规则（只做用户要求的事、不做无关命令或文件改动、删除 / 格式化 / 关机 / 重启除非用户明确具体要求否则先确认、不向用户念命令 / 路径 / 内部细节），**不是只读沙箱，也没有“危险操作白名单”可神化**；提示词约束不等于系统级封闭保证。能唤醒 Siri 的声音都可能触发请求，请在可信环境下使用并谨慎对待敏感指令；不使用时可用 Siri 托盘 / 设置关闭语音唤醒，或用 DOCK 总开关停用整个 Siri。
 - **DOCK 侧不变项**：本轮 DOCK 只同步展示文案、文档与受文案影响的测试断言；`siri.launch`、`power.set {target:"siri"}`、`DSH-Siri` 登录自启、`install.ps1`、服务卡 / 进程识别 / 设置只读说明的**行为与 2.0 完全一致**。DOCK 自身版本仍为 `2.0.0`（`config.VERSION` 未改）；Siri 应用版本由 Siri 项目打包决定（见其 README / 验收）。
+
+### Siri 2.2 更新（2026-12-27 晚）
+
+- **版本口径**：Siri 应用版本将升为 **2.2.0**；DOCK 展示同步仍不改 DOCK 自身版本（`src/config.mjs` 的 `VERSION` 保持 **2.0.0**），不改 `power` / `actions` 行为，不改 Siri 项目文件。Siri 2.1 的定位、根因与最终验收记录继续保留在下方。
+- **用户反馈与方案**：2.1 的动画仍然偏快，尤其是从开始菜单飞到右上角的入场；用户也询问动画速率能否设置。2.2 新增**四档动画速率**，界面与托盘都可选并持久化：
+
+| 档位 | 倍率 | 说明 |
+| --- | ---: | --- |
+| 标准 | 1.0× | 即 2.1 原速 |
+| 舒缓 | 1.4× | 比标准更从容 |
+| 很慢 | 1.9× | **默认** |
+| 极慢 | 2.8× | 最慢节奏 |
+
+- **默认“很慢 1.9×”档的参考时长**：开始菜单 → 右上角飞行约 **7.26s**（6.46s 飞行 + 0.80s 延迟；2.1 原速约 3.8s = 3.4s 飞行 + 0.42s 延迟）；灵珠诞生约 **8s**；心语幕展开约 **1.94s**、收拢约 **1.10s**；墨入与灵珠呼吸 / 自转同步慢放。**极慢 2.8×** 档飞行约 **10.7s**；**标准 1.0×** 即 2.1 原速。以上为方案参考值，最终实测数据由 lead 验收后回填（见验收记录）。
+- **不缩放的部分**：只有动画时长随档位缩放；自动隐藏等待（12s / 45s）、语音唤醒、STT、提示音等非动画时长不变，不会因为选更慢档位而延长这些等待或降低唤醒 / 识别响应。
+- **如何设置**：打开 Siri 自己**面板底部的「动画速率」选择控件**，或在 **Siri 托盘右键菜单** 里选择四档之一；选中后立即生效，并持久化写入 `%APPDATA%\Siri\state.json` 的 `motionPreset` 字段，重启 Siri 后保持。DOCK 的设置抽屉仍是只读的运行 / 登录自启说明，不代理、不保存该选项（`tool.saveSettings` 不接收 `siri`）；DOCK 也不读取 `motionPreset`。
+- **DOCK 侧不变项**：`siri.launch`、`power.set {target:"siri"}`、`DSH-Siri` 登录自启、`install.ps1`、服务卡 / 进程识别 / 总开关语义都与 2.0 / 2.1 一致。本轮仅同步工具卡与 README 的 2.2 展示口径。
 
 ### 入口与操作
 
@@ -692,6 +709,20 @@ portal/
 - [x] **安全边界复核**：`DSH_PERMISSION_MODE` 仅写入 Siri 的 brain 子进程 env，未改共享 `~/.dsh/profiles` 或 Web 会话语义；新预设工具白名单仅 13 个，未挂子代理/插件/计划任务。Siri 人设要求只做用户请求，破坏性/对外影响操作（删除/覆盖、关机/重启、卸载、结束进程、改系统设置、发消息）必须先复述并等用户下一条消息确认；普通打开程序/只读查询可直接执行。这是真实电脑操作权限与提示词约束，**不是系统级只读沙箱**。能唤醒 Siri 的声音可能触发请求，可信环境使用；可用托盘关语音唤醒或用 DOCK 总开关退出。已知边界：本轮未见真人真实扬声器/麦克风实测（自动化为假麦克风 + 真机进程实测）；蓝牙/强混响下若尾音超过耳保护间隔，仍可能有少量残留；DSH 冷启动/首轮工具调用 10–25s。
 
 > 证据目录：`D:\zjc20\Documents\computer\siri\docs\proofs\`（所有 PNG/JSON 已随统一仓库归档）。DOCK 侧只同步展示文案与文档，`power/actions` 行为未改。
+
+### Siri 2.2 验收记录（2026-12-27 晚，lead 已回填最终实测）
+
+**展示同步与 DOCK 侧**
+- [x] **展示同步**：catalog 与 README 已写入四档动画速率（标准 1.0×、舒缓 1.4×、很慢 1.9× 默认、极慢 2.8×）、面板底部「动画速率」与托盘右键菜单设置、持久化 `state.json.motionPreset`，以及非动画时长不缩放；保留 2.0 / 2.1 标题与 DSH 桌面智能体 / 本地快速通道 / PowerShell / 真正操作电脑等旧口径；tags 保持 4 个。DOCK `VERSION` 仍 **2.0.0**。
+- [x] **DOCK 测试**：`node --test tests\unit.test.mjs tests\api.test.mjs tests\energy.test.mjs` → **29/29 通过**（README 最终回填与 catalog 定稿后复跑）。
+
+**Siri 2.2.0 实测**
+- [x] **打包与版本**：`siri\dist\Siri-win32-x64\Siri.exe` 已重建为 **2.2.0**（约 372.8 MB）。打包版 E2E `ok:true`、`version:2.2.0`：DSH 答上海 **7.264s**「上海是面向世界的国际化大都市，海纳百川、充满活力。」→ speaking → 语音问答「中国的首都是北京。」，0 错误。线上首次启动后 `state.json.motionPreset="slow"`（旧 2.1 state 无此字段自动补默认），同一已有 `sessionId`/历史保留；退出重启保持。
+- [x] **实测时长（默认很慢 1.9×）**：`tests/e2e/motion.mjs` 真实 Electron 日志：旧 state 升级首启飞行 `delay:798, duration:6460`（合计 **7.258s**）；选择极慢后持久化，完全退出重开仍为极慢，新飞行 `delay:1176, duration:9520`（合计 **10.696s**）；选标准立即恢复 `delay:420, duration:3400` 与 1.0×。`motion-test.mjs`：灵珠诞生 **4189 / 5865 / 7959 / 11729 ms**（默认约 7.96s≈8s）；心语幕展开 clip **1020 / 1428 / 1938 / 2856ms**、收拢 **580 / 812 / 1102 / 1624ms**（默认约 1.94s / 1.10s）；tether 1350/1890/2565/3780ms、turnIn 820/1148/1558/2296ms；固定样例墨入 reveal 4667/6534/8867/13068ms，真实 93 字回答 normal 6383ms → slow 12128ms（1.9000×），`--d`/`--ad` 比值 1.9002/1.9005。线上 Siri 2.2.0 日志：`motion preset {preset:"slow",scale:1.9,...}`；再 `siri.launch` 重新浮现 `delay:70, duration:6080`，约 6.16s 后 `launch flight landed`；`brain.log` 新就绪 10.877s，Siri 2.2.0 进程 5 个、`DSH-Siri=Running`、`motionPreset=slow`，窗口可见。证据：`siri/docs/proofs/e2e-motion-results.json`、`motion-selftest-results.json`、`dock-live-results.json`、`e2e-packaged-results.json`。
+- [x] **设置入口与持久化**：真实 Electron 面板底部原生 `select#motion-select` 有四项（标准 1.0× / 舒缓 1.4× / 很慢 1.9× / 极慢 2.8×），打开时选中当前档；`selectOption('slowest')` 后 `state.json`、renderer diag（preset/scale/selectValue/dataset/orbScale）、CSS 变量、OrbEngine 均立即为 2.8×；Toast「动画节奏：极慢（2.8×）」；重启保持。托盘「动画速率」单选项与面板共用 `config.motion.presets` 与同一个 `setMotionPreset` IPC（代码/构建已验证；原生托盘菜单点击未做 UI 自动化，面板路径已完整实测）。DOCK 只读、不代理该选项。
+- [x] **非动画时长不回归**：`motion-test`/`motion` E2E 明确 auto-hide 仍 12000/45000，唤醒/STT/轻铃/耳保护不被倍率影响；`reduced-motion` 保持 1× 短降级（ink 0.22s、tether 0.01ms、CSS 基准值）。2.2 回归（旧 E2E 固定 normal 以保确定性）：motion、autohide（3253/3458ms）、wake（chime 490ms；含命令时 captureStarts=0；DSH 答北京）、active-listen（铃后 208ms 开麦、铃起 760ms；无杂音）、wake-launch（renderer 与主进程全链路，主进程真实飞行排队 5.7s 后补发→DSH 答北京）、full（65.97s，DSH 7.20s、续问 1.55s）、memory（relaunch/冷重启保持同一 sessionId）、agent-action（DSH 10.28s 打开 Character Map 可见窗口）、skills-live（系统空闲复跑：时间 250ms、打开记事本 303ms 后可见、关闭 992ms）全部通过；技能 71/71、唤醒/VAD 20/20、motion 单测 6/6、预览回归 57/57、motion 专项 51/51、bridge 11/11。`skills-live` 在整套回归并发时曾出现 Windows 延迟启动 Notepad（首轮 >6s，测试仍 ok；随后单跑清场后通过），非 2.2 动效回归。
+- [x] **DOCK 线上展示验收**：仅重启 `DSH-Personal-Portal`；`/api/health` 仍 **2.0.0**，dashboard 工具 10 / 服务 10；Siri 卡描述含「四档动画速率（默认很慢 1.9×，可在 Siri 面板底部与托盘切换）」与旧关键词，运行中 / 唤出 Siri；真实 Chrome 生产入口 0 pageerror / 0 console error，截图 `siri/docs/proofs/dock-siri-running.png`、`dock-siri-service.png` 已更新；`power.set {target:"siri",on:true}` 正常启用 `DSH-Siri` 并静默启动 2.2.0，`siri.launch` 正常重新唤出；DOCK 行为与 2.0/2.1 一致。
+- [x] **已知风险 / 备注**：默认很慢档的起飞约 7.26s、重新浮现（重生延迟+飞行）约 7.79s；线上 `siri.launch` 日志的飞行段为 `delay:70 + duration:6080`，约 6.16s 落地。想回原速选「标准 1.0×」；切换只影响之后开始的动画，已经进行中的飞行/墨入不追溯重排；极慢档超长回答墨入最久可达约 20s（语音朗读不等待墨入，用户可随时点击麦克风/Esc/热键打断；期间自动隐藏按 revealMs 延后）。飞行/展开期间唤醒继续沿用 2.1 排队策略；这些均为设计取舍，不阻断回答与唤醒。DOCK 不负责语音唤醒方式；Siri 当前唤醒为本地 VAD + SenseVoice ASR 转文字 + 文本音近匹配（非 OCR、非专用声学唤醒词模型，详见 Siri README）。
 
 ### Lead 线上验收（Siri 2.0，2026-12-27 17:14–17:17）
 

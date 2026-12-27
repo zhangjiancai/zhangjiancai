@@ -51,11 +51,26 @@ function cannedReply(input) {
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// Siri 2.2 动效节奏（与 src/main/core/config.cjs 同值；仅设计预览/mock 用）。
+const MOTION_PRESETS = [
+  { key: 'normal', label: '标准', scale: 1.0 },
+  { key: 'gentle', label: '舒缓', scale: 1.4 },
+  { key: 'slow', label: '很慢', scale: 1.9 },
+  { key: 'slowest', label: '极慢', scale: 2.8 },
+];
+const MOTION_BASE_TIMING = {
+  flightMs: 3400, flightDelayMs: 420, relaunchBirthDelayMs: 900,
+  relaunchFlightMs: 3200, windowShrinkDelayMs: 680, orbFadeMs: 1800,
+  panelAutoHideMs: 12000, orbAutoHideMs: 45000,
+};
+const MOTION_TIMING_KEYS = ['flightMs', 'flightDelayMs', 'relaunchBirthDelayMs', 'relaunchFlightMs', 'windowShrinkDelayMs', 'orbFadeMs'];
+
 function createMockBridge() {
   const listeners = new Set();
   const timers = new Set();
   let expanded = false;
   let autoSpeak = true;
+  let motionPresetKey = 'slow';
   let seq = 0;
   let activeAsk = null;
   let nextTranscript = 0;
@@ -79,6 +94,17 @@ function createMockBridge() {
     expanded, launching: false, hotkeys: [],
     config: { autoSpeak, voiceName: 'zh-CN-XiaoxiaoNeural' },
   });
+  const motionEntry = () => MOTION_PRESETS.find((p) => p.key === motionPresetKey) || MOTION_PRESETS[2];
+  const motionView = () => {
+    const active = motionEntry();
+    return { preset: active.key, scale: active.scale, defaultPreset: 'slow', presets: MOTION_PRESETS.map((p) => ({ ...p })) };
+  };
+  const scaledTiming = () => {
+    const scale = motionEntry().scale;
+    const timing = { ...MOTION_BASE_TIMING };
+    for (const key of MOTION_TIMING_KEYS) timing[key] = Math.max(1, Math.round(timing[key] * scale));
+    return timing;
+  };
 
   const api = {
     platform: 'mock',
@@ -94,7 +120,8 @@ function createMockBridge() {
         launch: false,
         expanded,
         anchor: { x: 1160, y: 120 },
-        config: { autoSpeak, voiceName: 'zh-CN-XiaoxiaoNeural' },
+        config: { autoSpeak, voiceName: 'zh-CN-XiaoxiaoNeural', motion: motionView(), timing: scaledTiming() },
+        timing: scaledTiming(),
         screen: { width: 1280, height: 720, scaleFactor: 1, workArea: { x: 0, y: 0, width: 1280, height: 720 } },
         sessionId: null,
         launchCount: 1,
@@ -180,6 +207,17 @@ function createMockBridge() {
           if (!autoSpeak) emit({ kind: 'stopSpeech', reason: 'muted' });
           return { autoSpeak };
         }
+        case 'setMotionPreset': {
+          const wanted = String(payload.preset || '');
+          const entry = MOTION_PRESETS.find((p) => p.key === wanted);
+          if (!entry) throw new Error('未知的动画速率选项。');
+          motionPresetKey = entry.key;
+          later(() => emit({
+            kind: 'config',
+            config: { autoSpeak, voiceName: 'zh-CN-XiaoxiaoNeural', motion: motionView(), timing: scaledTiming() },
+          }), 12);
+          return { ok: true, motion: motionView() };
+        }
         case 'transcribe': {
           await delay(560);
           const text = MOCK_TRANSCRIPTS[nextTranscript % MOCK_TRANSCRIPTS.length];
@@ -220,6 +258,8 @@ function createMockBridge() {
     get expanded() { return expanded; },
     setExpanded(value) { expanded = !!value; },
     setAutoSpeak(value) { autoSpeak = !!value; },
+    setMotionPreset(value) { if (MOTION_PRESETS.some((p) => p.key === value)) motionPresetKey = value; },
+    get motionPreset() { return motionPresetKey; },
     setNextTranscript(text) { MOCK_TRANSCRIPTS[nextTranscript % MOCK_TRANSCRIPTS.length] = String(text); },
     interruptAsk() {
       clearTimers();

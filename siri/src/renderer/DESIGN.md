@@ -118,3 +118,67 @@
 | `app.js` | Adapter、状态机、心语幕与墨入、交互/拖拽/快捷键、hit regions、sound、调试钩子。 |
 | `API.md` | 与 main/preload 的最终契约、时序与测试数据。 |
 | `siri/docs/proofs/` | 最终截图与验证记录（含 Lead 的真机/打包版证据）。 |
+
+---
+
+## 8. Siri 2.2 · 动效节奏（动画速率可调）
+
+**动机**：用户觉得「速度调得还是太快，从开始菜单跳到右上还是太快」。2.2 把整套动效的「时间尺度」交给用户：四档预设，倍率 = 动画时长相对 2.1 的倍数；**只放慢运动，不拖慢回答、聆听、自动隐藏等非动画计时**。
+
+### 8.1 四档手感
+
+| 档位 | key | 倍率 | 手感 | 诞生 | 展开心语幕（clip） | 93 字回答墨入 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 标准 | `normal` | 1.0× | 2.1 的原始节奏 | 4.19s | 1.02s | 6.38s |
+| 舒缓 | `gentle` | 1.4× | 明显更从容 | 5.87s | 1.43s | 8.94s |
+| **很慢（默认）** | `slow` | 1.9× | 像慢慢醒来、慢慢落笔 | 7.96s | 1.94s | 12.13s |
+| 极慢 | `slowest` | 2.8× | 近似冥想；仍可随时操作/打断 | 11.73s | 2.86s | 17.87s |
+
+默认从 2.1 的一档直接落到 `slow 1.9×`：诞生从 4.19s 变成约 8s，回答逐字墨入的尾部停顿从 1.08s 变成 2.05s，心语幕垂落更缓、灵气丝描线更慢、按钮与状态切换也一起变柔。
+
+### 8.2 控件设计
+
+原生 `<select id="motion-select" aria-label="动画速率">` 收进一枚与幽灵按钮同高的暗色胶囊（`label#motion-control.motion`）：左侧小「节拍表」线性图标（`i-tempo`，与整体细线语言一致），中间是选中档位文字「很慢 1.9×」，右侧极简 chevron。位于 dock 行声纹与「新对话」之间，是唯一的「设置型」控件，却保持同层级的低对比与 27px 高度，不抢主界面的呼吸。
+
+* 选项：`标准 1.0× / 舒缓 1.4× / 很慢 1.9× / 极慢 2.8×`（`color-scheme: dark` 让原生下拉在 Windows 上也是深色）。
+* 选完 toast「动画节奏：很慢（1.9×）」，选中保持；主进程驳回则静默回滚并温和提示。
+* 为了 520px 宽仍一行放下四个控件：声纹画布 96→64px、bars 30→26、粒宽 1.7→1.5、sonar 文案 10.5→10px、按钮横向内边距 8→6px、图标 13→12px；实测 idle 余量 20.4px，最坏「聆听中·0:59」仍余 6px。
+
+### 8.3 一套 `--m-*` 时间变量
+
+CSS 不依赖 `calc(时间 × var())` 的乘法兼容性：`app.js` 的 `MOTION_CSS_BASE`（64 项、以 2.1 毫秒为基线）在 `applyMotion()` 中乘当前倍率、四舍五入，写入 `document.documentElement.style` 的 `--m-<name>`（毫秒值）与 `--m-scale`。`style.css` 的 `:root` 同时静态写好同公式的 **1.9× 默认值**（如 `--m-veil-open-clip: 1938ms`），所以首帧、甚至 JS 尚未 boot 时也不会跳变；boot 后若 main 给了不同档位（如 normal）再即时改写。
+
+高感知映射一览：
+
+| 体验 | CSS 变量（2.1 基线 ms） | 1.9× 默认 |
+| --- | --- | --- |
+| 心语幕展开 clip / transform / opacity | `--m-veil-open-clip` 1020 / `-transform` 960 / `-opacity` 480 | 1938 / 1824 / 912ms |
+| 心语幕收拢 clip / transform / opacity(+delay) | `--m-veil-close-clip/-transform` 580 / `-opacity` 400 / `-opacity-delay` 60 | 1102 / 1102 / 760 / 114ms |
+| 收拢后 `visibility` 延迟 | `--m-veil-close-visibility-delay` 640 | 1216ms |
+| 头部 / 线程 / dock 错峰入场 | `--m-veil-content-opacity` 720 / `-transform` 900 / `-delay` 320 / `-transform-delay` 280 / `--m-veil-thread-delay` 380 / `--m-veil-dock-delay` 500 | 1368 / 1710 / 608 / 532 / 722 / 950ms |
+| 收拢时内容退场 | `--m-veil-content-close-opacity` 340 / `-transform` 400 | 646 / 760ms |
+| 灵气丝：整组淡入、描线、线延迟、光点浮动+错峰 | `--m-tether-opacity` 720 (+delay 140)、`--m-tether-line` 1350 (+delay 180/320/400)、`--m-tether-dot` 4800 (+delay2 1200/delay3 2100)、`-opacity` 1150 (+delay 900) | 1368 / 2565 / 9120 / 2185ms 等 |
+| 轮次入场（用户/回答/错误） | `--m-turn-in` 820 | 1558ms |
+| 空状态入场 | `--m-blank-in` 1050 | 1995ms |
+| 思考星点 / 流光 / 省略号 / 麦克风脉冲 / 状态点 / 极光 / 印记公转 | `--m-pond-star` 2250、`--m-shimmer` 3900、`--m-pond-dot` 1800、`--m-mic-pulse` 2500、`--m-dot-breath-*` 2400/1700/1500、`--m-aurora` 22000、`--m-sigil-orbit` 12000 | ×1.9 |
+| 按钮 / 词条 / 输入框 / toast / 元信息等微交互 | `--m-ghost-*`、`--m-round-*`、`--m-prompt-*`、`--m-composer-transition`、`--m-retry-*`、`--m-turn-meta-*`、`--m-toast-*` 等 | ×1.9 |
+
+**墨入**是 JS 驱动：`computeInkPlan` 把 2.1 的 `baseTarget = clamp(900+W×39,1020,6200)`、`--d` 每 token 游标、`--ad = clamp(baseStep×5.6+320,560,1120)`、尾部 1080ms 统一乘 `inkScale`，`revealMs = round(target + 1080×inkScale)`；`state.revealing` 与 `revealTimer` 直接用这个缩放后的 revealMs —— 因此自动隐藏与唤醒抑制也自然等墨入真正结束才解除。尾部长停顿在 slow 下是 2.05s、在 slowest 下是 3.02s，让句子像慢慢沉入水面。
+
+### 8.4 灵珠的 tempo
+
+`OrbEngine.motionScale`（app 在首帧即设 1.9；boot 后用 main 配置更新）不改变造型，只改变每帧推进的「剧情时间」：`mdt = dt / motionScale`，环境相 `ts = mdt / 1.3`。于是呼吸/自转、微笑般的按压回弹、hover 磁吸、目光追随、状态参数融合、诞生时间线（`birth.t += mdt/1.42`，总时长 `2.95×1.42×scale` 秒）、拖尾/火花/涟漪发射与衰减、落定回弹，全都以同一个倍率变慢。麦克风与朗读驱动的振幅仍实时跟随，不会因为「很慢」而变得迟钝。
+
+**prefers-reduced-motion 永远优先且不被放大**：reduced 时引擎走原短降级（mdt=dt、环境 ×0.18、诞生直接终态）、`inkScale=1.0`、`--m-*` 回落 1.0× 基线并由既有 `@media` 把 veil/tether/turn/ink 等压到 0.01ms/0.22s。即使先选极慢再打开系统「减少动画」，节奏刻度也不会放大。运行时 `reducedQuery` 变化会重算变量。
+
+### 8.5 节奏不改什么
+
+* 回答/技能/STT 的计算与网络耗时、自动隐藏 12s/45s、唤醒检测/提示音约 490ms 与耳保护、Mock 的思考延时 —— 全是**非动画时长**，不乘倍率。
+* 操作的即时性：录音、发送、Esc 收拢、语音打断、点击外部由 main 收窗 —— 仍然立即可用；只是视觉过渡更柔。
+* 布局、可读性、字重、按钮尺寸、ARIA/键盘/读屏语义不变；`#motion-select` 是原生控件，可 Tab 聚焦、方向键切换、读屏播报「动画速率」。
+
+### 8.6 2.2 proof 与验证
+
+* `.preview/proofs-2.2/06-expanded-greeting.png`、`07-conversation.png` 等已可见新「很慢 1.9×」胶囊；`08-birth-sequence.png` 依据默认 1.9×（约 8s）重拍，10 帧含新时长下的飞行拖尾与落定涟漪。
+* `.preview/motion-test.mjs`：**51/51**；既有 57 项回归在固定 normal 后 **57/57**；无 console/pageerror。详细数值见 `API.md §9.6` 与 `.preview/proofs-2.2/motion-selftest-results.json`。
+* 只读诊断 `window.__siriMotionDiag()` 暴露 preset/scale/presets/selectValue/dataset/orbScale/全部 `--m-*` 计算值/lastInk 与固定样例墨入时长，供 Lead 的真机 E2E（`tests/e2e/motion.mjs`）与后续回归使用。

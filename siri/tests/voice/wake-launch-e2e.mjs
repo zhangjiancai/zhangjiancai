@@ -64,7 +64,7 @@ try {
     ],
     cwd: ROOT,
     env: {
-      ...process.env, SIRI_STATE_DIR: stateDir, SIRI_DEBUG: '1',
+    ...process.env, SIRI_STATE_DIR: stateDir, SIRI_DEBUG: '1', SIRI_MOTION_PRESET: 'normal',
       SIRI_WAKE_ENABLED: '1', SIRI_AUTO_HIDE_ENABLED: '0',
       // Long slow "flight": guarantees the synthetic early wake happens while launching
       // and that more than the old 2.6 s pending guard passes before landing.

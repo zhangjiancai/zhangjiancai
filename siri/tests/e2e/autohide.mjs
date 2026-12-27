@@ -53,7 +53,7 @@ try {
     ],
     cwd: ROOT,
     env: {
-      ...process.env, SIRI_STATE_DIR: stateDir, SIRI_DEBUG: '1',
+    ...process.env, SIRI_STATE_DIR: stateDir, SIRI_DEBUG: '1', SIRI_MOTION_PRESET: 'normal',
       SIRI_WAKE_ENABLED: '1',
       SIRI_AUTO_HIDE_PANEL_MS: String(PANEL_MS),
       SIRI_AUTO_HIDE_ORB_MS: String(ORB_MS),

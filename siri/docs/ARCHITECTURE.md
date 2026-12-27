@@ -1,6 +1,6 @@
-# Siri 2.1 架构
+# Siri 2.2 架构
 
-> 目标：**可扩展**（加能力不改内核）、**稳定**（每个外部依赖都可失败、可恢复）、**高效**（本地确定性操作毫秒级快速通道；通用问答与未命中的电脑操作交给 DSH 桌面智能体真正执行）。
+> 目标：**可扩展**（加能力不改内核）、**稳定**（每个外部依赖都可失败、可恢复）、**高效**（本地确定性操作毫秒级快速通道；通用问答与未命中的电脑操作交给 DSH 桌面智能体真正执行），以及**可调的从容节奏**（2.2 起动画速率四档可选、持久化、默认“很慢”）。
 
 ## 1. 总览
 
@@ -84,7 +84,7 @@
 
 ## 5. 语音路径
 
-### 5.1 唤醒（被动，本地）
+### 5.1 唤醒（被动，本地 ASR + 文本近音匹配；不是专用声学唤醒词模型或 OCR）
 
 ```
 麦克风 ── getUserMedia ── AudioContext(16k) ── AudioWorklet(pcm-worklet.js) ── 128ms/帧
@@ -99,6 +99,7 @@
 ```
 
 - 匹配规则（`matchWakeWord`，纯函数）：唤醒词必须在句首，允许 1 个问候前缀（`hey/hi/ok/he/嗨/嘿/喂/嗯/呃/额/你好/哈喽…`）与标点；拉丁变体后必须是边界（避免 `serious` 误触 `seri`），汉字可直接紧随（SenseVoice 常省略逗号：`siri中国…`），并对“西里尔/斯里兰卡”等真实词加跟随负向保护。
+- **方法说明**：唤醒是对麦克风语音做本地 VAD 切音 → SenseVoiceSmall（INT8 ONNX）ASR 转写出文字 → 纯文本匹配音近 Siri 写法；不是读取屏幕文字的 OCR，不是声纹/说话人识别，也没有单独的声学热词网络。好处是同一句可携带命令；代价是每次都要先转写，延迟/算力比专用 KWS 高，远场/口音/噪声会影响转写。Silero VAD 是 STT worker 内部对已提交音频的二次分段，不改变“先转写、再匹配文字”的本质。
 - 变体覆盖实测转写：`Siri`、`siri`、`sri`（开头吞音）、`Sri`、`he siri`、`Hi, Siri`、`西礼` 及西/希/思/斯/丝/熙 × 里/礼/丽/莉/睿/瑞等常见近音组合。用户自定义在 `config.wake.words` / `greetings`；renderer 会把旧主进程下发的较短 Siri 词表与旧时序（700/4200/350ms）规范化到新值。
 - **提示音自拾取防护**：唤醒后的轻铃缩短至约 0.5s、音量降低；只喊“Siri”时在轻铃结束 + 200ms 后才开麦，铃音不会被转写进命令。实测旧版这一环节把提示音转成“日本。打开记事本。”的句首杂音。
 - **不再丢唤醒**：起飞/relaunch 动画期间唤醒引擎继续监听，主进程暂存并在落地后补发；心语幕收拢但灵珠仍可见时，语音唤醒也会发 `wake` 并进入聆听（此前只展开面板而不听）。
@@ -145,6 +146,13 @@
 
 动效参数集中在 `config.timing`（起飞/延迟/缩窗/渐隐/自动隐藏/唤醒静音）与 `orb.js` 的 `BIRTH_TIME_SCALE`、`AMBIENT_TEMPO`、CSS 过渡；`prefers-reduced-motion` 仍直接落终态。
 
+### 7.1 动效速率预设（Siri 2.2）
+
+- 预设定义在 `src/main/core/config.cjs` 的 `MOTION_PRESETS`：`normal 标准 1.0×`、`gentle 舒缓 1.4×`、`slow 很慢 1.9×`（`DEFAULT_MOTION_PRESET`）、`slowest 极慢 2.8×`。`buildConfig` 先生成可能带环境变量覆盖的基础时长；boot 读取 `state.motionPreset`（缺省/非法时落 `slow`；`SIRI_MOTION_PRESET` 可临时覆盖本次运行）；`applyMotionPreset(config, key)` 从 `config.baseTiming` 乘以倍率，覆盖 `flightMs / flightDelayMs / relaunchBirthDelayMs / relaunchFlightMs / windowShrinkDelayMs / orbFadeMs`，不会重复叠乘。`panelAutoHideMs`、`orbAutoHideMs` 与唤醒/STT 计时不参与缩放。
+- 主进程 `publicConfig()` 下发 `motion: { preset, scale, defaultPreset, presets[] }` 与已缩放的 `timing`；`setMotionPreset` IPC 校验 key、写 `state.json.motionPreset`、重算 `config.timing`（WindowService 持同一 config 引用，下段动画立即用新值）并 `emitConfig()`；托盘“动画速率”单选调用同一函数。已经在飞的动画不会中途改速。
+- Renderer `applyMotion` 把倍率应用到：`:root` 预计算的 `--m-*` 时长变量（心语幕展开/收拢的 clip/transform/opacity/内部 stagger、tether、turnIn、blankIn、思考/星光/涟漪等），`OrbEngine.setMotionScale()`（环境/诞生/状态平滑都按 `dt/scale`，默认 1.9× 下诞生约 8s），以及 `buildInk()`（每 token 延迟、淡入时长、尾部停顿与 `revealMs`/`revealTimer` 同步按倍率）。`prefers-reduced-motion` 的短降级不缩放。心语幕底部 `#motion-select` 直接选四档，选择时调用 `setMotionPreset`；MOCK_MODE 只做本地预览。
+- 只读诊断 `window.__siriMotionDiag()` 暴露当前 preset/scale、选项值、`dataset.motion`、`orbScale`、已解析的 `--m-*` 值及墨入时长样例，供 E2E/排障；不暴露隐私数据。
+
 ## 8. 意图路由与电脑操作（高效）
 
 - 一次提问先进入 `automation.handle(text)`；路由器按 priority 顺序询问每个技能的纯 `match(text)`，命中后执行并返回说话用答案 + 结构化数据。技能共享 `src/skills/lib/text.cjs` 的语音容错规范化：可从前导杂音、重复唤醒词、礼貌填充和标点中提取真正命令（例如“日本。打开记事本。”仍会打开记事本），但“怎么打开…/打开是什么意思”等知识/疑问句不会误执行。
@@ -156,11 +164,11 @@
 
 ## 9. IPC 合约（preload `window.siri`）
 
-动作（renderer → main `call`）：`bootstrap`、`rendererReady`、`expand`、`collapse`、`ask`、`cancel`、`newSession`、`retryBrain`、`transcribe`、`speak`、`stopSpeech`、`setAutoSpeak`、`setWakeEnabled`、`setAutoHideEnabled`、`setHitRegions`、`dragStart`、`dragEnd`、`wakeDetected`、`wakeError`、`hideOrb`、`getStatus`、`relaunch`、`openDock`、`quit`。
+动作（renderer → main `call`）：`bootstrap`、`rendererReady`、`expand`、`collapse`、`ask`、`cancel`、`newSession`、`retryBrain`、`transcribe`、`speak`、`stopSpeech`、`setAutoSpeak`、`setWakeEnabled`、`setAutoHideEnabled`、`setMotionPreset`、`setHitRegions`、`dragStart`、`dragEnd`、`wakeDetected`、`wakeError`、`hideOrb`、`getStatus`、`relaunch`、`openDock`、`quit`。
 
 事件（main → renderer）：`ready`、`status`、`answer`、`error`、`expand`、`collapse`、`wake`、`hidden`、`relaunch`、`landed`、`pointer`、`drag`、`config`、`stopSpeech`、`brainReady`、`sttReady`、`cancelled`。
 
-- `bootstrap` 额外包含 `hidden`、`launching`、`timing`；`config` 事件携带 `publicConfig()`（含 wake 词表与所有自动隐藏时长）。
+- `bootstrap` 额外包含 `hidden`、`launching`、`timing`；`config` 事件携带 `publicConfig()`（含 `motion` 预设/倍率、已缩放的动效时长、wake 词表与所有自动隐藏时长）。
 - 所有字段与语义见 `src/renderer/API.md`；改契约时同步该文档与 `preload.cjs` / `main.cjs`。
 
 ## 10. 扩展点与路线
@@ -196,6 +204,8 @@
 | 全链路功能 | `node tests/e2e/full.mjs` | 起飞、展开、即答（技能）、DSH、续问、朗读、主动语音、收起、relaunch |
 | DSH 实操 E2E | `node tests/e2e/agent-action.mjs` | 通过 Siri 界面请求打开“字符映射表”→非本地即答→DSH pwsh 打开真实窗口 |
 | 起飞中唤醒 E2E | `node tests/e2e/wake-launch-main.mjs`、`node tests/voice/wake-launch-e2e.mjs`、`node tests/voice/active-listen-e2e.mjs` | 长飞行中假麦克风唤醒→主进程排队→落地补发→DSH 答北京；铃后开麦时序与轻声（16% 振幅）转写；提示音不被收进命令 |
+| 动效预设单测 | `node --test tests/motion/config.test.mjs` | 四档倍率、默认 slow、从基础时长缩放不叠乘、非动画计时不缩放、环境变量基础时长与倍率组合、非法预设回退 |
+| 动效速率 E2E | `node tests/e2e/motion.mjs` | 旧 state 升级默认 slow（飞行 798+6460ms）；面板四档选择→极慢 2.8× 持久化→重启后飞行 1176+9520ms；切回 standard 立即恢复 1×；renderer 诊断/orbScale/CSS 变量同步 |
 | 记忆 | `node tests/e2e/memory.mjs` | relaunch 不清会话；退出冷重启恢复同一 sessionId |
 | 打包版 | `node tests/e2e/packaged.mjs` | 打包 exe 的 DSH、朗读、语音问答 |
 | 大脑/语音/渲染/DOCK | 各目录 README 中命令 | DSH SDK 边界、TTS 回退、Canvas/交互回归、DOCK 29 项 |

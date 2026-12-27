@@ -178,3 +178,95 @@ Mock 语义要点：`ask` 90ms 后发 thinking，约 1.05–1.7s 后发 answerin
 * 交互回归（Mock + 系统 Chrome 无头，file://）：**57/57 通过**，含 hover、展开、焦点、Enter、墨入错峰、说话包络、静音、错误重试、新对话、提示词、Esc/按钮收起、键盘重开、拖拽、假麦克风真实采集（AudioContext+Analyser+ScriptProcessor/AudioWorklet，VAD 4.1s 自动收尾→转写→提问→回答）、Mock 模拟兜底、relaunch 保留会话、reduced-motion；无 console/page error。结果：`siri/docs/proofs/renderer-selftest-results.json`。
 * 性能（无头 Chrome，rAF 间隔实测，详见 `siri/docs/proofs/renderer-perf-results.json`）：240×240@2x 单珠各状态 60.0fps（平均 16.66–16.67ms，p95 ≤17.7ms，max 23ms）；520×700@2x 展开 + 声纹：idle/speaking/error/listening 60fps，thinking 平均 56.4fps（p95 31.5ms，5/189 帧 >34ms，无头 CPU 合成的抖动）；1.25x 缩放 58.2–60fps。真机 Electron 由 Lead 验证（`real-e2e-results.json`、`packaged-e2e-results.json` 均 ok）。
 * 截图：`siri/docs/proofs/01…09-*.png`（见该目录 README）。
+
+---
+
+## 9. Siri 2.2 新增 · 动效速率（motion pacing）
+
+> 用户反馈「动画速率可以设置吗，速度调得还是太快，从开始菜单跳到右上还是太快」。
+> 倍率 = 动画时长相对 2.1 的倍数；速度类动画时长 ÷ scale，非动画等待（自动隐藏 12s/45s、wake/STT、提示音约 490ms 与耳保护）**不缩放**。
+
+### 9.1 四档预设
+
+| key | label | scale | 诞生≈ | veil 展开 clip | turnIn | 墨入尾部 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `normal` | 标准 | 1.0× | 4.189s | 1020ms | 820ms | 1080ms |
+| `gentle` | 舒缓 | 1.4× | 5.865s | 1428ms | 1148ms | 1512ms |
+| `slow`（**默认**） | 很慢 | 1.9× | 7.959s | 1938ms | 1558ms | 2052ms |
+| `slowest` | 极慢 | 2.8× | 11.729s | 2856ms | 2296ms | 3024ms |
+
+### 9.2 控件（E2E 稳定 selector）
+
+* `#motion-select`：**原生 `<select>`**，`aria-label="动画速率"`，className `motion__select`；包在 `<label id="motion-control" class="motion">` 中，左侧 `i-tempo` 图标、右侧 CSS chevron。位于 `.dock__row > .actions` 第一位（「新对话」之前）。
+* options：`normal`→「标准 1.0×」；`gentle`→「舒缓 1.4×」；`slow`→「很慢 1.9×」（默认 `selected`）；`slowest`→「极慢 2.8×」。`<select>` 始终可用（不 disabled），监听 `change`（`page.selectOption` 会触发）。
+* 选完立即 toast：`动画节奏：很慢（1.9×）`（2600ms）；保持选中。IPC 失败时回滚到先前已确认的 preset 并 toast「动画速率暂时没能更改，请稍后再试。」。
+* 为容纳控件：`.sonar__canvas` 96→64px（JS resizeSonar/drawSonar 同步，bars 26、bw 1.5），sonar/ghost 间距微调；520px 宽下仍有 20.4px 余量（录音计时最坏文案「聆听中·0:59」余 6px），三个原按钮尺寸 27px 高、宽 61.5/72.7/50.4px 不被挤坏。
+
+### 9.3 IPC / 配置
+
+* **renderer→main**：`bridge.call('setMotionPreset', { preset: key })` → main 保存 `state.motionPreset`、`applyMotionPreset(config,key)` 并 `emitConfig()`。renderer 在调用前**乐观本地生效**（diag 立即变、toast、select 保持），随后 main 的 `config` 事件以权威 `motion`/`timing` 覆盖；IPC reject 则回滚。
+* **main→renderer**：
+  * bootstrap：`bootData.config.motion = { preset, scale, defaultPreset?, presets:[{key,label,scale}] }`，`bootData.config.timing`/`bootData.timing` 为已按倍率缩放的 timing。
+  * `config` 事件：`{ kind:'config', config:{...publicConfig} }`；renderer `handleConfig` 合并 `cfg.timing`，并在存在 `cfg.motion` 时 `applyMotion(cfg.motion)`。
+* **旧 main 过渡兜底**：bootstrap/config 没有 `motion` 时，renderer 采用 `slow 1.9×` + `FALLBACK_MOTION_TIMING`（与 2.1 基线 ×1.9 一致）：`flightMs 6460 / flightDelayMs 798 / relaunchBirthDelayMs 1710 / relaunchFlightMs 6080 / windowShrinkDelayMs 1292 / orbFadeMs 3420`；`panelAutoHideMs/orbAutoHideMs` 仍 12000/45000。有 `config.motion` 时完全以 main 下发的 timing 为准（例如 `normal` 时 relaunchBirthDelayMs=900、`slowest` 时=2520）。
+* **Mock 预览**：无真实 main；`mock.js` 自带同值 presets/基线 timing，`getBootstrap` 返回 `config.motion/timing`（默认 slow），`call('setMotionPreset',{preset})` 校验 key、更新内部 preset 并在 12ms 后 emit `config`（motion+timing）；未知 key reject。`window.__siriDemo.setMotionPreset(key)` 本地即时应用并同步走 mock bridge；`getMotion()` 可读。
+
+### 9.4 应用落点
+
+* `#app.dataset.motion = preset`（HTML 初始 `data-motion="slow"`，首帧前即正确）；`document.documentElement.style` 写入 `--m-scale`（数字）与 64 个 `--m-*`（毫秒字符串）；`<style>` 的 `:root` 静态默认是同一公式的 1.9× 结果，避免首帧跳变（即便 boots 前 JS 还没跑）。
+* **`--m-*` 命名**（完整表见 app.js `MOTION_CSS_BASE` 或 `__siriMotionDiag().css.vars`）：
+  * 心语幕：`--m-veil-open-clip / -transform / -opacity`；`--m-veil-close-clip / -transform / -opacity / -opacity-delay / -visibility-delay`；`--m-veil-content-opacity / -transform / -delay / -transform-delay`；`--m-veil-thread-delay`；`--m-veil-dock-delay`；`--m-veil-content-close-opacity / -transform`。
+  * 灵气丝：`--m-tether-opacity / -opacity-delay`、`--m-tether-line / -line-delay / -line-delay2 / -line-delay3`、`--m-tether-dot`、`--m-tether-dot-delay2 / -delay3`、`--m-tether-dot-opacity / -opacity-delay`。
+  * 轮次/空状态/思考/控件：`--m-turn-in`、`--m-blank-in`、`--m-turn-meta-opacity / -delay`、`--m-turn-mark-transition / -opacity`、`--m-ink-ad-fallback`、`--m-star-pulse`、`--m-pond-star / -delay2 / -delay3`、`--m-pond-dot / -delay2 / -delay3`、`--m-shimmer`、`--m-dot-breath-answering / -speaking / -listening`、`--m-mic-pulse`、`--m-aurora`、`--m-sigil-orbit`、`--m-status-transition`、`--m-prompt-transition / -color / -icon-transform`、`--m-ghost-transition / -transform`、`--m-composer-transition`、`--m-round-transform / -transition`、`--m-mic-icon-transform`、`--m-retry-transition / -transform`、`--m-placeholder-transition`、`--m-toast-opacity / -transform`、`--m-orb-focus`。
+  * CSS 中 veil 内容 stagger 改为 `--_op-delay / --_mv-delay` 局部变量引用上述 `--m-*`；关闭态 opacity/transform 时长用 `--m-veil-content-close-*`；收拢 `visibility 0s linear var(--m-veil-close-visibility-delay)` 保持与 clip 收拢同步延后（1.9× 时 1216ms）。
+* **墨入** `computeInkPlan/buildInk`：`inkScale = reduced ? 1 : state.motion.scale`；
+  `baseTarget = clamp(900+W×39, 1020, 6200)`；`target = baseTarget×inkScale`；`step = baseStep×inkScale`；
+  每 token `--d = cursor(ms)`、`--ad = round(clamp(baseStep×5.6+320, 560, 1120) × inkScale)`；`revealMs = round(target + 1080×inkScale)`。
+  `state.revealing`、`revealTimer`、自动隐藏的 `isBusyForAutoHide` 与唤醒抑制 `isBusyForWake` 都直接跟随缩放后的 revealMs。
+  `state.lastInk` 记录最近一次非 instant 墨入的 `baseTargetMs/targetMs/stepMs/adMs/tailMs/revealMs/preset/scale/inkScale/...`。
+* **JS 同步等待**（`motionUiScale()`=reduced?1:scale）：`openVeil` 聚焦 480ms×scale、`requestExpand` 兜底 760ms×scale、墨入滚动跟随 230ms×scale、`demo.expand` 至少 1500ms×scale（≥980ms）、`demo.collapse` 700ms×scale。`relaunch` 用 `state.timing.relaunchBirthDelayMs`（main 缩放值或 1.9× 兜底 1710ms）。
+* **不缩放**：`panelAutoHideMs/orbAutoHideMs`、全部 wake/STT 时序、`WAKE_CHIME_*`/耳保护、`pendingWake` 守卫、mock 的对话思考延时等。
+* **OrbEngine**：新增 `setMotionScale(scale)` 与只读 `motionScale`。`_frame`：非 reduced 时 `mdt = dt/scale`、`ts = mdt/1.3`，`_update(mdt, ts)`；reduced 仍 `mdt=dt`、`ts=dt×0.18`、诞生即时终态。
+  被缩放：状态参数/悬停/按压/拖拽平滑、目光、`birth.t += mdt/1.42`（实际诞生 `2.95×1.42×scale` 秒）、arrival 衰减、涟漪 age 与说话涟漪发射节拍、拖尾发射率、火花位置/速度/寿命。麦克风/朗读振幅仍实时响应（不滞后）。
+* **reduced-motion**：`applyMotionCss` 在 `reducedQuery.matches` 时用倍率 1.0（2.1 基线）写入 `--m-*`，并保留原 `@media` 的 0.01ms/0.22s 短降级；`inkScale=1.0`；`motionUiScale()=1`；引擎忽略 scale。即使用户选了 slow/slowest，再开启系统 reduced 也不会被放大。运行时 `prefers-reduced-motion` 变化时 `applyMotionCss` 会重算。
+
+### 9.5 只读诊断 `window.__siriMotionDiag()`
+
+返回 JSON 可序列化快照（不修改状态，不含对话内容）：
+
+```
+{
+  preset, scale, defaultPreset, presets:[{key,label,scale}],
+  selectValue, selectOptions:[{value,label}],
+  dataset, datasetScale, cssScale, orbScale, engineScale,
+  reducedMotion, inkScale,
+  timing:{ flightMs, flightDelayMs, relaunchBirthDelayMs, relaunchFlightMs, windowShrinkDelayMs, orbFadeMs, panelAutoHideMs, orbAutoHideMs, ... },
+  css:{ scale, veilOpenClip, veilOpenTransform, veilOpenOpacity, veilCloseClip, veilCloseTransform, veilCloseOpacity,
+        veilCloseVisibilityDelay, veilContentOpacity, veilContentTransform, veilThreadDelay, veilDockDelay,
+        tetherOpacity, tetherLine, tetherDot, turnIn, blankIn, inkFallback, vars:{全部 --m-* 计算值} },
+  ink:{ textLength, tokens, totalWeight, preset, scale, inkScale, reducedMotion, baseTargetMs, targetMs, stepMs, adMs,
+        tailBaseMs:1080, tailMs, revealMs, at } | null,   // 最近一次非 instant 墨入
+  inkSample:{ textLength, tokens, baseTargetMs, targetMs, stepMs, adMs, tailBaseMs, tailMs, revealMs, inkScale }, // 固定样例
+  orb:{ motionScale, birthActive, birthStoryT, birthStoryDuration:2.95, birthTimeScale:1.42, birthMs, ambientTempo:1.3, effectiveAmbientDivisor },
+}
+```
+
+`orbScale` 即 `engine.motionScale`（E2E 断言 slowest→2.8 / normal→1.0）。`css.vars` 可验证所有 `--m-*`；`inkSample` 与 `ink` 可验证墨入时长随倍率；`timing` 可验证 main 缩放后的 flight/relaunch/shrink/fade 与未缩放的 auto-hide。
+
+### 9.6 Siri 2.2 实测记录
+
+* **motion 专项**（`.preview/motion-test.mjs`，Mock + 无头 Chrome，520×700@1.5）：**51/51 PASS**，无 console/pageerror。结果：`.preview/captures/motion-test-results.json`（并复制到 `.preview/proofs-2.2/`）。
+* **既有回归**：`test.mjs` 开头把 `__siriDemo.setMotionPreset('normal')` 固定为 2.1 基线（并等诞生完成）后 **57/57 PASS**，无 console/pageerror。
+* **四档 diag 实测**（样例文本 57 字 / 51 tokens：`baseTargetMs 3587`）：
+
+| preset | scale | orbScale | veil clip | tether line | turnIn | thread delay | dock delay | visibility delay | ink target / ad / tail / reveal | birthMs |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| normal | 1.0 | 1.0 | 1020ms | 1350ms | 820ms | 380ms | 500ms | 640ms | 3587 / 612 / 1080 / 4667ms | 4189 |
+| gentle | 1.4 | 1.4 | 1428ms | 1890ms | 1148ms | 532ms | 700ms | 896ms | 5022 / 856 / 1512 / 6534ms | 5865 |
+| slow（默认） | 1.9 | 1.9 | 1938ms | 2565ms | 1558ms | 722ms | 950ms | 1216ms | 6815 / 1162 / 2052 / 8867ms | 7959 |
+| slowest | 2.8 | 2.8 | 2856ms | 3780ms | 2296ms | 1064ms | 1400ms | 1792ms | 10044 / 1712 / 3024 / 13068ms | 11729 |
+
+* **真实 DOM 墨入**（实际 canned 回答 93 字，baseTarget 5303）：slow → `revealMs 12128ms`、最后 token `--d 9594ms` / `--ad 1108ms`；normal → `6383ms` / `5049ms` / `583ms`；比例 1.9000 / 1.9002 / 1.9005；`state.revealing` 在缩放后的 revealMs 到点才变 false。`OrbEngine` 诞生剧情钟：normal ≈0.708 story/s（理论 1/1.42=0.704），slow ≈0.374 story/s（理论 1/2.698=0.371）。
+* **布局**（520×700 CSS px，1.5 DPR）：`docSW=bodySW=520`；dock row 414px：sonar x54..166、motion pill x186.4..279.4（93×27；内部 scrollWidth 91≤clientWidth 91）、新对话 281.4..342.9、朗读 343.9..416.6、收起 417.6..468；间距 20.4/2/1/1px；最坏录音计时文案「聆听中·0:59」仍留 6px；按钮高度均 27px、可用。
+* **reduced-motion**：`inkScale=1`、`inkSample.revealMs=4667`（未放大）、`--m-veil-open-clip=1020ms`、CSS 实测 `.ink` 0.22s/0s、`.tether` transition 0.01ms、`class is-reduced-motion` + `engine.reduced`；选 slowest 后 `inkSample` 仍 4667ms、clip 仍 1020ms；reduced 下展开与提问流程正常。
+* **设计 proof（2.2）**：`.preview/proofs-2.2/01-idle.png … 09-orb-states.png`（06/07/02/03/04/05 的 dock 已显示「很慢 1.9×」新控件；08 诞生序列按默认 1.9× 重拍含落定涟漪；09 七态重拍）。供 lead 审核后复制到 `docs/proofs/`（本任务未改 docs 顶层）。

@@ -16,7 +16,7 @@ fs.rmSync(out, { recursive: true, force: true })
 fs.rmSync(stateDir, { recursive: true, force: true })
 fs.mkdirSync(out, { recursive: true })
 fs.mkdirSync(stateDir, { recursive: true })
-fs.writeFileSync(path.join(stateDir, 'state.json'), JSON.stringify({ v: 2, wakeEnabled: false, autoHideEnabled: false }))
+fs.writeFileSync(path.join(stateDir, 'state.json'), JSON.stringify({ v: 2, wakeEnabled: false, autoHideEnabled: false, motionPreset: 'normal' }))
 
 const report = { ok: false, steps: [], pageErrors: [] }
 const started = Date.now()

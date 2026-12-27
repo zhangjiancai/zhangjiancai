@@ -26,6 +26,74 @@
   --veil-bottom: 12px;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-soft: cubic-bezier(0.22, 0.8, 0.24, 1);
+
+  /* Siri 2.2 · 动效节奏（--m-*，毫秒）。静态默认值 = 很慢 1.9×（slow）的预计算结果；
+     applyMotion() 会用同一公式把 --m-* 重写为当前倍率（reduced-motion 时回落到 1.0× 基线，不放大）。 */
+  --m-scale: 1.9;
+  --m-orb-focus: 475ms;
+  --m-tether-opacity: 1368ms;
+  --m-tether-opacity-delay: 266ms;
+  --m-tether-line: 2565ms;
+  --m-tether-line-delay: 342ms;
+  --m-tether-line-delay2: 608ms;
+  --m-tether-line-delay3: 760ms;
+  --m-tether-dot: 9120ms;
+  --m-tether-dot-delay2: 2280ms;
+  --m-tether-dot-delay3: 3990ms;
+  --m-tether-dot-opacity: 2185ms;
+  --m-tether-dot-opacity-delay: 1710ms;
+  --m-veil-open-clip: 1938ms;
+  --m-veil-open-transform: 1824ms;
+  --m-veil-open-opacity: 912ms;
+  --m-veil-close-clip: 1102ms;
+  --m-veil-close-transform: 1102ms;
+  --m-veil-close-opacity: 760ms;
+  --m-veil-close-opacity-delay: 114ms;
+  --m-veil-close-visibility-delay: 1216ms;
+  --m-veil-content-opacity: 1368ms;
+  --m-veil-content-transform: 1710ms;
+  --m-veil-content-delay: 608ms;
+  --m-veil-content-transform-delay: 532ms;
+  --m-veil-thread-delay: 722ms;
+  --m-veil-dock-delay: 950ms;
+  --m-veil-content-close-opacity: 646ms;
+  --m-veil-content-close-transform: 760ms;
+  --m-aurora: 41800ms;
+  --m-sigil-orbit: 22800ms;
+  --m-status-transition: 760ms;
+  --m-dot-breath-answering: 4560ms;
+  --m-dot-breath-speaking: 3230ms;
+  --m-dot-breath-listening: 2850ms;
+  --m-blank-in: 1995ms;
+  --m-prompt-transition: 684ms;
+  --m-prompt-color: 570ms;
+  --m-prompt-icon-transform: 950ms;
+  --m-turn-in: 1558ms;
+  --m-turn-mark-transition: 1140ms;
+  --m-turn-mark-opacity: 950ms;
+  --m-turn-meta-opacity: 1140ms;
+  --m-turn-meta-delay: 190ms;
+  --m-ink-ad-fallback: 1368ms;
+  --m-star-pulse: 6080ms;
+  --m-pond-star: 4275ms;
+  --m-pond-star-delay2: 342ms;
+  --m-pond-star-delay3: 684ms;
+  --m-shimmer: 7410ms;
+  --m-pond-dot: 3420ms;
+  --m-pond-dot-delay2: 304ms;
+  --m-pond-dot-delay3: 608ms;
+  --m-retry-transition: 570ms;
+  --m-retry-transform: 475ms;
+  --m-ghost-transition: 532ms;
+  --m-ghost-transform: 475ms;
+  --m-composer-transition: 684ms;
+  --m-round-transform: 570ms;
+  --m-round-transition: 646ms;
+  --m-mic-icon-transform: 684ms;
+  --m-mic-pulse: 4750ms;
+  --m-placeholder-transition: 570ms;
+  --m-toast-opacity: 665ms;
+  --m-toast-transform: 760ms;
 }
 
 * { box-sizing: border-box; }
@@ -99,7 +167,7 @@ button { -webkit-tap-highlight-color: transparent; }
   border-radius: 50%;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.25s ease;
+  transition: opacity var(--m-orb-focus) ease;
   box-shadow: 0 0 0 1.5px rgba(168, 236, 255, 0.9), 0 0 0 7px rgba(124, 196, 255, 0.14), 0 0 26px 4px rgba(110, 190, 255, 0.26);
 }
 .orb-stage:focus-visible .orb-focus { opacity: 1; }
@@ -115,21 +183,21 @@ button { -webkit-tap-highlight-color: transparent; }
   z-index: 5;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.72s ease 0.14s;
+  transition: opacity var(--m-tether-opacity) ease var(--m-tether-opacity-delay);
 }
 .app.is-expanded .tether { opacity: 1; }
 .tether__line {
   stroke-dasharray: 300;
   stroke-dashoffset: 300;
-  transition: stroke-dashoffset 1.35s var(--ease-out) 0.18s;
+  transition: stroke-dashoffset var(--m-tether-line) var(--ease-out) var(--m-tether-line-delay);
 }
 .app.is-expanded .tether__line { stroke-dashoffset: 0; }
-.tether__line--2 { transition-delay: 0.32s; }
-.tether__line--3 { transition-delay: 0.4s; }
-.tether__dot { opacity: 0; transform-box: fill-box; transform-origin: center; animation: tetherDot 4.8s ease-in-out infinite; }
-.tether__dot--2 { animation-delay: 1.2s; }
-.tether__dot--3 { animation-delay: 2.1s; }
-.app.is-expanded .tether__dot { opacity: 0.9; transition: opacity 1.15s ease 0.9s; }
+.tether__line--2 { transition-delay: var(--m-tether-line-delay2); }
+.tether__line--3 { transition-delay: var(--m-tether-line-delay3); }
+.tether__dot { opacity: 0; transform-box: fill-box; transform-origin: center; animation: tetherDot var(--m-tether-dot) ease-in-out infinite; }
+.tether__dot--2 { animation-delay: var(--m-tether-dot-delay2); }
+.tether__dot--3 { animation-delay: var(--m-tether-dot-delay3); }
+.app.is-expanded .tether__dot { opacity: 0.9; transition: opacity var(--m-tether-dot-opacity) ease var(--m-tether-dot-opacity-delay); }
 
 /* ==========================================================================
    心语幕：一片深色半透明丝织薄片
@@ -148,10 +216,10 @@ button { -webkit-tap-highlight-color: transparent; }
   transform: translate3d(0, -14px, 0) scale(0.965);
   clip-path: inset(0 0 99% 0 round 36px);
   transition:
-    clip-path 0.58s cubic-bezier(0.5, 0.05, 0.75, 0.4),
-    transform 0.58s cubic-bezier(0.5, 0.05, 0.75, 0.4),
-    opacity 0.4s ease 0.06s,
-    visibility 0s linear 0.64s;
+    clip-path var(--m-veil-close-clip) cubic-bezier(0.5, 0.05, 0.75, 0.4),
+    transform var(--m-veil-close-transform) cubic-bezier(0.5, 0.05, 0.75, 0.4),
+    opacity var(--m-veil-close-opacity) ease var(--m-veil-close-opacity-delay),
+    visibility 0s linear var(--m-veil-close-visibility-delay);
   filter: drop-shadow(0 26px 38px rgba(2, 4, 14, 0.46)) drop-shadow(0 4px 14px rgba(3, 6, 20, 0.34));
   will-change: transform, clip-path, opacity;
 }
@@ -162,9 +230,9 @@ button { -webkit-tap-highlight-color: transparent; }
   transform: none;
   clip-path: inset(0 0 0 0 round 44px);
   transition:
-    clip-path 1.02s var(--ease-out),
-    transform 0.96s cubic-bezier(0.16, 0.9, 0.24, 1.03),
-    opacity 0.48s ease,
+    clip-path var(--m-veil-open-clip) var(--ease-out),
+    transform var(--m-veil-open-transform) cubic-bezier(0.16, 0.9, 0.24, 1.03),
+    opacity var(--m-veil-open-opacity) ease,
     visibility 0s linear 0s;
 }
 
@@ -191,7 +259,7 @@ button { -webkit-tap-highlight-color: transparent; }
     radial-gradient(closest-side at 26% 66%, rgba(156, 112, 255, 0.13), transparent 72%),
     radial-gradient(closest-side at 60% 96%, rgba(80, 128, 255, 0.08), transparent 70%);
   filter: blur(6px);
-  animation: auroraDrift 22s ease-in-out infinite alternate;
+  animation: auroraDrift var(--m-aurora) ease-in-out infinite alternate;
   opacity: 0.9;
 }
 .veil__grain {
@@ -230,23 +298,27 @@ button { -webkit-tap-highlight-color: transparent; }
   min-height: 0;
 }
 .veil__body > * {
+  --_op-delay: 0ms;
+  --_mv-delay: 0ms;
   opacity: 0;
   transform: translate3d(0, 9px, 0);
-  transition: opacity 0.34s ease, transform 0.4s ease;
+  transition: opacity var(--m-veil-content-close-opacity) ease var(--_op-delay), transform var(--m-veil-content-close-transform) ease var(--_mv-delay);
 }
 .app.is-expanded .veil__body > * {
+  --_op-delay: var(--m-veil-content-delay);
+  --_mv-delay: var(--m-veil-content-transform-delay);
   opacity: 1;
   transform: none;
-  transition: opacity 0.72s ease 0.32s, transform 0.9s var(--ease-soft) 0.28s;
+  transition: opacity var(--m-veil-content-opacity) ease var(--_op-delay), transform var(--m-veil-content-transform) var(--ease-soft) var(--_mv-delay);
 }
-.app.is-expanded .veil__body > .thread { transition-delay: 0.38s; }
-.app.is-expanded .veil__body > .dock { transition-delay: 0.5s; }
+.app.is-expanded .veil__body > .thread { --_op-delay: var(--m-veil-thread-delay); --_mv-delay: var(--m-veil-thread-delay); }
+.app.is-expanded .veil__body > .dock { --_op-delay: var(--m-veil-dock-delay); --_mv-delay: var(--m-veil-dock-delay); }
 
 /* ------------------------------ 头部：品牌 + 状态 ------------------------------ */
 .veil__head { flex: 0 0 auto; padding-right: 220px; min-height: 58px; }
 .brand { display: flex; align-items: center; gap: 8px; height: 30px; }
 .brand__sigil { width: 26px; height: 26px; margin-left: -3px; flex: 0 0 auto; overflow: visible; }
-.brand__orbit { transform-origin: 14px 14px; animation: sigilOrbit 12s linear infinite; }
+.brand__orbit { transform-origin: 14px 14px; animation: sigilOrbit var(--m-sigil-orbit) linear infinite; }
 .brand__zh {
   font-family: var(--font-serif);
   font-weight: 400;
@@ -282,17 +354,17 @@ button { -webkit-tap-highlight-color: transparent; }
   border-radius: 50%;
   background: var(--cyan);
   box-shadow: 0 0 9px rgba(110, 226, 255, 0.85);
-  transition: background 0.4s ease, box-shadow 0.4s ease;
+  transition: background var(--m-status-transition) ease, box-shadow var(--m-status-transition) ease;
 }
 .status-sep { opacity: 0.45; margin: 0 1px; }
-#status-label { color: rgba(226, 236, 255, 0.8); transition: color 0.4s ease; }
-#link-label { transition: color 0.4s ease; }
+#status-label { color: rgba(226, 236, 255, 0.8); transition: color var(--m-status-transition) ease; }
+#link-label { transition: color var(--m-status-transition) ease; }
 
 .app[data-visual="thinking"] .status-dot,
 .app[data-visual="recognizing"] .status-dot,
-.app[data-visual="answering"] .status-dot { background: var(--violet); box-shadow: 0 0 10px rgba(165, 140, 255, 0.9); animation: dotBreath 2.4s ease-in-out infinite; }
-.app[data-visual="speaking"] .status-dot { background: var(--warm); box-shadow: 0 0 11px rgba(255, 214, 170, 0.9); animation: dotBreath 1.7s ease-in-out infinite; }
-.app[data-visual="listening"] .status-dot { background: #8af0ff; box-shadow: 0 0 12px rgba(110, 235, 255, 0.95); animation: dotBreath 1.5s ease-in-out infinite; }
+.app[data-visual="answering"] .status-dot { background: var(--violet); box-shadow: 0 0 10px rgba(165, 140, 255, 0.9); animation: dotBreath var(--m-dot-breath-answering) ease-in-out infinite; }
+.app[data-visual="speaking"] .status-dot { background: var(--warm); box-shadow: 0 0 11px rgba(255, 214, 170, 0.9); animation: dotBreath var(--m-dot-breath-speaking) ease-in-out infinite; }
+.app[data-visual="listening"] .status-dot { background: #8af0ff; box-shadow: 0 0 12px rgba(110, 235, 255, 0.95); animation: dotBreath var(--m-dot-breath-listening) ease-in-out infinite; }
 .app[data-visual="error"] .status-dot { background: var(--amber); box-shadow: 0 0 10px rgba(255, 160, 112, 0.75); }
 .app[data-visual="listening"] #status-label { color: #d4f7ff; }
 .app[data-visual="speaking"] #status-label { color: #ffeedc; }
@@ -323,7 +395,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .thread.is-empty { display: flex; flex-direction: column; justify-content: center; }
 
 /* 空状态：自然问候 */
-.blank { padding: 0 2px 2px 2px; animation: blankIn 1.05s var(--ease-out) both; }
+.blank { padding: 0 2px 2px 2px; animation: blankIn var(--m-blank-in) var(--ease-out) both; }
 .blank__eyebrow {
   display: flex;
   align-items: center;
@@ -383,9 +455,9 @@ button { -webkit-tap-highlight-color: transparent; }
   letter-spacing: 0.025em;
   text-align: left;
   cursor: pointer;
-  transition: transform 0.36s var(--ease-soft), background 0.36s ease, border-color 0.36s ease, color 0.3s ease, box-shadow 0.36s ease;
+  transition: transform var(--m-prompt-transition) var(--ease-soft), background var(--m-prompt-transition) ease, border-color var(--m-prompt-transition) ease, color var(--m-prompt-color) ease, box-shadow var(--m-prompt-transition) ease;
 }
-.prompt .icon { width: 13px; height: 13px; color: rgba(144, 222, 255, 0.72); transition: transform 0.5s var(--ease-soft), color 0.3s ease; }
+.prompt .icon { width: 13px; height: 13px; color: rgba(144, 222, 255, 0.72); transition: transform var(--m-prompt-icon-transform) var(--ease-soft), color var(--m-prompt-color) ease; }
 .prompt:hover, .prompt:focus-visible {
   transform: translateX(4px);
   color: #f5f4ff;
@@ -398,7 +470,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .prompt:active { transform: translateX(3px) scale(0.985); }
 
 /* 对话轮次 */
-.turn { display: flex; margin: 0 0 14px 0; animation: turnIn 0.82s var(--ease-out) both; }
+.turn { display: flex; margin: 0 0 14px 0; animation: turnIn var(--m-turn-in) var(--ease-out) both; }
 .turn--user { justify-content: flex-end; padding-left: 46px; }
 .turn__user {
   position: relative;
@@ -424,7 +496,7 @@ button { -webkit-tap-highlight-color: transparent; }
   width: 18px; height: 22px;
   display: flex; align-items: center; justify-content: center;
   color: rgba(152, 222, 255, 0.8);
-  transition: color 0.6s ease, opacity 0.5s ease;
+  transition: color var(--m-turn-mark-transition) ease, opacity var(--m-turn-mark-opacity) ease;
 }
 .turn__mark .icon { width: 13px; height: 13px; filter: drop-shadow(0 0 6px rgba(120, 204, 255, 0.5)); }
 .turn__content { min-width: 0; flex: 1 1 auto; padding-top: 0; }
@@ -451,7 +523,7 @@ button { -webkit-tap-highlight-color: transparent; }
   display: flex; align-items: center; gap: 6px;
   min-height: 14px;
   opacity: 0;
-  transition: opacity 0.6s ease 0.1s;
+  transition: opacity var(--m-turn-meta-opacity) ease var(--m-turn-meta-delay);
 }
 .turn--complete .turn__meta { opacity: 1; }
 .turn--siri.is-past .turn__meta { opacity: 0.6; }
@@ -477,7 +549,7 @@ button { -webkit-tap-highlight-color: transparent; }
   display: inline-block;
   white-space: pre;
   opacity: 0;
-  animation: inkIn var(--ad, 0.72s) cubic-bezier(0.2, 0.76, 0.26, 1) var(--d, 0ms) forwards;
+  animation: inkIn var(--ad, var(--m-ink-ad-fallback)) cubic-bezier(0.2, 0.76, 0.26, 1) var(--d, 0ms) forwards;
   will-change: opacity, transform;
 }
 .ink--plain { opacity: 1; animation: none; }
@@ -485,7 +557,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .ink-line { display: block; height: 0.62em; }
 
 /* 思考指示 */
-.turn--pondering .turn__mark .icon { animation: starPulse 3.2s ease-in-out infinite; }
+.turn--pondering .turn__mark .icon { animation: starPulse var(--m-star-pulse) ease-in-out infinite; }
 .pondering {
   display: inline-flex;
   align-items: center;
@@ -500,10 +572,10 @@ button { -webkit-tap-highlight-color: transparent; }
   border-radius: 50%;
   background: linear-gradient(135deg, #c9f1ff, #b7a4ff);
   box-shadow: 0 0 8px rgba(150, 200, 255, 0.75);
-  animation: pondStar 2.25s ease-in-out infinite;
+  animation: pondStar var(--m-pond-star) ease-in-out infinite;
 }
-.pondering__stars i:nth-child(2) { animation-delay: 0.18s; }
-.pondering__stars i:nth-child(3) { animation-delay: 0.36s; }
+.pondering__stars i:nth-child(2) { animation-delay: var(--m-pond-star-delay2); }
+.pondering__stars i:nth-child(3) { animation-delay: var(--m-pond-star-delay3); }
 .pondering__text {
   font-size: 13.4px;
   font-weight: 350;
@@ -514,15 +586,15 @@ button { -webkit-tap-highlight-color: transparent; }
   background-clip: text;
   color: transparent;
   -webkit-text-fill-color: transparent;
-  animation: shimmerText 3.9s linear infinite;
+  animation: shimmerText var(--m-shimmer) linear infinite;
 }
 .pondering__dots { display: inline-flex; gap: 3px; align-items: center; margin-left: -4px; }
-.pondering__dots i { width: 3px; height: 3px; border-radius: 50%; background: rgba(196, 212, 255, 0.65); animation: pondDot 1.8s ease-in-out infinite; }
-.pondering__dots i:nth-child(2) { animation-delay: 0.16s; }
-.pondering__dots i:nth-child(3) { animation-delay: 0.32s; }
+.pondering__dots i { width: 3px; height: 3px; border-radius: 50%; background: rgba(196, 212, 255, 0.65); animation: pondDot var(--m-pond-dot) ease-in-out infinite; }
+.pondering__dots i:nth-child(2) { animation-delay: var(--m-pond-dot-delay2); }
+.pondering__dots i:nth-child(3) { animation-delay: var(--m-pond-dot-delay3); }
 
 /* 温和的错误卡片 */
-.turn--error { gap: 9px; align-items: flex-start; animation: turnIn 0.82s var(--ease-out) both; }
+.turn--error { gap: 9px; align-items: flex-start; animation: turnIn var(--m-turn-in) var(--ease-out) both; }
 .turn--error .turn__mark { color: rgba(255, 190, 150, 0.82); }
 .error-card {
   flex: 1 1 auto;
@@ -558,7 +630,7 @@ button { -webkit-tap-highlight-color: transparent; }
   font-size: 11.8px;
   letter-spacing: 0.06em;
   cursor: pointer;
-  transition: background 0.3s ease, transform 0.25s ease, border-color 0.3s ease;
+  transition: background var(--m-retry-transition) ease, transform var(--m-retry-transform) ease, border-color var(--m-retry-transition) ease;
 }
 .retry .icon { width: 12px; height: 12px; }
 .retry:hover { background: rgba(255, 172, 120, 0.18); border-color: rgba(255, 200, 160, 0.46); transform: translateY(-1px); }
@@ -576,45 +648,107 @@ button { -webkit-tap-highlight-color: transparent; }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 6px;
   height: 30px;
   margin-bottom: 8px;
 }
-.sonar { display: flex; align-items: center; gap: 8px; min-width: 0; height: 24px; }
-.sonar__canvas { width: 96px; height: 22px; display: block; opacity: 0.92; }
+.sonar { display: flex; align-items: center; gap: 6px; min-width: 0; height: 24px; flex: 0 1 auto; }
+.sonar__canvas { width: 64px; height: 22px; display: block; opacity: 0.92; flex: 0 0 auto; }
 .sonar__label {
-  font-size: 10.5px;
-  letter-spacing: 0.1em;
+  font-size: 10px;
+  letter-spacing: 0.05em;
   color: var(--text-dim);
   white-space: nowrap;
-  transition: color 0.4s ease;
+  min-width: 0;
+  transition: color var(--m-status-transition) ease;
 }
 .app[data-visual="listening"] .sonar__label { color: rgba(164, 236, 255, 0.9); }
 .app[data-visual="speaking"] .sonar__label { color: rgba(255, 226, 198, 0.88); }
 .app[data-visual="thinking"] .sonar__label, .app[data-visual="recognizing"] .sonar__label { color: rgba(196, 186, 255, 0.8); }
-.actions { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; }
+.actions { display: flex; align-items: center; gap: 1px; flex: 0 0 auto; }
 .ghost {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   height: 27px;
-  padding: 0 8px;
+  padding: 0 6px;
   border: 0;
   border-radius: 9px;
   background: transparent;
   color: rgba(190, 200, 236, 0.56);
-  font-size: 11px;
+  font-size: 10.8px;
   font-weight: 350;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.035em;
   cursor: pointer;
-  transition: color 0.28s ease, background 0.28s ease, transform 0.25s ease;
+  transition: color var(--m-ghost-transition) ease, background var(--m-ghost-transition) ease, transform var(--m-ghost-transform) ease;
   white-space: nowrap;
 }
-.ghost .icon { width: 13px; height: 13px; opacity: 0.82; }
+.ghost .icon { width: 12px; height: 12px; opacity: 0.82; }
 .ghost:hover { color: #eef2ff; background: rgba(164, 188, 255, 0.085); }
 .ghost:active { transform: scale(0.95); }
 .ghost[aria-pressed="false"] { color: rgba(180, 184, 212, 0.34); }
 .ghost[aria-pressed="false"] .icon { opacity: 0.5; }
+
+
+/* Siri 2.2 · 动画速率选择（原生 select，保留键盘/读屏/selectOption 语义） */
+.motion {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  height: 27px;
+  margin-right: 1px;
+  padding: 0 15px 0 6px;
+  border: 1px solid rgba(168, 188, 255, 0.12);
+  border-radius: 9px;
+  background: linear-gradient(118deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.016));
+  color: rgba(202, 212, 246, 0.78);
+  transition: color var(--m-ghost-transition) ease, background var(--m-ghost-transition) ease, border-color var(--m-ghost-transition) ease, box-shadow var(--m-ghost-transition) ease;
+  cursor: pointer;
+}
+.motion__icon { width: 12px; height: 12px; opacity: 0.8; flex: 0 0 auto; pointer-events: none; }
+.motion__select {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 100%;
+  margin: 0;
+  padding: 0 3px 0 1px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-sans);
+  font-size: 10.8px;
+  font-weight: 350;
+  letter-spacing: 0.035em;
+  line-height: 1;
+  cursor: pointer;
+  color-scheme: dark;
+  font-variant-numeric: tabular-nums;
+}
+.motion__select option { background: #0d1126; color: #e9edff; }
+.motion::after {
+  content: "";
+  position: absolute;
+  right: 7.5px;
+  top: 50%;
+  width: 4.2px;
+  height: 4.2px;
+  margin-top: -3.6px;
+  border-right: 1.2px solid currentColor;
+  border-bottom: 1.2px solid currentColor;
+  transform: rotate(45deg);
+  opacity: 0.55;
+  pointer-events: none;
+  transition: transform var(--m-ghost-transform) var(--ease-soft);
+}
+.motion:hover, .motion:focus-within {
+  color: #f1f4ff;
+  background: linear-gradient(118deg, rgba(164, 188, 255, 0.14), rgba(164, 188, 255, 0.05));
+  border-color: rgba(176, 214, 255, 0.3);
+}
+.motion:focus-within { box-shadow: 0 0 0 2px rgba(156, 226, 255, 0.36); }
+.motion__select:focus-visible { outline: none; }
 
 .composer {
   display: flex;
@@ -627,7 +761,7 @@ button { -webkit-tap-highlight-color: transparent; }
   background:
     linear-gradient(116deg, rgba(255, 255, 255, 0.078), rgba(255, 255, 255, 0.028) 42%, rgba(132, 152, 255, 0.045));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.085), inset 0 -14px 26px -20px rgba(4, 6, 20, 0.8), 0 16px 34px -22px rgba(0, 0, 0, 0.85);
-  transition: border-color 0.36s ease, box-shadow 0.36s ease, background 0.36s ease;
+  transition: border-color var(--m-composer-transition) ease, box-shadow var(--m-composer-transition) ease, background var(--m-composer-transition) ease;
 }
 .composer:focus-within {
   border-color: rgba(148, 210, 255, 0.34);
@@ -649,13 +783,13 @@ button { -webkit-tap-highlight-color: transparent; }
   background: rgba(255, 255, 255, 0.038);
   color: rgba(226, 234, 255, 0.86);
   cursor: pointer;
-  transition: transform 0.3s var(--ease-soft), background 0.34s ease, border-color 0.34s ease, color 0.3s ease, box-shadow 0.34s ease, opacity 0.3s ease;
+  transition: transform var(--m-round-transform) var(--ease-soft), background var(--m-round-transition) ease, border-color var(--m-round-transition) ease, color var(--m-round-transform) ease, box-shadow var(--m-round-transition) ease, opacity var(--m-round-transform) ease;
 }
 .round:hover { background: rgba(164, 192, 255, 0.12); border-color: rgba(176, 214, 255, 0.34); color: #fff; }
 .round:active { transform: scale(0.91); }
 .round:disabled { opacity: 0.42; cursor: default; transform: none; }
 .round:disabled:hover { background: rgba(255, 255, 255, 0.038); border-color: rgba(176, 196, 255, 0.18); color: rgba(226, 234, 255, 0.86); }
-.mic .icon { width: 17px; height: 17px; transition: transform 0.36s var(--ease-soft); }
+.mic .icon { width: 17px; height: 17px; transition: transform var(--m-mic-icon-transform) var(--ease-soft); }
 .mic:hover .icon { transform: scale(1.06); }
 .mic__pulse {
   position: absolute; inset: -1px;
@@ -671,7 +805,7 @@ button { -webkit-tap-highlight-color: transparent; }
   box-shadow: 0 0 22px rgba(110, 208, 255, 0.46), inset 0 1px 0 rgba(255, 255, 255, 0.55);
 }
 .app.is-listening .mic .icon { color: #05131f; }
-.app.is-listening .mic__pulse { animation: micPulse 2.5s ease-out infinite; }
+.app.is-listening .mic__pulse { animation: micPulse var(--m-mic-pulse) ease-out infinite; }
 .app.is-listening .composer::after {
   content: "正在聆听 · 再点一次结束";
   position: absolute;
@@ -717,7 +851,7 @@ button { -webkit-tap-highlight-color: transparent; }
   overflow-y: auto;
 }
 .say::-webkit-scrollbar { display: none; }
-.say::placeholder { color: rgba(188, 198, 236, 0.42); font-weight: 300; letter-spacing: 0.045em; transition: color 0.3s ease, opacity 0.3s ease; }
+.say::placeholder { color: rgba(188, 198, 236, 0.42); font-weight: 300; letter-spacing: 0.045em; transition: color var(--m-placeholder-transition) ease, opacity var(--m-placeholder-transition) ease; }
 .say:focus::placeholder { color: rgba(188, 198, 236, 0.28); }
 
 /* 聚焦可见 */
@@ -745,7 +879,7 @@ button:focus-visible, .orb-stage:focus-visible, .thread:focus-visible {
   text-align: center;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.35s ease, transform 0.4s var(--ease-out);
+  transition: opacity var(--m-toast-opacity) ease, transform var(--m-toast-transform) var(--ease-out);
 }
 .toast.is-on { opacity: 1; transform: translate(-50%, 0); }
 
@@ -785,8 +919,9 @@ button:focus-visible, .orb-stage:focus-visible, .thread:focus-visible {
   .veil__body > *, .app.is-expanded .veil__body > * { opacity: 1; transform: none; transition: none; }
   .veil__aurora, .brand__orbit, .tether__dot, .blank, .turn, .pondering__stars i, .pondering__dots i, .pondering__text, .status-dot, .turn--pondering .turn__mark .icon, .app.is-listening .mic__pulse { animation: none !important; }
   .ink { animation-duration: 0.22s !important; animation-delay: 0ms !important; transform: none !important; }
+  .tether, .app.is-expanded .tether, .app.is-expanded .tether__dot, .turn__meta, .toast, .status-dot,
+  #status-label, #link-label, .sonar__label, .turn__mark, .motion, .prompt, .retry, .ghost, .round { transition-duration: 0.01ms !important; transition-delay: 0s !important; }
   .tether__line { transition: none; stroke-dashoffset: 0; }
-  .prompt, .retry, .ghost, .round { transition-duration: 0.01ms; }
   .prompt:hover { transform: none; }
 }
 .app.is-reduced-motion .veil__aurora,
@@ -800,3 +935,7 @@ button:focus-visible, .orb-stage:focus-visible, .thread:focus-visible {
 .app.is-reduced-motion .status-dot { animation: none !important; }
 .app.is-reduced-motion .ink { animation-duration: 0.22s !important; animation-delay: 0ms !important; }
 .app.is-reduced-motion .veil, .app.is-reduced-motion.is-expanded .veil { transition-duration: 0.12s !important; }
+.app.is-reduced-motion .tether, .app.is-reduced-motion.is-expanded .tether, .app.is-reduced-motion.is-expanded .tether__dot,
+.app.is-reduced-motion .turn__meta, .app.is-reduced-motion .toast, .app.is-reduced-motion .motion, .app.is-reduced-motion .prompt,
+.app.is-reduced-motion .retry, .app.is-reduced-motion .ghost, .app.is-reduced-motion .round { transition-duration: 0.01ms !important; transition-delay: 0s !important; }
+.app.is-reduced-motion .tether__line { transition: none; stroke-dashoffset: 0; }

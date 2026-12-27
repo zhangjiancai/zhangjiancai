@@ -17,7 +17,9 @@ const fs = require('node:fs')
 const os = require('node:os')
 const crypto = require('node:crypto')
 
-const { buildConfig, defaultState } = require('./main/core/config.cjs')
+const {
+  buildConfig, defaultState, getMotionPreset, motionView, applyMotionPreset,
+} = require('./main/core/config.cjs')
 const { createLogger } = require('./main/core/logger.cjs')
 const { JsonStore } = require('./main/core/store.cjs')
 const { ServiceContainer } = require('./main/core/service-container.cjs')
@@ -162,6 +164,7 @@ function publicConfig() {
     autoHideEnabled: !!state.autoHideEnabled,
     voiceName: state.voiceName || config.voice.defaultVoice,
     timing: { ...config.timing },
+    motion: motionView(config),
     wake: { words: [...config.wake.words], greetings: [...config.wake.greetings] },
   }
 }
@@ -402,6 +405,17 @@ function setAutoHideEnabled(enabled) {
   return { autoHideEnabled: state.autoHideEnabled }
 }
 
+function setMotionPreset(presetKey) {
+  const wanted = String(presetKey || '')
+  if (!getMotionPreset(wanted)) throw new Error('未知的动画速率选项。')
+  const motion = applyMotionPreset(config, wanted)
+  state.motionPreset = motion.preset
+  store.save(state)
+  logInfo('motion preset', { preset: motion.preset, scale: motion.scale, timings: { ...config.timing } })
+  emitConfig()
+  return { ok: true, motion }
+}
+
 // ---------------------------------------------------------------------------
 // Tray / hotkeys / misc system glue
 // ---------------------------------------------------------------------------
@@ -433,6 +447,17 @@ function rebuildTrayMenu() {
     { label: '自动朗读回答', type: 'checkbox', checked: !!state.autoSpeak, click: item => setAutoSpeak(item.checked) },
     { label: '语音唤醒「Siri」', type: 'checkbox', checked: !!state.wakeEnabled, click: item => setWakeEnabled(item.checked) },
     { label: '空闲自动隐藏', type: 'checkbox', checked: !!state.autoHideEnabled, click: item => setAutoHideEnabled(item.checked) },
+    {
+      label: '动画速率',
+      submenu: config.motion.presets.map(preset => ({
+        label: `${preset.label} · ${preset.scale.toFixed(1)}×${preset.key === config.motion.defaultPreset ? '（默认）' : ''}`,
+        type: 'radio',
+        checked: config.motion.preset === preset.key,
+        click: () => {
+          try { setMotionPreset(preset.key) } catch (error) { logInfo('set motion preset failed:', error?.message || error) }
+        },
+      })),
+    },
     { type: 'separator' },
     { label: '打开渡口 DOCK', click: () => openDock() },
     { label: '退出 Siri', click: () => quitApp() },
@@ -539,6 +564,8 @@ async function handleCall(type, payload) {
       return setWakeEnabled(payload?.enabled)
     case 'setAutoHideEnabled':
       return setAutoHideEnabled(payload?.enabled)
+    case 'setMotionPreset':
+      return setMotionPreset(payload?.preset)
     case 'setHitRegions':
       return winSrv.setHitRegions(payload)
     case 'dragStart':
@@ -649,6 +676,12 @@ async function boot() {
   logSkills = logger.child(logger.files.skills)
   store = new JsonStore(path.join(stateDir, 'state.json'), defaultState(config), logger)
   state = store.load()
+  // 动效速率：运行时可从心语幕底部 / 托盘切换并持久化。有效的
+  // SIRI_MOTION_PRESET（测试/调试）只覆盖本次运行；否则用 state.json 里的选择。
+  const envMotion = getMotionPreset(process.env.SIRI_MOTION_PRESET)
+  const chosenMotion = envMotion?.key || (getMotionPreset(state.motionPreset) ? state.motionPreset : config.motion.defaultPreset)
+  state.motionPreset = chosenMotion
+  applyMotionPreset(config, chosenMotion)
   if (state.brainGeneration !== BRAIN_GENERATION) {
     if (state.sessionId) logInfo('DSH preset upgraded; dropping the legacy chat-only session once')
     state.brainGeneration = BRAIN_GENERATION
@@ -661,6 +694,7 @@ async function boot() {
   if (process.env.SIRI_WAKE_ENABLED === '1' || process.env.SIRI_WAKE_ENABLED === 'true') state.wakeEnabled = true
   if (process.env.SIRI_AUTO_HIDE_ENABLED === '0') state.autoHideEnabled = false
   logInfo(`=== Siri ${app.getVersion()} starting; electron=${process.versions.electron}; node=${NODE_EXE}; dshRepo=${DSH_REPO} ===`)
+  logInfo('motion preset', { preset: config.motion.preset, scale: config.motion.scale, timings: { ...config.timing } })
 
   const argv = process.argv
   const autostart = argv.includes('--autostart')

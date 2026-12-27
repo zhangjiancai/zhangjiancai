@@ -3,7 +3,7 @@
   "steps": [
     {
       "name": "launched-hidden",
-      "atMs": 1554,
+      "atMs": 1495,
       "inner": [
         240,
         240
@@ -75,7 +75,7 @@
     },
     {
       "name": "wake-listening",
-      "atMs": 1891,
+      "atMs": 1825,
       "enabled": true,
       "suppressed": false,
       "state": "listening",
@@ -100,7 +100,7 @@
     },
     {
       "name": "wake-detected",
-      "atMs": 6880,
+      "atMs": 6728,
       "enabled": true,
       "suppressed": true,
       "state": "listening",
@@ -113,19 +113,19 @@
       "inRate": 16000,
       "useWorklet": true,
       "framesSeen": 38,
-      "lastRms": 4.9686897752146906e-14,
+      "lastRms": 2.611758883249538e-14,
       "inSpeech": false,
       "speechMs": 0,
       "silenceMs": 0,
       "busy": false,
-      "noiseFloor": 0.0047967198491060984,
-      "threshold": 0.011093439698212196,
+      "noiseFloor": 0.004790788271792972,
+      "threshold": 0.011081576543585943,
       "preRollFrames": 0,
       "onsetFrames": 1
     },
     {
       "name": "wake-revealed",
-      "atMs": 9428,
+      "atMs": 9612,
       "inner": [
         520,
         700
@@ -151,14 +151,14 @@
         "ctxState": "running",
         "inRate": 16000,
         "useWorklet": true,
-        "framesSeen": 58,
+        "framesSeen": 60,
         "lastRms": 0,
         "inSpeech": false,
         "speechMs": 0,
         "silenceMs": 0,
         "busy": false,
-        "noiseFloor": 0.0047967198491060984,
-        "threshold": 0.011093439698212196,
+        "noiseFloor": 0.004790788271792972,
+        "threshold": 0.011081576543585943,
         "preRollFrames": 0,
         "onsetFrames": 1
       },
@@ -172,14 +172,14 @@
         "capturing": false,
         "chimeCount": 1,
         "chimeAudible": true,
-        "chimeRequestedAt": 6354,
-        "chimeStartedAt": 6402.5999999940395,
-        "chimeUntil": 6892.5999999940395,
+        "chimeRequestedAt": 6135,
+        "chimeStartedAt": 6160.699999988079,
+        "chimeUntil": 6650.699999988079,
         "chimeMs": 490,
         "pendingWake": null,
         "wakeActionTimer": false,
-        "wakeListenDueAt": 6401.699999988079,
-        "wakeListenDispatchedAt": 6430.9000000059605,
+        "wakeListenDueAt": 6143.5,
+        "wakeListenDispatchedAt": 6143.5999999940395,
         "listenRequestedAt": 0,
         "recStartedAt": 0,
         "captureActiveAt": 0,
@@ -199,7 +199,7 @@
     },
     {
       "name": "wake-answer",
-      "atMs": 30251,
+      "atMs": 28535,
       "inner": [
         520,
         700
@@ -210,7 +210,7 @@
       "link": "DSH 在线 · 语音就绪",
       "input": "",
       "answers": [
-        "中国的首都是北京。"
+        "北京。它是中国的政治和文化中心。"
       ],
       "users": [
         "中国的首都是哪里？"
@@ -227,14 +227,14 @@
         "ctxState": "running",
         "inRate": 16000,
         "useWorklet": true,
-        "framesSeen": 221,
+        "framesSeen": 208,
         "lastRms": 0,
         "inSpeech": false,
         "speechMs": 0,
         "silenceMs": 0,
         "busy": false,
-        "noiseFloor": 0.0047967198491060984,
-        "threshold": 0.011093439698212196,
+        "noiseFloor": 0.004790788271792972,
+        "threshold": 0.011081576543585943,
         "preRollFrames": 0,
         "onsetFrames": 1
       },
@@ -248,14 +248,14 @@
         "capturing": false,
         "chimeCount": 1,
         "chimeAudible": true,
-        "chimeRequestedAt": 6354,
-        "chimeStartedAt": 6402.5999999940395,
-        "chimeUntil": 6892.5999999940395,
+        "chimeRequestedAt": 6135,
+        "chimeStartedAt": 6160.699999988079,
+        "chimeUntil": 6650.699999988079,
         "chimeMs": 490,
         "pendingWake": null,
         "wakeActionTimer": false,
-        "wakeListenDueAt": 6401.699999988079,
-        "wakeListenDispatchedAt": 6430.9000000059605,
+        "wakeListenDueAt": 6143.5,
+        "wakeListenDispatchedAt": 6143.5999999940395,
         "listenRequestedAt": 0,
         "recStartedAt": 0,
         "captureActiveAt": 0,
@@ -277,7 +277,7 @@
   "pageErrors": [],
   "consoleErrors": [],
   "transcript": "中国的首都是哪里？",
-  "answer": "中国的首都是北京。",
+  "answer": "北京。它是中国的政治和文化中心。",
   "voice": {
     "hidden": false,
     "expanded": true,
@@ -288,14 +288,14 @@
     "capturing": false,
     "chimeCount": 1,
     "chimeAudible": true,
-    "chimeRequestedAt": 6354,
-    "chimeStartedAt": 6402.5999999940395,
-    "chimeUntil": 6892.5999999940395,
+    "chimeRequestedAt": 6135,
+    "chimeStartedAt": 6160.699999988079,
+    "chimeUntil": 6650.699999988079,
     "chimeMs": 490,
     "pendingWake": null,
     "wakeActionTimer": false,
-    "wakeListenDueAt": 6401.699999988079,
-    "wakeListenDispatchedAt": 6430.9000000059605,
+    "wakeListenDueAt": 6143.5,
+    "wakeListenDispatchedAt": 6143.5999999940395,
     "listenRequestedAt": 0,
     "recStartedAt": 0,
     "captureActiveAt": 0,
@@ -312,15 +312,18 @@
       "greetings": 20
     }
   },
+  "wakeTranscript": "Siri.中国的首都是哪里？",
+  "wakeHadCommand": true,
   "assertions": {
     "wakeDetected": true,
     "oldConfigNormalized": true,
     "chimeAudibleAndShort": true,
-    "commandWakeNeverOpensCapture": true,
+    "captureMatchesWakeMode": true,
+    "noChimeLeakInTranscript": true,
     "commandOnlyTranscript": true,
     "dshAnswerDisplayed": true,
     "composerCleared": true,
     "noPageErrors": true
   },
-  "finishedAt": "2026-12-27T10:02:09.365Z"
+  "finishedAt": "2026-12-27T11:35:01.620Z"
 }

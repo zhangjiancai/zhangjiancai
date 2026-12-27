@@ -1,9 +1,9 @@
 {
   "name": "siri",
   "productName": "Siri",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
-  "description": "Siri 2.1 — an extensible voice-first desktop assistant powered by DeepSeek Harness.",
+  "description": "Siri 2.2 — an extensible voice-first desktop assistant powered by DeepSeek Harness, with adjustable motion pacing.",
   "main": "src/main.cjs",
   "license": "MIT",
   "scripts": {
@@ -20,6 +20,7 @@
     "test:autohide": "node tests/e2e/autohide.mjs",
     "test:memory": "node tests/e2e/memory.mjs",
     "test:agent:e2e": "node tests/e2e/agent-action.mjs",
+    "test:motion:e2e": "node tests/e2e/motion.mjs",
     "test:skills:live": "node tests/e2e/skills-live.mjs",
     "test:voice:active": "node tests/voice/active-listen-e2e.mjs",
     "test:voice:launch-wake": "node tests/voice/wake-launch-e2e.mjs",

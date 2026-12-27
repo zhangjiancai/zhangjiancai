@@ -181,8 +181,17 @@ test('portal API end-to-end (isolated instance)', { timeout: 90000 }, async (t) 
   assert.match(siriTool.description, /外放提示音隔离/);
   assert.match(siriTool.description, /本地快速通道/);
   assert.match(siriTool.description, /PowerShell/);
+  assert.match(siriTool.description, /四档动画速率/);
+  assert.match(siriTool.description, /默认很慢 1\.9×/);
+  assert.match(siriTool.description, /Siri 面板底部/);
+  assert.match(siriTool.description, /托盘/);
   assert.match(siriTool.longDescription, /桌面智能体预设/);
+  assert.match(siriTool.longDescription, /舒缓 1\.4×/);
+  assert.match(siriTool.longDescription, /极慢 2\.8×/);
+  assert.match(siriTool.longDescription, /motionPreset/);
   assert.ok(siriTool.capabilities.some((item) => /真正操作电脑/.test(item)));
+  assert.ok(siriTool.capabilities.some((item) => /标准 1\.0×/.test(item) && /极慢 2\.8×/.test(item)));
+  assert.ok(siriTool.capabilities.some((item) => /motionPreset/.test(item)));
   assert.equal(dashboard.tools.find((tool) => tool.id === 'lingxi'), undefined, 'the legacy tool id is no longer exposed');
   assert.deepEqual(siriTool.primary, { kind: 'action', id: 'siri.launch', payload: {}, label: siriTool.power.on ? '唤出 Siri' : '启动 Siri' });
   assert.equal(dashboard.services.find((service) => service.id === 'siri').power.targetId, 'siri');

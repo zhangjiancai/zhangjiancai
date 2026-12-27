@@ -128,6 +128,8 @@ class OrbEngine {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.reduced = !!reducedMotion;
+    // Siri 2.2：用户可选的动效倍率（相对 2.1 基线）。1 = 2.1 原速；默认由 app 设成 slow 的 1.9。
+    this.motionScale = 1;
     this.t = 13.7;
     this.running = false;
     this.scale = 1;
@@ -185,6 +187,17 @@ class OrbEngine {
   setReducedMotion(value) {
     this.reduced = !!value;
     if (this.reduced && this.birthState.active) this.birthState = { active: false, t: BIRTH_DURATION };
+  }
+
+  /**
+   * Siri 2.2 · 动效节奏：倍率越大，所有“剧情时间”推进越慢。
+   * 只缩放运动本身（呼吸/自转、诞生、平滑、涟漪、火花）；麦克风/朗读振幅仍实时响应。
+   * prefers-reduced-motion 走独立短降级，不受此倍率放大。
+   */
+  setMotionScale(scale) {
+    const n = Number(scale);
+    this.motionScale = Number.isFinite(n) && n > 0 ? Math.min(6, Math.max(0.25, n)) : 1;
+    return this.motionScale;
   }
 
   setState(state) {
@@ -304,9 +317,13 @@ class OrbEngine {
     if (this.reduced && rawDt < 0.07) return;
     this._last = now;
     const dt = Math.min(0.05, Math.max(0.001, rawDt));
-    const ts = this.reduced ? dt * 0.18 : dt / AMBIENT_TEMPO;
+    // mdt = 剧情时间步长（随动效倍率放慢）；ts = 环境时间步长（呼吸/自转）。
+    // reduced-motion 仍是 2.1 的短/瞬时降级（mdt 原速、环境 ×0.18），不随倍率放大。
+    const motion = this.motionScale || 1;
+    const mdt = this.reduced ? dt : dt / motion;
+    const ts = this.reduced ? dt * 0.18 : mdt / AMBIENT_TEMPO;
     this.t += ts;
-    this._update(dt, ts);
+    this._update(mdt, ts);
     this._draw();
   }
 

@@ -1,32 +1,32 @@
 {
   "ok": true,
-  "startedAt": "2026-12-27T10:08:07.043Z",
+  "startedAt": "2026-12-27T11:36:06.821Z",
   "steps": [
     {
       "name": "launched-packaged",
-      "at": 1798366089595,
+      "at": 1798371369519,
       "isPackaged": true,
       "appPath": "D:\\zjc20\\Documents\\computer\\siri\\dist\\Siri-win32-x64\\resources\\app",
       "exe": "D:\\zjc20\\Documents\\computer\\siri\\dist\\Siri-win32-x64\\Siri.exe",
-      "version": "2.1.0"
+      "version": "2.2.0"
     },
     {
       "name": "ready",
-      "at": 1798366105949
+      "at": 1798371381745
     },
     {
       "name": "packaged-dsh-answer",
-      "at": 1798366114085,
-      "answer": "上海是中国最大的经济金融中心，也是海纳百川的国际化大都市。",
-      "ms": 7152
+      "at": 1798371389998,
+      "answer": "上海是面向世界的国际化大都市，海纳百川、充满活力。",
+      "ms": 7264
     },
     {
       "name": "packaged-speaking",
-      "at": 1798366118484
+      "at": 1798371394768
     },
     {
       "name": "packaged-voice-answer",
-      "at": 1798366128116,
+      "at": 1798371403927,
       "answer": "中国的首都是北京。"
     }
   ],
@@ -35,7 +35,7 @@
     "isPackaged": true,
     "appPath": "D:\\zjc20\\Documents\\computer\\siri\\dist\\Siri-win32-x64\\resources\\app",
     "exe": "D:\\zjc20\\Documents\\computer\\siri\\dist\\Siri-win32-x64\\Siri.exe",
-    "version": "2.1.0"
+    "version": "2.2.0"
   },
-  "finishedAt": "2026-12-27T10:08:49.263Z"
+  "finishedAt": "2026-12-27T11:36:44.892Z"
 }

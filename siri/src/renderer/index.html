@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div id="app" class="app" data-state="idle" data-visual="idle">
+  <div id="app" class="app" data-state="idle" data-visual="idle" data-motion="slow">
     <!-- 图标符号（全部内联 SVG，离线） -->
     <svg class="svg-defs" width="0" height="0" aria-hidden="true" focusable="false">
       <defs>
@@ -43,6 +43,12 @@
         </symbol>
         <symbol id="i-star" viewBox="0 0 24 24">
           <path d="M12 3.2c.5 4.9 2.7 7.2 8 7.8-5.3.6-7.5 2.9-8 7.8-.5-4.9-2.7-7.2-8-7.8 5.3-.6 7.5-2.9 8-7.8Z" fill="currentColor"/>
+        </symbol>
+        <symbol id="i-tempo" viewBox="0 0 24 24">
+          <path d="M4.4 16.2a8.5 8.5 0 1 1 15.2 0" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+          <path d="M12 14.2 15.8 8.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          <circle cx="12" cy="14.6" r="1.45" fill="currentColor"/>
+          <path d="M6.9 18.4h10.2" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" opacity=".55"/>
         </symbol>
       </defs>
     </svg>
@@ -141,6 +147,15 @@
               <span id="sonar-label" class="sonar__label">声纹静默</span>
             </div>
             <div class="actions" role="toolbar" aria-label="对话操作">
+              <label class="motion" id="motion-control" title="动画速率">
+                <svg class="icon motion__icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-tempo"/></svg>
+                <select id="motion-select" class="motion__select" aria-label="动画速率">
+                  <option value="normal">标准 1.0×</option>
+                  <option value="gentle">舒缓 1.4×</option>
+                  <option value="slow" selected>很慢 1.9×</option>
+                  <option value="slowest">极慢 2.8×</option>
+                </select>
+              </label>
               <button type="button" class="ghost" id="btn-new" title="新对话：清空这一场谈话" aria-label="新对话">
                 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-spark"/></svg><span>新对话</span>
               </button>

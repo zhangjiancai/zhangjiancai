@@ -1,0 +1,735 @@
+{
+  "summary": {
+    "total": 51,
+    "passed": 51,
+    "failed": 0
+  },
+  "observed": {
+    "slowest": {
+      "scale": 2.8,
+      "orbScale": 2.8,
+      "preset": "slowest",
+      "selectValue": "slowest",
+      "dataset": "slowest",
+      "toast": "动画节奏：极慢（2.8×）",
+      "clip": "2856ms",
+      "turn": "2296ms",
+      "tether": "3780ms",
+      "thread": "1064ms",
+      "dock": "1400ms",
+      "vis": "1792ms",
+      "inkSample": {
+        "textLength": 57,
+        "tokens": 51,
+        "baseTargetMs": 3587,
+        "targetMs": 10044,
+        "stepMs": 145.775,
+        "adMs": 1712,
+        "tailBaseMs": 1080,
+        "tailMs": 3024,
+        "revealMs": 13068,
+        "inkScale": 2.8
+      },
+      "birthMs": 11729
+    },
+    "normal": {
+      "scale": 1,
+      "orbScale": 1,
+      "preset": "normal",
+      "selectValue": "normal",
+      "dataset": "normal",
+      "toast": "动画节奏：标准（1.0×）",
+      "clip": "1020ms",
+      "turn": "820ms",
+      "tether": "1350ms",
+      "thread": "380ms",
+      "dock": "500ms",
+      "vis": "640ms",
+      "inkSample": {
+        "textLength": 57,
+        "tokens": 51,
+        "baseTargetMs": 3587,
+        "targetMs": 3587,
+        "stepMs": 52.062,
+        "adMs": 612,
+        "tailBaseMs": 1080,
+        "tailMs": 1080,
+        "revealMs": 4667,
+        "inkScale": 1
+      },
+      "birthMs": 4189
+    },
+    "gentle": {
+      "scale": 1.4,
+      "orbScale": 1.4,
+      "preset": "gentle",
+      "selectValue": "gentle",
+      "dataset": "gentle",
+      "toast": "动画节奏：舒缓（1.4×）",
+      "clip": "1428ms",
+      "turn": "1148ms",
+      "tether": "1890ms",
+      "thread": "532ms",
+      "dock": "700ms",
+      "vis": "896ms",
+      "inkSample": {
+        "textLength": 57,
+        "tokens": 51,
+        "baseTargetMs": 3587,
+        "targetMs": 5022,
+        "stepMs": 72.887,
+        "adMs": 856,
+        "tailBaseMs": 1080,
+        "tailMs": 1512,
+        "revealMs": 6534,
+        "inkScale": 1.4
+      },
+      "birthMs": 5865
+    },
+    "slow": {
+      "scale": 1.9,
+      "orbScale": 1.9,
+      "preset": "slow",
+      "selectValue": "slow",
+      "dataset": "slow",
+      "toast": "动画节奏：很慢（1.9×）",
+      "clip": "1938ms",
+      "turn": "1558ms",
+      "tether": "2565ms",
+      "thread": "722ms",
+      "dock": "950ms",
+      "vis": "1216ms",
+      "inkSample": {
+        "textLength": 57,
+        "tokens": 51,
+        "baseTargetMs": 3587,
+        "targetMs": 6815,
+        "stepMs": 98.919,
+        "adMs": 1162,
+        "tailBaseMs": 1080,
+        "tailMs": 2052,
+        "revealMs": 8867,
+        "inkScale": 1.9
+      },
+      "birthMs": 7959
+    }
+  },
+  "results": [
+    {
+      "name": "default preset = slow 1.9× (no config / fallback)",
+      "ok": true,
+      "detail": "{\"p\":\"slow\",\"s\":1.9,\"sel\":\"slow\",\"ds\":\"slow\"}"
+    },
+    {
+      "name": "four presets exposed with Chinese labels & scales",
+      "ok": true,
+      "detail": "[{\"key\":\"normal\",\"label\":\"标准\",\"scale\":1},{\"key\":\"gentle\",\"label\":\"舒缓\",\"scale\":1.4},{\"key\":\"slow\",\"label\":\"很慢\",\"scale\":1.9},{\"key\":\"slowest\",\"label\":\"极慢\",\"scale\":2.8}]"
+    },
+    {
+      "name": "select is native <select id=\"motion-select\" aria-label=\"动画速率\"> with 4 options",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "option labels carry multipliers",
+      "ok": true,
+      "detail": "[\"标准 1.0×\",\"舒缓 1.4×\",\"很慢 1.9×\",\"极慢 2.8×\"]"
+    },
+    {
+      "name": "default orbScale = 1.9 & orbit birth duration ≈ 8s",
+      "ok": true,
+      "detail": "{\"motionScale\":1.9,\"birthActive\":true,\"birthStoryT\":0.114,\"birthStoryDuration\":2.95,\"birthTimeScale\":1.42,\"birthMs\":7959,\"ambientTempo\":1.3,\"effectiveAmbientDivisor\":2.47}"
+    },
+    {
+      "name": "default timing fallback is 1.9× scaled (flight 6460 / delay 798 / relaunchBirth 1710 / relaunchFlight 6080 / shrink 1292 / fade 3420) while auto-hide stays 12000/45000",
+      "ok": true,
+      "detail": "{\"flightMs\":6460,\"flightDelayMs\":798,\"relaunchBirthDelayMs\":1710,\"relaunchFlightMs\":6080,\"windowShrinkDelayMs\":1292,\"orbFadeMs\":3420,\"panelAutoHideMs\":12000,\"orbAutoHideMs\":45000}"
+    },
+    {
+      "name": "CSS vars default slow: veil-open-clip 1938ms / transform 1824ms / opacity 912ms / visibility close delay 1216ms",
+      "ok": true,
+      "detail": "{\"clip\":\"1938ms\",\"mv\":\"1824ms\",\"op\":\"912ms\",\"vis\":\"1216ms\"}"
+    },
+    {
+      "name": "CSS vars default slow: tether line 2565ms / dot float 9120ms / turnIn 1558ms / thread delay 722ms / dock delay 950ms",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "ink sample scaled 1.9×: target 6815ms, ad 1162ms, tail 2052ms, reveal 8867ms (base 3587+1080)",
+      "ok": true,
+      "detail": "{\"textLength\":57,\"tokens\":51,\"baseTargetMs\":3587,\"targetMs\":6815,\"stepMs\":98.919,\"adMs\":1162,\"tailBaseMs\":1080,\"tailMs\":2052,\"revealMs\":8867,\"inkScale\":1.9}"
+    },
+    {
+      "name": "root --m-scale = 1.9 and app data-motion=\"slow\"",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "live expanded veil: clip 1.938s, transform 1.824s, opacity 0.912s (slow)",
+      "ok": true,
+      "detail": "{\"dur\":\"1.938s, 1.824s, 0.912s, 0s\",\"del\":\"0s, 0s, 0s, 0s\"}"
+    },
+    {
+      "name": "live thread & dock stagger follow 1.9× (thread 0.722s, dock 0.95s)",
+      "ok": true,
+      "detail": "{\"threadDelay\":\"0.722s, 0.722s\",\"dockDelay\":\"0.95s, 0.95s\"}"
+    },
+    {
+      "name": "live tether line & opacity follow 1.9× (line 2.565s delay .342s; tether opacity 1.368s delay .266s)",
+      "ok": true,
+      "detail": "{\"line\":[\"2.565s\",\"0.342s\"],\"tether\":[\"1.368s\",\"0.266s\"]}"
+    },
+    {
+      "name": "520px @1.5 DPR: no horizontal page/body overflow",
+      "ok": true,
+      "detail": "{\"vw\":520,\"dpr\":1.5,\"docSW\":520,\"bodySW\":520}"
+    },
+    {
+      "name": "dock row: all 5 controls on one line, ≥1px gaps, last control inside row",
+      "ok": true,
+      "detail": "{\"gaps\":[20.4,2,1,1],\"row\":{\"left\":54,\"right\":468,\"top\":579.9,\"bottom\":609.9,\"w\":414,\"h\":30,\"sw\":414,\"cw\":414},\"lastRight\":468,\"boxes\":[[\".sonar\",54,166,582.9],[\".motion\",186.4,279.4,581.4],[\"#btn-new\",281.4,342.9,581.4],[\"#btn-speak\",343.9,416.6,581.4],[\"#btn-collapse\",417.6,468,581.4]]}"
+    },
+    {
+      "name": "motion pill does not clip content (scrollWidth <= clientWidth)",
+      "ok": true,
+      "detail": "{\"left\":186.4,\"right\":279.4,\"top\":581.4,\"bottom\":608.4,\"w\":93,\"h\":27,\"sw\":91,\"cw\":91}"
+    },
+    {
+      "name": "existing buttons keep sensible hit sizes (height 27, widths ≥50) and remain visible/enabled",
+      "ok": true,
+      "detail": "[[\"#btn-new\",61.5,27],[\"#btn-speak\",72.7,27],[\"#btn-collapse\",50.4,27]]"
+    },
+    {
+      "name": "worst-case sonar label (聆听中·0:59) still leaves positive gap before motion pill",
+      "ok": true,
+      "detail": "gap=6"
+    },
+    {
+      "name": "select \"slowest\": state/diag/dataset/select/orbScale all = 2.8",
+      "ok": true,
+      "detail": "{\"p\":\"slowest\",\"s\":2.8,\"orb\":2.8,\"ds\":\"slowest\",\"sel\":\"slowest\",\"cssScale\":\"2.8\"}"
+    },
+    {
+      "name": "select \"slowest\": CSS vars (veil clip 2856ms, turnIn 2296ms, tether 3780ms, thread 1064ms, dock 1400ms, visibility 1792ms)",
+      "ok": true,
+      "detail": "{\"clip\":\"2856ms\",\"turn\":\"2296ms\",\"tether\":\"3780ms\"}"
+    },
+    {
+      "name": "select \"slowest\": ink sample reveal 13068ms (target 10044, ad 1712, inkScale 2.8)",
+      "ok": true,
+      "detail": "{\"textLength\":57,\"tokens\":51,\"baseTargetMs\":3587,\"targetMs\":10044,\"stepMs\":145.775,\"adMs\":1712,\"tailBaseMs\":1080,\"tailMs\":3024,\"revealMs\":13068,\"inkScale\":2.8}"
+    },
+    {
+      "name": "select \"slowest\": toast \"动画节奏：极慢（2.8×）\" & selected stays",
+      "ok": true,
+      "detail": "动画节奏：极慢（2.8×）"
+    },
+    {
+      "name": "select \"slowest\": OrbEngine.motionScale=2.8, birth≈11.729s",
+      "ok": true,
+      "detail": "{\"motionScale\":2.8,\"birthActive\":false,\"birthStoryT\":2.955,\"birthStoryDuration\":2.95,\"birthTimeScale\":1.42,\"birthMs\":11729,\"ambientTempo\":1.3,\"effectiveAmbientDivisor\":3.64}"
+    },
+    {
+      "name": "select \"normal\": state/diag/dataset/select/orbScale all = 1",
+      "ok": true,
+      "detail": "{\"p\":\"normal\",\"s\":1,\"orb\":1,\"ds\":\"normal\",\"sel\":\"normal\",\"cssScale\":\"1\"}"
+    },
+    {
+      "name": "select \"normal\": CSS vars (veil clip 1020ms, turnIn 820ms, tether 1350ms, thread 380ms, dock 500ms, visibility 640ms)",
+      "ok": true,
+      "detail": "{\"clip\":\"1020ms\",\"turn\":\"820ms\",\"tether\":\"1350ms\"}"
+    },
+    {
+      "name": "select \"normal\": ink sample reveal 4667ms (target 3587, ad 612, inkScale 1)",
+      "ok": true,
+      "detail": "{\"textLength\":57,\"tokens\":51,\"baseTargetMs\":3587,\"targetMs\":3587,\"stepMs\":52.062,\"adMs\":612,\"tailBaseMs\":1080,\"tailMs\":1080,\"revealMs\":4667,\"inkScale\":1}"
+    },
+    {
+      "name": "select \"normal\": toast \"动画节奏：标准（1.0×）\" & selected stays",
+      "ok": true,
+      "detail": "动画节奏：标准（1.0×）"
+    },
+    {
+      "name": "select \"normal\": OrbEngine.motionScale=1, birth≈4.189s",
+      "ok": true,
+      "detail": "{\"motionScale\":1,\"birthActive\":false,\"birthStoryT\":2.955,\"birthStoryDuration\":2.95,\"birthTimeScale\":1.42,\"birthMs\":4189,\"ambientTempo\":1.3,\"effectiveAmbientDivisor\":1.3}"
+    },
+    {
+      "name": "select \"gentle\": state/diag/dataset/select/orbScale all = 1.4",
+      "ok": true,
+      "detail": "{\"p\":\"gentle\",\"s\":1.4,\"orb\":1.4,\"ds\":\"gentle\",\"sel\":\"gentle\",\"cssScale\":\"1.4\"}"
+    },
+    {
+      "name": "select \"gentle\": CSS vars (veil clip 1428ms, turnIn 1148ms, tether 1890ms, thread 532ms, dock 700ms, visibility 896ms)",
+      "ok": true,
+      "detail": "{\"clip\":\"1428ms\",\"turn\":\"1148ms\",\"tether\":\"1890ms\"}"
+    },
+    {
+      "name": "select \"gentle\": ink sample reveal 6534ms (target 5022, ad 856, inkScale 1.4)",
+      "ok": true,
+      "detail": "{\"textLength\":57,\"tokens\":51,\"baseTargetMs\":3587,\"targetMs\":5022,\"stepMs\":72.887,\"adMs\":856,\"tailBaseMs\":1080,\"tailMs\":1512,\"revealMs\":6534,\"inkScale\":1.4}"
+    },
+    {
+      "name": "select \"gentle\": toast \"动画节奏：舒缓（1.4×）\" & selected stays",
+      "ok": true,
+      "detail": "动画节奏：舒缓（1.4×）"
+    },
+    {
+      "name": "select \"gentle\": OrbEngine.motionScale=1.4, birth≈5.865s",
+      "ok": true,
+      "detail": "{\"motionScale\":1.4,\"birthActive\":false,\"birthStoryT\":2.955,\"birthStoryDuration\":2.95,\"birthTimeScale\":1.42,\"birthMs\":5865,\"ambientTempo\":1.3,\"effectiveAmbientDivisor\":1.82}"
+    },
+    {
+      "name": "select \"slow\": state/diag/dataset/select/orbScale all = 1.9",
+      "ok": true,
+      "detail": "{\"p\":\"slow\",\"s\":1.9,\"orb\":1.9,\"ds\":\"slow\",\"sel\":\"slow\",\"cssScale\":\"1.9\"}"
+    },
+    {
+      "name": "select \"slow\": CSS vars (veil clip 1938ms, turnIn 1558ms, tether 2565ms, thread 722ms, dock 950ms, visibility 1216ms)",
+      "ok": true,
+      "detail": "{\"clip\":\"1938ms\",\"turn\":\"1558ms\",\"tether\":\"2565ms\"}"
+    },
+    {
+      "name": "select \"slow\": ink sample reveal 8867ms (target 6815, ad 1162, inkScale 1.9)",
+      "ok": true,
+      "detail": "{\"textLength\":57,\"tokens\":51,\"baseTargetMs\":3587,\"targetMs\":6815,\"stepMs\":98.919,\"adMs\":1162,\"tailBaseMs\":1080,\"tailMs\":2052,\"revealMs\":8867,\"inkScale\":1.9}"
+    },
+    {
+      "name": "select \"slow\": toast \"动画节奏：很慢（1.9×）\" & selected stays",
+      "ok": true,
+      "detail": "动画节奏：很慢（1.9×）"
+    },
+    {
+      "name": "select \"slow\": OrbEngine.motionScale=1.9, birth≈7.959s",
+      "ok": true,
+      "detail": "{\"motionScale\":1.9,\"birthActive\":false,\"birthStoryT\":2.955,\"birthStoryDuration\":2.95,\"birthTimeScale\":1.42,\"birthMs\":7959,\"ambientTempo\":1.3,\"effectiveAmbientDivisor\":2.47}"
+    },
+    {
+      "name": "live CSS transitions update after selecting slow again (veil 1.938s, tether line 2.565s)",
+      "ok": true,
+      "detail": "{\"dur\":\"1.938s, 1.824s, 0.912s, 0s\",\"line\":\"2.565s\"}"
+    },
+    {
+      "name": "slow ink: DOM --d/--ad scaled 1.9×, last token animation delay/duration follow, reveal timer active",
+      "ok": true,
+      "detail": "{\"ink\":{\"baseTarget\":5303,\"revealMs\":12128,\"targetMs\":10076,\"adMs\":1108,\"tailMs\":2052},\"cssDelay\":\"9.594s\",\"cssDur\":\"1.108s\",\"lastDelay\":\"9594ms\"}"
+    },
+    {
+      "name": "slow ink: state.revealing flips off only after scaled revealMs (~8.9s from answer)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "normal ink: same text → target = baseTarget, tail 1080ms, reveal = baseTarget+1080, --ad/DOM scaled 1.0×",
+      "ok": true,
+      "detail": "{\"ink\":{\"baseTarget\":5303,\"revealMs\":6383,\"targetMs\":5303,\"adMs\":583,\"tailMs\":1080},\"cssDelay\":\"5.049s\",\"cssDur\":\"0.583s\"}"
+    },
+    {
+      "name": "ink reveal ratio slow/normal ≈ 1.9",
+      "ok": true,
+      "detail": "ratio=1.9000 (12128/6383)"
+    },
+    {
+      "name": "ink ad ratio slow/normal ≈ 1.9 & delay ratio ≈ 1.9",
+      "ok": true,
+      "detail": "{\"ad\":1.9005145797598628,\"delay\":1.9001782531194296}"
+    },
+    {
+      "name": "OrbEngine birth story clock slows with scale (normal ≈1/1.42/s, slow ≈1/(1.42×1.9)/s)",
+      "ok": true,
+      "detail": "{\"normal\":\"0.708\",\"slow\":\"0.374\"}"
+    },
+    {
+      "name": "reduced-motion: detected; JS inkScale=1.0 (not amplified) while preset still slow",
+      "ok": true,
+      "detail": "{\"red\":true,\"inkScale\":1,\"ink\":{\"textLength\":57,\"tokens\":51,\"baseTargetMs\":3587,\"targetMs\":3587,\"stepMs\":52.062,\"adMs\":612,\"tailBaseMs\":1080,\"tailMs\":1080,\"revealMs\":4667,\"inkScale\":1}}"
+    },
+    {
+      "name": "reduced-motion: CSS vars stay at 1× baseline (veil clip 1020ms, turn 820ms, tether 1350ms) despite slow/slowest preset",
+      "ok": true,
+      "detail": "{\"clip\":\"1020ms\",\"turn\":\"820ms\",\"cssScale\":\"1\"}"
+    },
+    {
+      "name": "reduced-motion: tether transition instantaneous (≤0.02ms), expand still works",
+      "ok": true,
+      "detail": "{\"reducedClass\":true,\"tetherDur\":\"1e-05s\",\"tetherDelay\":\"0s\",\"expanded\":true}"
+    },
+    {
+      "name": "reduced-motion: selecting slowest never scales CSS/ink (vars remain 1×, inkScale 1, engine ignores scale in frame)",
+      "ok": true,
+      "detail": "{\"clip\":\"1020ms\",\"ink\":{\"textLength\":57,\"tokens\":51,\"baseTargetMs\":3587,\"targetMs\":3587,\"stepMs\":52.062,\"adMs\":612,\"tailBaseMs\":1080,\"tailMs\":1080,\"revealMs\":4667,\"inkScale\":1},\"scale\":2.8}"
+    },
+    {
+      "name": "reduced-motion: ink CSS stays short fade 0.22s / delay 0s even after switching presets",
+      "ok": true,
+      "detail": "{\"inkDur\":\"0.22s\",\"inkDelay\":\"0s\",\"toasts\":\"\"}"
+    },
+    {
+      "name": "reduced-motion: zero page/console errors",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "errors": [],
+  "reduced": {
+    "dr": {
+      "preset": "slow",
+      "scale": 1.9,
+      "defaultPreset": "slow",
+      "presets": [
+        {
+          "key": "normal",
+          "label": "标准",
+          "scale": 1
+        },
+        {
+          "key": "gentle",
+          "label": "舒缓",
+          "scale": 1.4
+        },
+        {
+          "key": "slow",
+          "label": "很慢",
+          "scale": 1.9
+        },
+        {
+          "key": "slowest",
+          "label": "极慢",
+          "scale": 2.8
+        }
+      ],
+      "selectValue": "slow",
+      "selectOptions": [
+        {
+          "value": "normal",
+          "label": "标准 1.0×"
+        },
+        {
+          "value": "gentle",
+          "label": "舒缓 1.4×"
+        },
+        {
+          "value": "slow",
+          "label": "很慢 1.9×"
+        },
+        {
+          "value": "slowest",
+          "label": "极慢 2.8×"
+        }
+      ],
+      "dataset": "slow",
+      "datasetScale": "1.9",
+      "cssScale": "1",
+      "orbScale": 1.9,
+      "engineScale": 1.9,
+      "reducedMotion": true,
+      "inkScale": 1,
+      "timing": {
+        "flightMs": 6460,
+        "flightDelayMs": 798,
+        "relaunchBirthDelayMs": 1710,
+        "relaunchFlightMs": 6080,
+        "windowShrinkDelayMs": 1292,
+        "orbFadeMs": 3420,
+        "panelAutoHideMs": 12000,
+        "orbAutoHideMs": 45000
+      },
+      "css": {
+        "scale": "1",
+        "veilOpenClip": "1020ms",
+        "veilOpenTransform": "960ms",
+        "veilOpenOpacity": "480ms",
+        "veilCloseClip": "580ms",
+        "veilCloseTransform": "580ms",
+        "veilCloseOpacity": "400ms",
+        "veilCloseVisibilityDelay": "640ms",
+        "veilContentOpacity": "720ms",
+        "veilContentTransform": "900ms",
+        "veilThreadDelay": "380ms",
+        "veilDockDelay": "500ms",
+        "tetherOpacity": "720ms",
+        "tetherLine": "1350ms",
+        "tetherDot": "4800ms",
+        "turnIn": "820ms",
+        "blankIn": "1050ms",
+        "inkFallback": "720ms",
+        "vars": {
+          "--m-orb-focus": "250ms",
+          "--m-tether-opacity": "720ms",
+          "--m-tether-opacity-delay": "140ms",
+          "--m-tether-line": "1350ms",
+          "--m-tether-line-delay": "180ms",
+          "--m-tether-line-delay2": "320ms",
+          "--m-tether-line-delay3": "400ms",
+          "--m-tether-dot": "4800ms",
+          "--m-tether-dot-delay2": "1200ms",
+          "--m-tether-dot-delay3": "2100ms",
+          "--m-tether-dot-opacity": "1150ms",
+          "--m-tether-dot-opacity-delay": "900ms",
+          "--m-veil-open-clip": "1020ms",
+          "--m-veil-open-transform": "960ms",
+          "--m-veil-open-opacity": "480ms",
+          "--m-veil-close-clip": "580ms",
+          "--m-veil-close-transform": "580ms",
+          "--m-veil-close-opacity": "400ms",
+          "--m-veil-close-opacity-delay": "60ms",
+          "--m-veil-close-visibility-delay": "640ms",
+          "--m-veil-content-opacity": "720ms",
+          "--m-veil-content-transform": "900ms",
+          "--m-veil-content-delay": "320ms",
+          "--m-veil-content-transform-delay": "280ms",
+          "--m-veil-thread-delay": "380ms",
+          "--m-veil-dock-delay": "500ms",
+          "--m-veil-content-close-opacity": "340ms",
+          "--m-veil-content-close-transform": "400ms",
+          "--m-aurora": "22000ms",
+          "--m-sigil-orbit": "12000ms",
+          "--m-status-transition": "400ms",
+          "--m-dot-breath-answering": "2400ms",
+          "--m-dot-breath-speaking": "1700ms",
+          "--m-dot-breath-listening": "1500ms",
+          "--m-blank-in": "1050ms",
+          "--m-prompt-transition": "360ms",
+          "--m-prompt-color": "300ms",
+          "--m-prompt-icon-transform": "500ms",
+          "--m-turn-in": "820ms",
+          "--m-turn-mark-transition": "600ms",
+          "--m-turn-mark-opacity": "500ms",
+          "--m-turn-meta-opacity": "600ms",
+          "--m-turn-meta-delay": "100ms",
+          "--m-ink-ad-fallback": "720ms",
+          "--m-star-pulse": "3200ms",
+          "--m-pond-star": "2250ms",
+          "--m-pond-star-delay2": "180ms",
+          "--m-pond-star-delay3": "360ms",
+          "--m-shimmer": "3900ms",
+          "--m-pond-dot": "1800ms",
+          "--m-pond-dot-delay2": "160ms",
+          "--m-pond-dot-delay3": "320ms",
+          "--m-retry-transition": "300ms",
+          "--m-retry-transform": "250ms",
+          "--m-ghost-transition": "280ms",
+          "--m-ghost-transform": "250ms",
+          "--m-composer-transition": "360ms",
+          "--m-round-transform": "300ms",
+          "--m-round-transition": "340ms",
+          "--m-mic-icon-transform": "360ms",
+          "--m-mic-pulse": "2500ms",
+          "--m-placeholder-transition": "300ms",
+          "--m-toast-opacity": "350ms",
+          "--m-toast-transform": "400ms",
+          "--m-scale": "1"
+        }
+      },
+      "ink": null,
+      "inkSample": {
+        "textLength": 57,
+        "tokens": 51,
+        "baseTargetMs": 3587,
+        "targetMs": 3587,
+        "stepMs": 52.062,
+        "adMs": 612,
+        "tailBaseMs": 1080,
+        "tailMs": 1080,
+        "revealMs": 4667,
+        "inkScale": 1
+      },
+      "orb": {
+        "motionScale": 1.9,
+        "birthActive": true,
+        "birthStoryT": 0.141,
+        "birthStoryDuration": 2.95,
+        "birthTimeScale": 1.42,
+        "birthMs": 4189,
+        "ambientTempo": 1.3,
+        "effectiveAmbientDivisor": null
+      }
+    },
+    "rlive": {
+      "reducedClass": true,
+      "tetherDur": "1e-05s",
+      "tetherDelay": "0s",
+      "expanded": true
+    },
+    "dr2": {
+      "preset": "slowest",
+      "scale": 2.8,
+      "defaultPreset": "slow",
+      "presets": [
+        {
+          "key": "normal",
+          "label": "标准",
+          "scale": 1
+        },
+        {
+          "key": "gentle",
+          "label": "舒缓",
+          "scale": 1.4
+        },
+        {
+          "key": "slow",
+          "label": "很慢",
+          "scale": 1.9
+        },
+        {
+          "key": "slowest",
+          "label": "极慢",
+          "scale": 2.8
+        }
+      ],
+      "selectValue": "slowest",
+      "selectOptions": [
+        {
+          "value": "normal",
+          "label": "标准 1.0×"
+        },
+        {
+          "value": "gentle",
+          "label": "舒缓 1.4×"
+        },
+        {
+          "value": "slow",
+          "label": "很慢 1.9×"
+        },
+        {
+          "value": "slowest",
+          "label": "极慢 2.8×"
+        }
+      ],
+      "dataset": "slowest",
+      "datasetScale": "2.8",
+      "cssScale": "1",
+      "orbScale": 2.8,
+      "engineScale": 2.8,
+      "reducedMotion": true,
+      "inkScale": 1,
+      "timing": {
+        "flightMs": 9520,
+        "flightDelayMs": 1176,
+        "relaunchBirthDelayMs": 2520,
+        "relaunchFlightMs": 8960,
+        "windowShrinkDelayMs": 1904,
+        "orbFadeMs": 5040,
+        "panelAutoHideMs": 12000,
+        "orbAutoHideMs": 45000
+      },
+      "css": {
+        "scale": "1",
+        "veilOpenClip": "1020ms",
+        "veilOpenTransform": "960ms",
+        "veilOpenOpacity": "480ms",
+        "veilCloseClip": "580ms",
+        "veilCloseTransform": "580ms",
+        "veilCloseOpacity": "400ms",
+        "veilCloseVisibilityDelay": "640ms",
+        "veilContentOpacity": "720ms",
+        "veilContentTransform": "900ms",
+        "veilThreadDelay": "380ms",
+        "veilDockDelay": "500ms",
+        "tetherOpacity": "720ms",
+        "tetherLine": "1350ms",
+        "tetherDot": "4800ms",
+        "turnIn": "820ms",
+        "blankIn": "1050ms",
+        "inkFallback": "720ms",
+        "vars": {
+          "--m-orb-focus": "250ms",
+          "--m-tether-opacity": "720ms",
+          "--m-tether-opacity-delay": "140ms",
+          "--m-tether-line": "1350ms",
+          "--m-tether-line-delay": "180ms",
+          "--m-tether-line-delay2": "320ms",
+          "--m-tether-line-delay3": "400ms",
+          "--m-tether-dot": "4800ms",
+          "--m-tether-dot-delay2": "1200ms",
+          "--m-tether-dot-delay3": "2100ms",
+          "--m-tether-dot-opacity": "1150ms",
+          "--m-tether-dot-opacity-delay": "900ms",
+          "--m-veil-open-clip": "1020ms",
+          "--m-veil-open-transform": "960ms",
+          "--m-veil-open-opacity": "480ms",
+          "--m-veil-close-clip": "580ms",
+          "--m-veil-close-transform": "580ms",
+          "--m-veil-close-opacity": "400ms",
+          "--m-veil-close-opacity-delay": "60ms",
+          "--m-veil-close-visibility-delay": "640ms",
+          "--m-veil-content-opacity": "720ms",
+          "--m-veil-content-transform": "900ms",
+          "--m-veil-content-delay": "320ms",
+          "--m-veil-content-transform-delay": "280ms",
+          "--m-veil-thread-delay": "380ms",
+          "--m-veil-dock-delay": "500ms",
+          "--m-veil-content-close-opacity": "340ms",
+          "--m-veil-content-close-transform": "400ms",
+          "--m-aurora": "22000ms",
+          "--m-sigil-orbit": "12000ms",
+          "--m-status-transition": "400ms",
+          "--m-dot-breath-answering": "2400ms",
+          "--m-dot-breath-speaking": "1700ms",
+          "--m-dot-breath-listening": "1500ms",
+          "--m-blank-in": "1050ms",
+          "--m-prompt-transition": "360ms",
+          "--m-prompt-color": "300ms",
+          "--m-prompt-icon-transform": "500ms",
+          "--m-turn-in": "820ms",
+          "--m-turn-mark-transition": "600ms",
+          "--m-turn-mark-opacity": "500ms",
+          "--m-turn-meta-opacity": "600ms",
+          "--m-turn-meta-delay": "100ms",
+          "--m-ink-ad-fallback": "720ms",
+          "--m-star-pulse": "3200ms",
+          "--m-pond-star": "2250ms",
+          "--m-pond-star-delay2": "180ms",
+          "--m-pond-star-delay3": "360ms",
+          "--m-shimmer": "3900ms",
+          "--m-pond-dot": "1800ms",
+          "--m-pond-dot-delay2": "160ms",
+          "--m-pond-dot-delay3": "320ms",
+          "--m-retry-transition": "300ms",
+          "--m-retry-transform": "250ms",
+          "--m-ghost-transition": "280ms",
+          "--m-ghost-transform": "250ms",
+          "--m-composer-transition": "360ms",
+          "--m-round-transform": "300ms",
+          "--m-round-transition": "340ms",
+          "--m-mic-icon-transform": "360ms",
+          "--m-mic-pulse": "2500ms",
+          "--m-placeholder-transition": "300ms",
+          "--m-toast-opacity": "350ms",
+          "--m-toast-transform": "400ms",
+          "--m-scale": "1"
+        }
+      },
+      "ink": null,
+      "inkSample": {
+        "textLength": 57,
+        "tokens": 51,
+        "baseTargetMs": 3587,
+        "targetMs": 3587,
+        "stepMs": 52.062,
+        "adMs": 612,
+        "tailBaseMs": 1080,
+        "tailMs": 1080,
+        "revealMs": 4667,
+        "inkScale": 1
+      },
+      "orb": {
+        "motionScale": 2.8,
+        "birthActive": true,
+        "birthStoryT": 1.021,
+        "birthStoryDuration": 2.95,
+        "birthTimeScale": 1.42,
+        "birthMs": 4189,
+        "ambientTempo": 1.3,
+        "effectiveAmbientDivisor": null
+      }
+    },
+    "rd": {
+      "inkDur": "0.22s",
+      "inkDelay": "0s",
+      "toasts": ""
+    },
+    "errR": []
+  }
+}

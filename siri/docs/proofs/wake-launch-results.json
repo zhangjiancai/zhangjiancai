@@ -3,7 +3,7 @@
   "steps": [
     {
       "name": "inflight-listening",
-      "atMs": 2245,
+      "atMs": 2156,
       "voice": {
         "hidden": false,
         "expanded": false,
@@ -50,21 +50,21 @@
         "ctxState": "running",
         "inRate": 16000,
         "useWorklet": true,
-        "framesSeen": 0,
+        "framesSeen": 1,
         "lastRms": 0,
         "inSpeech": false,
         "speechMs": 0,
         "silenceMs": 0,
         "busy": false,
-        "noiseFloor": 0.007,
-        "threshold": 0.0155,
-        "preRollFrames": 0,
+        "noiseFloor": 0.006825,
+        "threshold": 0.01515,
+        "preRollFrames": 1,
         "onsetFrames": 1
       }
     },
     {
       "name": "early-wake-recorded",
-      "atMs": 2351,
+      "atMs": 2226,
       "hidden": false,
       "expanded": false,
       "expanding": false,
@@ -74,15 +74,15 @@
       "capturing": false,
       "chimeCount": 1,
       "chimeAudible": true,
-      "chimeRequestedAt": 1782,
-      "chimeStartedAt": 1811.4000000059605,
-      "chimeUntil": 2301.4000000059605,
+      "chimeRequestedAt": 1711.3999999761581,
+      "chimeStartedAt": 1734.5,
+      "chimeUntil": 2224.5,
       "chimeMs": 490,
       "pendingWake": {
         "command": "",
         "fromHidden": false,
-        "queuedAt": 1791.6000000238419,
-        "chimeUntil": 2301.4000000059605
+        "queuedAt": 1714.5999999940395,
+        "chimeUntil": 2224.5
       },
       "wakeActionTimer": false,
       "wakeListenDueAt": 0,
@@ -105,7 +105,7 @@
     },
     {
       "name": "mid-flight-past-old-guard",
-      "atMs": 5535,
+      "atMs": 5350,
       "voice": {
         "hidden": false,
         "expanded": false,
@@ -116,15 +116,15 @@
         "capturing": false,
         "chimeCount": 1,
         "chimeAudible": true,
-        "chimeRequestedAt": 1782,
-        "chimeStartedAt": 1811.4000000059605,
-        "chimeUntil": 2301.4000000059605,
+        "chimeRequestedAt": 1711.3999999761581,
+        "chimeStartedAt": 1734.5,
+        "chimeUntil": 2224.5,
         "chimeMs": 490,
         "pendingWake": {
           "command": "",
           "fromHidden": false,
-          "queuedAt": 1791.6000000238419,
-          "chimeUntil": 2301.4000000059605
+          "queuedAt": 1714.5999999940395,
+          "chimeUntil": 2224.5
         },
         "wakeActionTimer": false,
         "wakeListenDueAt": 0,
@@ -148,8 +148,8 @@
     },
     {
       "name": "landed-still-pending",
-      "atMs": 8492,
-      "deltaMs": 6240,
+      "atMs": 8403,
+      "deltaMs": 6244,
       "voice": {
         "hidden": false,
         "expanded": false,
@@ -160,15 +160,15 @@
         "capturing": false,
         "chimeCount": 1,
         "chimeAudible": true,
-        "chimeRequestedAt": 1782,
-        "chimeStartedAt": 1811.4000000059605,
-        "chimeUntil": 2301.4000000059605,
+        "chimeRequestedAt": 1711.3999999761581,
+        "chimeStartedAt": 1734.5,
+        "chimeUntil": 2224.5,
         "chimeMs": 490,
         "pendingWake": {
           "command": "",
           "fromHidden": false,
-          "queuedAt": 1791.6000000238419,
-          "chimeUntil": 2301.4000000059605
+          "queuedAt": 1714.5999999940395,
+          "chimeUntil": 2224.5
         },
         "wakeActionTimer": false,
         "wakeListenDueAt": 0,
@@ -192,11 +192,11 @@
     },
     {
       "name": "expanded-capture-open",
-      "atMs": 8800,
+      "atMs": 8689,
       "bridgeResult": {
         "expanded": true
       },
-      "afterExpandMs": 276,
+      "afterExpandMs": 283,
       "voice": {
         "hidden": false,
         "expanded": true,
@@ -207,17 +207,17 @@
         "capturing": true,
         "chimeCount": 1,
         "chimeAudible": true,
-        "chimeRequestedAt": 1782,
-        "chimeStartedAt": 1811.4000000059605,
-        "chimeUntil": 2301.4000000059605,
+        "chimeRequestedAt": 1711.3999999761581,
+        "chimeStartedAt": 1734.5,
+        "chimeUntil": 2224.5,
         "chimeMs": 490,
         "pendingWake": null,
         "wakeActionTimer": false,
-        "wakeListenDueAt": 8028.9000000059605,
-        "wakeListenDispatchedAt": 8074.100000023842,
-        "listenRequestedAt": 8074.5,
-        "recStartedAt": 8074.5,
-        "captureActiveAt": 8122.4000000059605,
+        "wakeListenDueAt": 7976,
+        "wakeListenDispatchedAt": 7994.5,
+        "listenRequestedAt": 7994.699999988079,
+        "recStartedAt": 7994.699999988079,
+        "captureActiveAt": 8097.5,
         "captureStarts": 1,
         "wakeState": "listening",
         "wakeTiming": {
@@ -247,11 +247,11 @@
     "noPageErrors": true
   },
   "timings": {
-    "injectedToLandedMs": 6240,
-    "injectedToMidCheckMs": 3290,
-    "expandToCaptureMs": 276,
+    "injectedToLandedMs": 6244,
+    "injectedToMidCheckMs": 3193,
+    "expandToCaptureMs": 283,
     "chimeMs": 490,
-    "afterChimeToCaptureMs": 5773
+    "afterChimeToCaptureMs": 5770
   },
-  "finishedAt": "2026-12-27T10:07:44.371Z"
+  "finishedAt": "2026-12-27T11:33:56.121Z"
 }

@@ -4,7 +4,7 @@
   "steps": [
     {
       "name": "wake-listening",
-      "atMs": 2205,
+      "atMs": 1958,
       "voice": {
         "hidden": true,
         "expanded": false,
@@ -51,21 +51,21 @@
         "ctxState": "running",
         "inRate": 16000,
         "useWorklet": true,
-        "framesSeen": 0,
+        "framesSeen": 1,
         "lastRms": 0,
         "inSpeech": false,
         "speechMs": 0,
         "silenceMs": 0,
         "busy": false,
-        "noiseFloor": 0.007,
-        "threshold": 0.0155,
-        "preRollFrames": 0,
+        "noiseFloor": 0.006825,
+        "threshold": 0.01515,
+        "preRollFrames": 1,
         "onsetFrames": 1
       }
     },
     {
       "name": "active-capture-open",
-      "atMs": 5521,
+      "atMs": 6438,
       "voice": {
         "hidden": false,
         "expanded": true,
@@ -76,17 +76,17 @@
         "capturing": true,
         "chimeCount": 1,
         "chimeAudible": true,
-        "chimeRequestedAt": 4289.199999988079,
-        "chimeStartedAt": 4330,
-        "chimeUntil": 4820,
+        "chimeRequestedAt": 5089.100000023842,
+        "chimeStartedAt": 5151,
+        "chimeUntil": 5641,
         "chimeMs": 490,
         "pendingWake": null,
         "wakeActionTimer": false,
-        "wakeListenDueAt": 5020.5999999940395,
-        "wakeListenDispatchedAt": 5025.4000000059605,
-        "listenRequestedAt": 5025.5,
-        "recStartedAt": 5025.5,
-        "captureActiveAt": 5028.300000011921,
+        "wakeListenDueAt": 5841.300000011921,
+        "wakeListenDispatchedAt": 5849.100000023842,
+        "listenRequestedAt": 5849.300000011921,
+        "recStartedAt": 5849.300000011921,
+        "captureActiveAt": 5851.9000000059605,
         "captureStarts": 1,
         "wakeState": "listening",
         "wakeTiming": {
@@ -112,31 +112,31 @@
         "ctxState": "running",
         "inRate": 16000,
         "useWorklet": true,
-        "framesSeen": 26,
-        "lastRms": 1.7861975429393705e-23,
+        "framesSeen": 36,
+        "lastRms": 4.525216764794034e-35,
         "inSpeech": false,
         "speechMs": 0,
         "silenceMs": 0,
         "busy": false,
-        "noiseFloor": 0.0053016865324480396,
-        "threshold": 0.012103373064896079,
+        "noiseFloor": 0.005168780012293012,
+        "threshold": 0.011837560024586023,
         "preRollFrames": 0,
         "onsetFrames": 1
       }
     },
     {
       "name": "active-answer",
-      "atMs": 13663,
+      "atMs": 14584,
       "inner": [
         520,
         700
       ],
       "expanded": true,
       "hiddenClass": false,
-      "visual": "answering",
+      "visual": "idle",
       "input": "",
       "answers": [
-        "晚上好，现在是 18 点 7 分。"
+        "晚上好，现在是 19 点 33 分。"
       ],
       "users": [
         "现在几点了？"
@@ -144,7 +144,7 @@
       "notes": [],
       "wake": {
         "enabled": true,
-        "suppressed": true,
+        "suppressed": false,
         "state": "listening",
         "active": true,
         "wakeCount": 1,
@@ -154,15 +154,15 @@
         "ctxState": "running",
         "inRate": 16000,
         "useWorklet": true,
-        "framesSeen": 89,
+        "framesSeen": 99,
         "lastRms": 0,
         "inSpeech": false,
         "speechMs": 0,
         "silenceMs": 0,
         "busy": false,
-        "noiseFloor": 0.0053016865324480396,
-        "threshold": 0.012103373064896079,
-        "preRollFrames": 0,
+        "noiseFloor": 0.0044403350635345545,
+        "threshold": 0.010380670127069109,
+        "preRollFrames": 2,
         "onsetFrames": 1
       },
       "voice": {
@@ -175,17 +175,17 @@
         "capturing": false,
         "chimeCount": 1,
         "chimeAudible": true,
-        "chimeRequestedAt": 4289.199999988079,
-        "chimeStartedAt": 4330,
-        "chimeUntil": 4820,
+        "chimeRequestedAt": 5089.100000023842,
+        "chimeStartedAt": 5151,
+        "chimeUntil": 5641,
         "chimeMs": 490,
         "pendingWake": null,
         "wakeActionTimer": false,
-        "wakeListenDueAt": 5020.5999999940395,
-        "wakeListenDispatchedAt": 5025.4000000059605,
-        "listenRequestedAt": 5025.5,
-        "recStartedAt": 5025.5,
-        "captureActiveAt": 5028.300000011921,
+        "wakeListenDueAt": 5841.300000011921,
+        "wakeListenDispatchedAt": 5849.100000023842,
+        "listenRequestedAt": 5849.300000011921,
+        "recStartedAt": 5849.300000011921,
+        "captureActiveAt": 5851.9000000059605,
         "captureStarts": 1,
         "wakeState": "listening",
         "wakeTiming": {
@@ -217,9 +217,9 @@
   },
   "timings": {
     "chimeMs": 490,
-    "guardMs": 206,
-    "activeGuardMs": 208,
-    "chimeToStartMs": 736,
+    "guardMs": 208,
+    "activeGuardMs": 211,
+    "chimeToStartMs": 760,
     "chimeAudible": true
   },
   "final": {
@@ -229,10 +229,10 @@
     ],
     "expanded": true,
     "hiddenClass": false,
-    "visual": "answering",
+    "visual": "idle",
     "input": "",
     "answers": [
-      "晚上好，现在是 18 点 7 分。"
+      "晚上好，现在是 19 点 33 分。"
     ],
     "users": [
       "现在几点了？"
@@ -240,7 +240,7 @@
     "notes": [],
     "wake": {
       "enabled": true,
-      "suppressed": true,
+      "suppressed": false,
       "state": "listening",
       "active": true,
       "wakeCount": 1,
@@ -250,15 +250,15 @@
       "ctxState": "running",
       "inRate": 16000,
       "useWorklet": true,
-      "framesSeen": 89,
+      "framesSeen": 99,
       "lastRms": 0,
       "inSpeech": false,
       "speechMs": 0,
       "silenceMs": 0,
       "busy": false,
-      "noiseFloor": 0.0053016865324480396,
-      "threshold": 0.012103373064896079,
-      "preRollFrames": 0,
+      "noiseFloor": 0.0044403350635345545,
+      "threshold": 0.010380670127069109,
+      "preRollFrames": 2,
       "onsetFrames": 1
     },
     "voice": {
@@ -271,17 +271,17 @@
       "capturing": false,
       "chimeCount": 1,
       "chimeAudible": true,
-      "chimeRequestedAt": 4289.199999988079,
-      "chimeStartedAt": 4330,
-      "chimeUntil": 4820,
+      "chimeRequestedAt": 5089.100000023842,
+      "chimeStartedAt": 5151,
+      "chimeUntil": 5641,
       "chimeMs": 490,
       "pendingWake": null,
       "wakeActionTimer": false,
-      "wakeListenDueAt": 5020.5999999940395,
-      "wakeListenDispatchedAt": 5025.4000000059605,
-      "listenRequestedAt": 5025.5,
-      "recStartedAt": 5025.5,
-      "captureActiveAt": 5028.300000011921,
+      "wakeListenDueAt": 5841.300000011921,
+      "wakeListenDispatchedAt": 5849.100000023842,
+      "listenRequestedAt": 5849.300000011921,
+      "recStartedAt": 5849.300000011921,
+      "captureActiveAt": 5851.9000000059605,
       "captureStarts": 1,
       "wakeState": "listening",
       "wakeTiming": {
@@ -297,6 +297,6 @@
     }
   },
   "transcript": "现在几点了？",
-  "answer": "晚上好，现在是 18 点 7 分。",
-  "finishedAt": "2026-12-27T10:07:29.483Z"
+  "answer": "晚上好，现在是 19 点 33 分。",
+  "finishedAt": "2026-12-27T11:33:38.848Z"
 }

@@ -1,0 +1,65 @@
+{
+  "summary": {
+    "total": 11,
+    "passed": 11,
+    "failed": 0
+  },
+  "results": [
+    {
+      "name": "legacy main (no config.motion): renderer falls back to slow 1.9× (dataset/select/orbScale/CSS)",
+      "ok": true,
+      "detail": "{\"p\":\"slow\",\"s\":1.9,\"ds\":\"slow\",\"orb\":1.9,\"cssScale\":\"1.9\"}"
+    },
+    {
+      "name": "legacy main: motion timing falls back to 1.9× prescaled defaults (6460/798/1710/6080/1292/3420) while auto-hide stays 12000/45000 & wake timing untouched",
+      "ok": true,
+      "detail": "{\"flightMs\":6460,\"flightDelayMs\":798,\"relaunchBirthDelayMs\":1710,\"relaunchFlightMs\":6080,\"windowShrinkDelayMs\":1292,\"orbFadeMs\":3420,\"panelAutoHideMs\":12000,\"orbAutoHideMs\":45000,\"wakeEndSilenceMs\":470}"
+    },
+    {
+      "name": "legacy main: no page/console errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "new main boot config.motion gentle 1.4× honored (preset/scale/dataset/select/orbScale/CSS)",
+      "ok": true,
+      "detail": "{\"p\":\"gentle\",\"s\":1.4,\"orb\":1.4,\"clip\":\"1428ms\",\"ink\":6534}"
+    },
+    {
+      "name": "new main boot timing taken verbatim from main (gentle scaled)",
+      "ok": true,
+      "detail": "{\"flightMs\":4760,\"flightDelayMs\":588,\"relaunchBirthDelayMs\":1260,\"relaunchFlightMs\":4480,\"windowShrinkDelayMs\":952,\"orbFadeMs\":2520,\"panelAutoHideMs\":12000,\"orbAutoHideMs\":45000}"
+    },
+    {
+      "name": "select slowest optimistically applies before IPC config returns",
+      "ok": true,
+      "detail": "{\"p\":\"slowest\",\"s\":2.8,\"orb\":2.8}"
+    },
+    {
+      "name": "bridge.call(\"setMotionPreset\", {preset:\"slowest\"}) sent exactly once with correct payload",
+      "ok": true,
+      "detail": "[{\"type\":\"setMotionPreset\",\"payload\":{\"preset\":\"slowest\"}}]"
+    },
+    {
+      "name": "main config event applied: slowest 2.8× + rescaled timing (relaunchBirth 2520 / flight 9520 / delay 1176 / shrink 1904 / fade 5040)",
+      "ok": true,
+      "detail": "{\"s\":2.8,\"timing\":{\"flightMs\":9520,\"flightDelayMs\":1176,\"relaunchBirthDelayMs\":2520,\"relaunchFlightMs\":8960,\"windowShrinkDelayMs\":1904,\"orbFadeMs\":5040,\"panelAutoHideMs\":12000,\"orbAutoHideMs\":45000}}"
+    },
+    {
+      "name": "toast reads 动画节奏：极慢（2.8×） and select stays slowest",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "IPC rejection rolls back to prior preset (slowest 2.8×), select restored, gentle failure toast",
+      "ok": true,
+      "detail": "{\"p\":\"slowest\",\"s\":2.8,\"sel\":\"slowest\",\"toast\":\"动画速率暂时没能更改，请稍后再试。\"}"
+    },
+    {
+      "name": "no page/console errors in new-main flow",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "errors": []
+}

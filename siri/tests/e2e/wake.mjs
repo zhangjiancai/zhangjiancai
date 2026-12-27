@@ -65,7 +65,7 @@ try {
       ROOT,
     ],
     cwd: ROOT,
-    env: { ...process.env, SIRI_STATE_DIR: stateDir, SIRI_DEBUG: '1' },
+    env: { ...process.env, SIRI_STATE_DIR: stateDir, SIRI_DEBUG: '1', SIRI_MOTION_PRESET: 'normal' },
     timeout: 30000,
   })
   page = await app.firstWindow({ timeout: 20000 })
@@ -95,11 +95,24 @@ try {
   report.answer = final.answers[0] || null
   const voice = revealed.voice || {}
   report.voice = voice
+  // The synthetic loop is spoken twice by Chromium's fake microphone. Depending
+  // on where the VAD splits the comma, the first wake can be the full command
+  // ("siri中国的首都是哪里？", no VoiceIO capture) or a bare "Siri." followed by
+  // the command captured through active listening. Both are valid product flows;
+  // assert the behaviour that belongs to the actual wake transcript instead of
+  // demanding one VAD split timing.
+  const wakeText = String(wakeDiag?.lastTranscript || '')
+  const wakeHadCommand = /首都是哪里/.test(wakeText)
+  report.wakeTranscript = wakeText
+  report.wakeHadCommand = wakeHadCommand
   report.assertions = {
     wakeDetected: !!wakeDiag && wakeDiag.wakeCount >= 1,
     oldConfigNormalized: voice.wakeTiming?.endSilenceMs === 470 && voice.wakeTiming?.maxSpeechMs === 3800 && voice.wakeTiming?.minSpeechMs === 260 && voice.wakeTiming?.onsetFrames === 1 && voice.wakeTiming?.preRollFrames === 2 && voice.wakeTiming?.words > 70 && voice.wakeTiming?.greetings >= 20,
     chimeAudibleAndShort: voice.chimeAudible === true && voice.chimeMs >= 450 && voice.chimeMs <= 600,
-    commandWakeNeverOpensCapture: voice.captureStarts === 0 && voice.recording === false && voice.capturing === false && final.voice?.captureStarts === 0,
+    captureMatchesWakeMode: wakeHadCommand
+      ? voice.captureStarts === 0 && voice.recording === false && voice.capturing === false && final.voice?.captureStarts === 0
+      : voice.captureStarts >= 1 && voice.captureStarts === final.voice?.captureStarts && /首都是哪里/.test(report.transcript || ''),
+    noChimeLeakInTranscript: !/日本|にほん|nihon/i.test(wakeText) && !/日本|にほん|nihon/i.test(report.transcript || ''),
     commandOnlyTranscript: /^中国的首都是哪里[？?]?$/.test(report.transcript || ''),
     dshAnswerDisplayed: /北京/.test(report.answer || ''),
     composerCleared: final.input === '',

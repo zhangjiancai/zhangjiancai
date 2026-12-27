@@ -23,6 +23,52 @@ const DEFAULT_TIMING = Object.freeze({
     wakeMinSpeechMs: 260,
 })
 
+// User-selectable motion speed. `scale` multiplies animation durations relative
+// to Siri 2.1 (1.0 = original pace). Only motion is scaled: auto-hide waits,
+// wake/STT timings and the short wake chime keep their own independent clocks.
+const MOTION_PRESETS = Object.freeze([
+  Object.freeze({ key: 'normal', label: '标准', scale: 1.0 }),
+  Object.freeze({ key: 'gentle', label: '舒缓', scale: 1.4 }),
+  Object.freeze({ key: 'slow', label: '很慢', scale: 1.9 }),
+  Object.freeze({ key: 'slowest', label: '极慢', scale: 2.8 }),
+])
+const DEFAULT_MOTION_PRESET = 'slow'
+const MOTION_TIMING_KEYS = Object.freeze([
+  'flightMs', 'flightDelayMs', 'relaunchBirthDelayMs', 'relaunchFlightMs',
+  'windowShrinkDelayMs', 'orbFadeMs',
+])
+
+function getMotionPreset(key) {
+  return MOTION_PRESETS.find(preset => preset.key === key) || null
+}
+
+function motionView(config) {
+  const motion = config && config.motion ? config.motion : {}
+  const active = getMotionPreset(motion.preset) || getMotionPreset(DEFAULT_MOTION_PRESET)
+  return {
+    preset: active.key,
+    scale: active.scale,
+    defaultPreset: DEFAULT_MOTION_PRESET,
+    presets: MOTION_PRESETS.map(({ key, label, scale }) => ({ key, label, scale })),
+  }
+}
+
+/**
+ * Scale the animation timings from their (possibly env-overridden) base values.
+ * Mutates config.timing so WindowService/Renderer immediately see new durations.
+ */
+function applyMotionPreset(config, key) {
+  if (!config || typeof config !== 'object') return motionView(config)
+  const chosen = getMotionPreset(key) || getMotionPreset(config.motion?.preset) || getMotionPreset(DEFAULT_MOTION_PRESET)
+  if (!config.baseTiming) config.baseTiming = { ...config.timing }
+  for (const timingKey of MOTION_TIMING_KEYS) {
+    const base = Number(config.baseTiming[timingKey])
+    if (Number.isFinite(base)) config.timing[timingKey] = Math.max(1, Math.round(base * chosen.scale))
+  }
+  config.motion = { ...(config.motion || {}), preset: chosen.key, scale: chosen.scale }
+  return motionView(config)
+}
+
 const DEFAULT_WAKE_WORDS = Object.freeze([
   'siri', 'siry', 'sri', 'seri', 'seary', 'syri',
   '西里', '西礼', '希里', '希礼', '思睿', '思瑞', '希瑞', '西瑞', '思丽', '丝瑞', '斯瑞', '思莉',
@@ -64,6 +110,12 @@ function buildConfig(env = process.env) {
     version: pkg.version,
     hotkeys: ['Control+Alt+L', 'Control+Alt+Space'],
     timing,
+    motion: {
+      preset: getMotionPreset(env.SIRI_MOTION_PRESET)?.key || DEFAULT_MOTION_PRESET,
+      scale: (getMotionPreset(env.SIRI_MOTION_PRESET) || getMotionPreset(DEFAULT_MOTION_PRESET)).scale,
+      defaultPreset: DEFAULT_MOTION_PRESET,
+      presets: MOTION_PRESETS.map(({ key, label, scale }) => ({ key, label, scale })),
+    },
     wake: {
       enabledByDefault: envBool(env, 'SIRI_WAKE_ENABLED', true),
       words: [...DEFAULT_WAKE_WORDS],
@@ -88,6 +140,7 @@ function defaultState(config) {
     // 只有当前 DSH 预设（Siri 桌面智能体）创建的会话才能恢复；旧纯聊天
     // 会话没有电脑工具，升级后首次启动失效一次，不能让它继续回答“动不了”。
     brainGeneration: null,
+    motionPreset: config?.motion?.defaultPreset || DEFAULT_MOTION_PRESET,
     autoSpeak: true,
     voiceName: config.voice.defaultVoice,
     wakeEnabled: config.wake.enabledByDefault,
@@ -98,4 +151,7 @@ function defaultState(config) {
   }
 }
 
-module.exports = { DEFAULT_TIMING, DEFAULT_WAKE_WORDS, buildConfig, defaultState, envBool, envNumber }
+module.exports = {
+  DEFAULT_TIMING, DEFAULT_WAKE_WORDS, DEFAULT_MOTION_PRESET, MOTION_PRESETS,
+  buildConfig, defaultState, envBool, envNumber, getMotionPreset, motionView, applyMotionPreset,
+}
