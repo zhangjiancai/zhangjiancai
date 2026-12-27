@@ -137,7 +137,7 @@ try {
   const answer = final.answers[0] || ''
   const kw = String(arming.wake?.lastKeyword || baseline.wake?.lastKeyword || '')
   report.assertions = {
-    acousticKwsActive: baseline.wakeEngineMode === 'kws' && baseline.wake?.engine === 'sherpa-onnx-kws' && /sherpa-onnx-kws/.test(baseline.wake?.model || '') && baseline.wake?.threshold === 0.2 && baseline.wake?.keywordsCount === 18 && baseline.wake?.framesSeen > 0 && baseline.wake?.feeding === true && baseline.wake?.ctxState === 'running' && baseline.wake?.useWorklet === true,
+    acousticKwsActive: baseline.wakeEngineMode === 'kws' && baseline.wake?.engine === 'sherpa-onnx-kws' && /sherpa-onnx-kws/.test(baseline.wake?.model || '') && baseline.wake?.threshold === 0.15 && baseline.wake?.keywordsCount === 18 && baseline.wake?.framesSeen > 0 && baseline.wake?.feeding === true && baseline.wake?.ctxState === 'running' && baseline.wake?.useWorklet === true,
     acousticWakeOnceAndStoppedFeeding: arming.wake?.wakeCount === 1 && /^(siri|hey_siri|hi_siri|xili|sirui|sili|xirui)$/.test(kw) && arming.wake?.holding === true && arming.wake?.feeding === false && arming.wake?.suppressed === true && arming.wake?.queued === 0,
     noFallbackOnNormalRun: baseline.wakeForceLegacy === false && baseline.wakeFallbackCount === 0 && baseline.wakeFallbackReason === '',
     kwsWakeLatencySane: captureOpenToKeywordMs > 0 && captureOpenToKeywordMs < 4000 && afterFixtureSiriEndMs < 1200,

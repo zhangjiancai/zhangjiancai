@@ -204,7 +204,7 @@ try {
   }
   const kwsAssertions = {
     acousticEngineActive: baseline.voice.wakeEngineMode === 'kws' && baseline.wakeMode === 'kws' && kwsBefore.engine === 'sherpa-onnx-kws' && /sherpa-onnx-kws/.test(kwsBefore.model || ''),
-    acousticEngineLoadedConfig: kwsBefore.threshold === 0.2 && kwsBefore.keywordsCount === 18 && kwsBefore.chunkMs === 80 && kwsBefore.inRate === 16000 && kwsBefore.ctxState === 'running' && kwsBefore.useWorklet === true,
+    acousticEngineLoadedConfig: kwsBefore.threshold === 0.15 && kwsBefore.keywordsCount === 18 && kwsBefore.chunkMs === 80 && kwsBefore.inRate === 16000 && kwsBefore.ctxState === 'running' && kwsBefore.useWorklet === true,
     noFallbackOnNormalRun: baseline.voice.wakeForceLegacy === false && baseline.voice.wakeFallbackCount === 0 && baseline.voice.wakeFallbackReason === '',
     singleAcousticWake: (kwsAtCapture.wakeCount ?? kwsAtDetect.wakeCount ?? 0) >= 1 && /^(siri|hey_siri|hi_siri|xili|sirui|sili|xirui)$/.test(String(kwsAtDetect.lastKeyword || kwsAtCapture.lastKeyword || '')) && kwsAtCapture.lastTranscript === kwsAtCapture.lastKeyword,
     heldAndStoppedFeedingAfterWake: kwsAtCapture.holding === true && kwsAtCapture.feeding === false && kwsAtCapture.suppressed === true && kwsAtCapture.queued === 0,

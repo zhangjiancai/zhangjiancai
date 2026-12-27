@@ -1,4 +1,4 @@
-# Siri 2.3 架构
+# Siri 2.3.1 架构
 
 > 目标：**可扩展**（加能力不改内核）、**稳定**（每个外部依赖都可失败、可恢复）、**高效**（2.3 起默认用专用本地声学关键词检测 KWS 唤醒，旧 ASR 仅兜底；本地确定性操作毫秒级快速通道；通用问答与未命中的电脑操作交给 DSH 桌面智能体真正执行），以及**可调的从容节奏**（2.2 起动画速率四档可选、持久化、默认“很慢”）。
 
@@ -119,7 +119,7 @@
        持续采集 16k PCM → 串行 bridge.wakeStart() / bridge.wakeFeed({pcm, sampleRate:16000})（单块 ≤4s）
        → 主进程 KwsService → 独立 Node 子进程 src/voice/kws-worker.mjs
        → sherpa-onnx KeywordSpotter（模型 sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20，chunk-8 int8）
-       → 16k 声学帧流式模式匹配（不转文字；默认阈值 0.20 / score 2.0 / maxActivePaths 4 / CPU 单线程）
+       → 16k 声学帧流式模式匹配（不转文字；默认阈值 0.15 [2.3.1 按用户真实声音校准，原 0.20] / score 2.0 / maxActivePaths 4 / CPU 单线程）
        → 命中 {keyword, tokens, timestamps, startTime, audioMs, ms} → worker 立即 reset 唤醒流
        → onWake({keyword, source:'kws'}) → bridge.wakeDetected({command:'', transcript:keyword})
        → 主进程：飞行/relaunch 中先排队（落地 10 秒内补发）；showOrb() + 发送 wake + expandPanel()
@@ -129,14 +129,14 @@
 ```
 
 - **默认 KWS 原理**：`sherpa-onnx-node` 的 `KeywordSpotter` 直接对 16k PCM 声学帧做流式关键词检测；它不生成文字、不是 OCR，也不先调用 SenseVoice。空闲唤醒只加载约 5.5MB 的 KWS 小模型（encoder 约 4.6MB + decoder / joiner，chunk-8 int8，Apache-2.0，随应用离线打包在 `models/kws/`），不再空跑 240MB 的 SenseVoice。识别到关键词后立刻 `reset` 流，避免同一帧或后续帧重复触发。
-- **关键词与阈值**：`models/kws/keywords.txt` 共 18 个发音变体：`siri` 5 个英文 CMU 音素（`S IH1 R IY0`、`S IY1 R IY0`、`S EH1 R IY0`、`S IH1 R IY1`、`S ER1 R IY0`）、`hi_siri` 2、`hey_siri` 2；中文近音 `xili` 4、`sirui` 2、`sili` 2、`xirui` 1（按声母 + 带调韵母音素）。默认 `keywordsThreshold=0.20`、`keywordsScore=2.0`、`maxActivePaths=4`、单线程 CPU。`keywords.txt` 只能有 `<tokens> @label` 行（token 必须在 `tokens.txt` 中；不能有 `#` 注释行，否则原生 KeywordSpotter 可能崩溃）。环境变量 `SIRI_KWS_*` 可覆盖（见 `models/kws/README.md`）。
+- **关键词与阈值**：`models/kws/keywords.txt` 共 18 个发音变体：`siri` 5 个英文 CMU 音素（`S IH1 R IY0`、`S IY1 R IY0`、`S EH1 R IY0`、`S IH1 R IY1`、`S ER1 R IY0`）、`hi_siri` 2、`hey_siri` 2；中文近音 `xili` 4、`sirui` 2、`sili` 2、`xirui` 1（按声母 + 带调韵母音素）。默认 `keywordsThreshold=0.15`（2.3.1 起；原 0.20，按用户真实「Siri」录音校准）、`keywordsScore=2.0`、`maxActivePaths=4`、单线程 CPU。`keywords.txt` 只能有 `<tokens> @label` 行（token 必须在 `tokens.txt` 中；不能有 `#` 注释行，否则原生 KeywordSpotter 可能崩溃）。环境变量 `SIRI_KWS_*` 可覆盖（见 `models/kws/README.md`）。
 - **独立进程与协议**：KWS 在 `src/voice/kws-worker.mjs` 中运行——本机 `sherpa-onnx-node` 在同一进程同时创建 `OfflineRecognizer` 与 `KeywordSpotter` 会原生崩溃 `0xC0000409`；分进程后 STT（SenseVoice）与 KWS 互不共享原生实例，也降低空闲占用。`src/main/services/kws.service.cjs`（`KwsService`）管理子进程、启动、`ready` 等待（默认 30s）、请求超时、退出与拒绝等待中的调用；`main.cjs` 启动并注册 `kws` 服务，IPC `wakeStart`（重置 / 新建流）与 `wakeFeed`（16k PCM16 分块，≤4s；非法音频 / 采样率 / 超大块拒绝），`info()` 增加 `kws / kwsModel / kwsState`。JSON-lines 协议：请求 `wakeStart` / `wakeFeed`；响应 `{keyword, tokens, timestamps, startTime, audioMs, ms}` 或 `{type:'error', code, message}`。
-- **命中后的流程（新交互）**：KWS 只负责唤醒，不再输出命令文本。命中后主进程仍按 2.1 规则处理飞行 / relaunch 中唤醒的暂存排队；`showOrb()`、发送 `wake` 事件、展开心语幕。Renderer 播约 0.49s 轻铃，等铃响 + 约 200ms 耳保护后开始采集命令，交本地 SenseVoice 转写，再走本地快速通道或 DSH 桌面智能体。标准流程：**“说 Siri → 听到轻音 → 说命令”**；默认路径不等同一口气说「Siri，打开记事本」。
+- **命中后的流程（新交互）**：KWS 只负责唤醒，不再输出命令文本。命中后主进程仍按 2.1 规则处理飞行 / relaunch 中唤醒的暂存排队；`showOrb()`、发送 `wake` 事件、展开心语幕。Renderer 播约 0.49s 轻铃，等铃响 + 约 200ms 耳保护后开始采集命令，交本地 SenseVoice 转写，再走本地快速通道或 DSH 桌面智能体。标准流程：**“说 Siri → 听到轻音 → 说命令”**；默认路径不等同一口气说「Siri，打开记事本」。**2.3.1 起**：大脑 `warming/thinking`（思考气泡显示、尚未朗读/展示答案）时 KWS 保持 listening/feeding；此时出现裸唤醒，`startListening()` 会先 `cancel` 上一问再进入新聆听（barge-in，`tests/wake/kws-bargein-e2e.mjs` 验证：思考中 feeding、唤醒打断后原问题不再回答）。
 - **旧 ASR 兜底（2.0/2.1 旧路径）**：KWS 启动 / 模型加载失败、worker 退出或 IPC 报错时，Renderer 自动回退 `WakeWordDetector`（`services/wake.js`）：自适应能量 VAD 切音 → `bridge.transcribe` → SttService（SenseVoice）转写 → `matchWakeWord` 文本近音匹配（`Siri/siri/sri/西礼/思瑞/希里…` 89 个写法 + 20 个问候前缀，`serious/西里尔/斯里兰卡` 等负向保护）。兜底路径仍保留“同一句带命令”的能力（`Siri，打开记事本` 立即提交，不额外开麦），也保留 2.1 的门限与提示音修复。`window.__siriForceLegacyWake = true` 可强制走旧路径用于测试；回退只改变唤醒方式，不改命令识别 / DSH / 技能链路。
-- **已验证范围（固定样本）**：`node --test tests\kws\kws-worker.test.mjs` → 7/7 通过（约 8.5s）：7/7 正例命中正确 label；16 个负例（静音、旧“日本”夹具 2 段、普通中英语音 4 段、上游模型自带 9 段测试语音）在这些固定样本上 0 误触；128ms 分块 RTF≈0.07；worker 冷加载≈2.2s。研究期扫描 0.10–0.20 时正例 7/7、负例 0 误触；0.25 会漏。以上不代表任意口音 / 噪声 / 远场的准确率，不能写成“100% 准确 / 永不误触”。
+- **已验证范围（固定样本）**：`node --test tests\kws\kws-worker.test.mjs` → 7/7 通过（约 8.5s）：7/7 正例命中正确 label；16 个负例（静音、旧“日本”夹具 2 段、普通中英语音 4 段、上游模型自带 9 段测试语音）在这些固定样本上 0 误触；128ms 分块 RTF≈0.07；worker 冷加载≈2.2s。研究期扫描 0.10–0.20 时正例 7/7、负例 0 误触；0.25 会漏。以上不代表任意口音 / 噪声 / 远场的准确率，不能写成“100% 准确 / 永不误触”。**2.3.1 用户真实声音校准**：录下用户 5 次「Siri」+ 5 句「今天天气怎么样？」共 37.4s，用生产同样的 128ms 分块连续喂入整段：旧阈值 0.20 命中 3/5，新阈值 0.15 命中 4/5（第 5 次 ASR 听成 `Sly.`，仍漏）；16 个固定负例 + 6 段同录音非唤醒片段在 0.15 下 0 误唤醒。校准数据见 `docs/proofs/kws-user-voice-calibration.json`（原始人声不入库）。
 - **提示音自拾取防护**：唤醒后的轻铃约 0.49s、音量降低；默认只喊“Siri”（KWS 只输出唤醒）时在轻铃结束 + 200ms 后才开麦，铃音不会被转写进命令。旧版这一环节曾把提示音转成“日本。打开记事本。”的句首杂音。
 - **不再丢唤醒**：起飞 / relaunch 动画期间唤醒仍会排队，落地后补发；心语幕收拢但灵珠可见时的语音唤醒也会发 `wake` 并进入聆听。
-- **抑制窗口**：主动聆听 / 转写、思考 / 组织答案、朗读、墨入、尚未执行的唤醒命令期间暂停喂流并清空队列（`setSuppressed(true)`）；解除后 KWS 自动调用 `wakeStart` 新建原生流再喂帧，旧 ASR 兜底走自身的短冷却。`kws-state-e2e` 用真实 TTS 实测：朗读期间仅 `framesSeen` 增加，`wakeFeedCount` 保持不变；TTS 结束并恢复后 `wakeStartCount` 递增且喂流恢复，silence 夹具全程无误唤醒。
+- **抑制窗口（2.3.1）**：正在录音 / 转写、展示或朗读答案（`revealing` / `speaking` / `speakPending`）、尚未执行的唤醒命令（`pendingWake` / `wakeActionTimer`）期间 `setSuppressed(true)`：停止喂流、清空队列；解除后 KWS 自动调用 `wakeStart` 新建原生流再喂帧，旧 ASR 兜底走自身的短冷却。**大脑 `warming/thinking`（显示思考气泡但尚未发声）期间不再抑制**：KWS 继续喂流，用户此时喊 Siri 会打断并 `cancel` 上一问（`kws-bargein-e2e` 实测：思考中 `wakeFeedCount` +9/1.1s，裸唤醒进入录音、原问题无回答）。TTS 朗读期间 `wakeFeedCount` 冻结（实测 51→51），仅 `framesSeen` 增长；TTS/展示结束后 `wakeStartCount` 递增并恢复喂流，silence 夹具全程无误唤醒。
 - 隐藏时唤醒检测继续监听（窗口透明度 0、页面仍可见），灵珠 rAF 停止省电；唤醒后恢复。隐私 / 开关：托盘「语音唤醒『Siri』」可随时关闭，立即释放麦克风并持久化；DOCK 亮灯状态不依赖麦克风。麦克风权限只授予 Siri 自己的页面（主进程 permission handler 白名单）。
 
 ### 5.2 主动聆听与朗读
@@ -242,7 +242,8 @@
 | 动效预设单测 | `node --test tests/motion/config.test.mjs` | 四档倍率、默认 slow、从基础时长缩放不叠乘、非动画计时不缩放、环境变量基础时长与倍率组合、非法预设回退 |
 | 动效速率 E2E | `node tests/e2e/motion.mjs` | 旧 state 升级默认 slow（飞行 798+6460ms）；面板四档选择→极慢 2.8× 持久化→重启后飞行 1176+9520ms；切回 standard 立即恢复 1×；renderer 诊断/orbScale/CSS 变量同步 |
 | 记忆 | `node tests/e2e/memory.mjs` | relaunch 不清会话；退出冷重启恢复同一 sessionId |
-| 打包版 | `node tests/e2e/packaged.mjs`、`node tests/e2e/packaged-kws.mjs` | 打包 exe 2.3.0 的 DSH、朗读、语音问答；打包版真实 KWS 加载 `resources/app/models/kws/`、KWS ready 写入 `kws.log`、声学唤醒→轻铃→采集「现在几点了？」→本地 time 作答（启动到 listening 2686ms、距「Siri.」说完约 +430ms、chime 490ms、guard 221ms、ack 24ms） |
+| 思考中打断 / 忙时抑制 | `node tests/wake/kws-bargein-e2e.mjs`、`node tests/wake/kws-state-e2e.mjs` | 思考中 KWS 持续喂流；裸唤醒打断、`cancel` 上一问并进入聆听，原问题无回答；TTS speaking 时 `suppressed/holding`、`wakeFeedCount` 冻结，TTS/展示结束后新流恢复；wake off 释放麦克风、on 重新 `wakeStart`（wakeStartCount 递增，静默夹具无假唤醒） |
+| 打包版 | `node tests/e2e/packaged.mjs`、`node tests/e2e/packaged-kws.mjs` | 打包 exe **2.3.1** 的 DSH、朗读、语音问答；打包版真实 KWS 加载 `resources/app/models/kws/`、KWS ready 写入 `kws.log`、声学唤醒→轻铃→采集「现在几点了？」→本地 time 作答（启动到 listening 1774ms、距「Siri.」说完约 +401ms、ack 13ms、chime 490ms、guard 205ms、onWake→开麦 717ms；阈值 0.15） |
 | 大脑/语音/渲染/DOCK | 各目录 README 中命令 | DSH SDK 边界、TTS 回退、Canvas/交互回归、DOCK 29 项 |
 
-> **2.3 验收已完成（2026-12-28）**：上表及 `docs/proofs/README.md` 的 2.3 节记录 2.3.0 重跑结果：KWS worker 7/7（固定样本正例 7/7、负例 16 段 0 误触；RTF≈0.07；冷加载≈2.2–2.4s），默认 KWS E2E、legacy/fallback 兜底、主动聆听 normal/soft、kws-state、wake-launch、autohide、motion、full、memory、agent-action、skills-live 与打包版（packaged、packaged-kws）全部通过；预览 57/57、motion 51/51、bridge 11/11、技能 71/71、语音/TTS 34/34、动效 6/6，旧唤醒/VAD 与 KWS 检测器合计 27/27。DOCK 线上为 2.3 KWS 口径，仅重启 `DSH-Personal-Portal`，Siri 2.3.0 由 `power.set on` 启动（5 进程、`DSH-Siri Running`、`kws.log` 有 KWS ready）。固定样本结果不能外推为任意口音 / 噪声 / 远场 100% 准确或永不误触；默认 KWS 不再保证一口气「Siri + 命令」，冷启动约 2–4s；兜底只覆盖 KWS 错误/加载失败，不覆盖漏检。
+> **2.3.1 验收（2026-12-28）**：在 2.3.0 全部通过的基础上，2.3.1 把 KWS 阈值从 0.20 降到 **0.15**（关键词表仍 18 变体），并允许在大脑思考时继续听唤醒词、可打断上一问；TTS 朗读/展示答案期间仍抑制防自拾取。真实用户声音（5 次「Siri」、5 句普通问句，37.4s）生产式连续流：旧 0.20 命中 **3/5**，新 0.15 命中 **4/5**（第 5 次仍漏），16 固定负例 + 6 段同录音非唤醒片段 0 误唤醒（`docs/proofs/kws-user-voice-calibration.json`，原始人声不入库）。重测：KWS worker **7/7**（0.15）、detector **7/7**、默认 KWS E2E（阈值 0.15、captureOpen→keyword 2096ms、距 Siri 说完 +367ms、ack 30ms、chime 490ms、guard 202ms、onWake→开麦 724ms）、`kws-state-e2e` **ok**、新增 `kws-bargein-e2e` **ok**（思考中 feeding、裸唤醒打断取消原问题、TTS 冻结 51→51、结束后恢复）、`packaged`/`packaged-kws` **ok**（Siri.exe **2.3.1**，378.1 MB，启动到 listening 1774ms，距 Siri 说完 +401ms）。DOCK 与线上以 `docs/proofs/README.md` 和 Siri README 的 2.3.1 记录为准。固定样本与单人校准结果不能外推为任意口音 / 噪声 / 远场 100% 准确；第 5 次样本仍漏，需继续用真实使用反馈校准。

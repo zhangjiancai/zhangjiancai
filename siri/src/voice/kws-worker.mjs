@@ -104,7 +104,11 @@ function initialize() {
   requireFile('KWS keywords', keywordsFile);
   const keywordsCount = readFileSync(keywordsFile, 'utf8').split(/\r?\n/).filter(line => line.trim() && !line.trim().startsWith('#')).length;
   const sherpa = loadSherpa();
-  const threshold = numberInRange(process.env.SIRI_KWS_THRESHOLD, 0.20, 0.01, 0.99);
+  // 0.15 (was 0.20): calibrated against the user's real "Siri" voice samples on
+  // 2026-12-28 — 4/5 natural repeats detected in the continuous stream vs 3/5 at
+  // 0.20, while 16 fixed negatives + 6 non-wake clips from the same recording
+  // still had 0 false wakes. Override only for experiments via SIRI_KWS_THRESHOLD.
+  const threshold = numberInRange(process.env.SIRI_KWS_THRESHOLD, 0.15, 0.01, 0.99);
   const score = numberInRange(process.env.SIRI_KWS_SCORE, 2.0, 0.1, 10);
   const maxActivePaths = positiveInt(process.env.SIRI_KWS_MAX_PATHS, 4, 1, 16);
   const t = performance.now();

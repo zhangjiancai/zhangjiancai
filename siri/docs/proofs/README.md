@@ -1,8 +1,21 @@
-# Siri 2.3 · 验收截图与证据
+# Siri 2.3.1 · 验收截图与证据
 
-本目录的 `*-results.json` / `*-evidence.json` 是各测试脚本写出的原始机器结果；透明 Electron 窗口的 PNG 是实际窗口帧合成到深色渐变底以便浏览，没有修改 UI 内容。2.3 验收已用 2.3.0 的原始结果覆盖对应文件；下文 2.2 历史矩阵中的数值保留为当时基线。
+本目录的 `*-results.json` / `*-evidence.json` 是各测试脚本写出的原始机器结果；透明 Electron 窗口的 PNG 是实际窗口帧合成到深色渐变底以便浏览，没有修改 UI 内容。当前版本为 **Siri 2.3.1**：本轮已用 2.3.1 的原始结果覆盖 `e2e-wake-results.json`、`kws-state-results.json`、`e2e-packaged-results.json`、`e2e-packaged-kws-results.json`、`dock-live-results.json`、`dock-proof-results.json` 与对应截图；2.3.0 初版数据保留在下方历史小节与统一仓库提交 `91b1950`。原始人声录音**不入库**。
 
-## Siri 2.3 · 专用本地声学唤醒 KWS（当前；以下为本轮实测）
+## Siri 2.3.1 · 真实用户声音校准 + 思考中可打断（当前）
+
+2026-12-28 凌晨用户反馈“我现在喊 Siri，它不响”，并主动读了 5 遍「Siri」给 Siri 校准。实测与改动如下（全部为单用户、单段录音 + 固定夹具，不是普遍准确率保证）：
+
+- **用户真实声音测量**（`kws-user-voice-calibration.json`，原始 37.4s 录音仅留在本机 `.tmp`，不归档）：以与 Siri 相同的 Electron `getUserMedia` 通路（`Default - Remote Audio`，16 kHz 单声道，echoCancellation/noiseSuppression/autoGainControl，AudioContext 16 kHz）录下 5 次「Siri」+ 每次后接「今天天气怎么样？」。用户 5 次「Siri」结束时刻约 10.00 / 16.42 / 20.38 / 23.74 / 27.92s；SenseVoice 分段转写分别是 `Siri.` / `Siri.` / `新慰。` / `Sri.` / `Sly.`，5 句普通问句都识别正确。
+- **生产式连续流对比**（18 个现有关键词、score 2.0、maxActivePaths 4、128ms 分块，整段不切段不重置）：旧默认阈值 **0.20 → 3/5 命中**（10.112s `xīruì`、16.512s `S IH1 R IY0`、23.936s `S IH1 R IY0`，漏第 3、5 次）；2.3.1 新默认 **0.15 → 4/5 命中**（新增 20.736s 第 3 次；距离该次「Siri」说完约 0.36s，前 4 次命中约在说完后 0.10–0.36s）；**第 5 次始终漏检**（更低的 0.04–0.12 阈值与约 40 个额外候选音素序列也未匹配；第 5 次 ASR 听成 `Sly.`）。加 `S IH1 R` 前缀、短词、fp32、chunk-16 等在连续流中都没有超过原 18 词 + 0.15 的 4/5（加前缀为 3/5），因此**只改阈值、不改关键词表**。
+- **误唤醒**：`tests/kws/kws-worker.test.mjs` 在 0.15 下 **7/7** 通过（7/7 正例正确 label，16 个固定负例 0 误触，约 10.4s）；额外 22 个负例（16 固定 + 同录音 6 段非唤醒：5 句「今天天气怎么样？」与开头环境声）在同设置下 0 误唤醒。
+- **思考中可再叫醒（barge-in）**：线上日志（`main.log`/`brain.log`）显示 01:52:49 一次误转写“不想。”的提问让 DSH 思考了 73,229ms，其间及之后朗读/墨入期间 KWS 被抑制；用户此时喊 Siri 不会响应。2.3.1 起 `isBusyForWake()` 不再因 `warming / thinking` 或思考气泡而暂停 KWS；真正 `revealing / speaking / speakPending`、录音/转写、`pendingWake / wakeActionTimer` 期间仍暂停，TTS 自拾取防护不变。新增 `tests/wake/kws-bargein-e2e.mjs` **ok**（`kws-bargein-results.json`）：seed DSH 提问后 `visual=thinking` 时 `suppressed=false`、`feeding=true`、1.1s 内 `wakeFeedCount +9`；此时裸唤醒 → `visual=listening`、`recording/capturing=true`、`pendingWake=null`、`captureStarts` 递增，原 DSH 问题被 `cancel` 且从未回答（`answers=0`）；之后空聆听结束 KWS 自动恢复；发本地问句触发真实 TTS → `visual=speaking` 时 `suppressed=true / holding=true / feeding=false`，`wakeFeedCount` 冻结 **51→51**，仅 `framesSeen` 增长；TTS/展示结束后 `wakeStartCount` 递增并恢复 `feeding=true`；0 pageerror。`kws-state-e2e.mjs` 仍 ok（wake off 释放麦克风/`ctxState=none`、on 重新 `wakeStart`、静音夹具无假唤醒；其断言已改名 `pendingWakeAndAnswerSuppressFeed`，不再把思考期称作抑制）。
+- **默认 KWS E2E 重测**（`e2e-wake-results.json`、`kws-01-wake-listening.png`、`kws-02-wake-answer.png`）：阈值 0.15；捕获开启→关键词 **2096ms**、距夹具「Siri.」说完约 **+367ms**、ack **30ms**、chime 请求 3ms；轻铃 **490ms**、铃后 **202ms** 请求开麦（实际 205ms）、onWake→开麦 **724ms**；转写「现在几点了？」无杂字，time 答「夜深了，现在是 2 点 32 分。」；0 pageerror。
+- **打包版 2.3.1**（`e2e-packaged-results.json`、`e2e-packaged-kws-results.json`、`packaged-kws-01/02-*.png`）：`Siri.exe` 版本 **2.3.1**、378.1 MB；`packaged.mjs` ok（DSH 答上海 + 语音答北京、0 错误）；`packaged-kws.mjs` ok：`isPackaged:true`、`kwsModel=sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20`、`kwsState=ready`，`kws.log` 有 `KWS ready`；启动到 listening **1774ms**、捕获开启→关键词 **2130ms**（距夹具「Siri.」说完约 **+401ms**）、ack **13ms**、chime **490ms**、guard **205ms**（实际活跃 207ms）、onWake→开麦 **717ms**、阈值 **0.15**；转写「现在几点了？」由 time 作答，0 pageerror，未走旧 ASR。
+- **DOCK 线上（2.3.1）**：DOCK 测试 **29/29**；仅重启 `DSH-Personal-Portal`，health **2.0.0**、dashboard **10/10/28**、Chrome 0 错误，截图 `dock-siri-running.png`、`dock-siri-service.png` 已重拍，`dock-proof-results.json` / `dock-live-results.json` 为 2.3.1 数据。`power.set off` 后 `Siri.exe=0`、任务 Disabled；`power.set on` → task Running、Siri.exe **5 个**、静默 autostart +1、`=== Siri 2.3.1 starting`（18:36:48Z）→ 主日志与 `kws.log` 都见 `KWS ready`（**threshold 0.15 / keywords 18 / loadMs 2608**，`kws.log` 748 bytes）→ brain 就绪握手 **9557ms**；`siri.launch` 单实例唤出，`launch flight begins → landed` `delay:70 + duration:6080`（18:37:01.817→18:37:07.975Z，landed +1），仍 5 进程；线上 state 保留 session-40652a…、`motionPreset=slow`、`wakeEnabled=true`。
+- **边界 / 提醒**：第 5 次样本仍漏，4/5 仅来自这一人一段录音；仍需用户再次实际喊 Siri 验证，可能依照更多真实样本再调。默认 KWS 只做裸唤醒，需等待轻音后再说命令；朗读/展示答案期间仍不响应唤醒（防自听）。**“不响”的另一个独立原因**：RDP 会话的声音输出是「Remote Audio」，如果远程桌面客户端没开启声音回放，轻铃与朗读都听不到；请在客户端启用远程音频，或让 Siri 改用本机扬声器输出（DOCK 不改音频路由）。
+
+## Siri 2.3.0 · 专用本地声学唤醒 KWS（初版验收，历史；阈值/忙时行为已被 2.3.1 更新）
 
 Siri 2.3 把**默认唤醒**从“本地 VAD → SenseVoice ASR 转写 → 文本近音匹配”换成 `sherpa-onnx-node` 的 **`KeywordSpotter` 专用声学关键词检测**：直接对 16 kHz PCM 声学帧做流式模式匹配，不先转写成文字；命令仍由唤醒后的 VoiceIO + SenseVoice 转写。旧 ASR 匹配只作为 KWS 失败时的自动兜底。固定夹具与实测如下（仅这些样本，不外推为任意口音/噪声/远场 100% 准确或永不误触）：
 

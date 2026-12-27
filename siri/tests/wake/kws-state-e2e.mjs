@@ -2,9 +2,12 @@
  * KWS state/lifecycle E2E (real Electron + fake silent microphone):
  *   - wake off via the same main handler/tray path releases the microphone and
  *     stops feeding; wake on reacquires, calls wakeStart and resumes;
- *   - a synthetic command wake puts the app into thinking/answering/speaking;
- *     while busy the acoustic detector stays suppressed/holding and wakeFeedCount
- *     must not increase (framesSeen may grow — the mic is open but not fed);
+ *   - a synthetic command wake puts the app into answering/speaking; while the
+ *     wake command is pending and the answer is revealing/speaking, the
+ *     acoustic detector stays suppressed/holding and wakeFeedCount must not
+ *     increase (framesSeen may grow — the mic is open but not fed). Since Siri
+ *     2.3.1 the detector keeps listening while the brain is merely warming or
+ *     pondering; barge-in during thinking is covered by kws-bargein-e2e.mjs;
  *   - after TTS/reveal the detector resumes with a fresh wakeStart stream;
  *   - silence fixture never produces a false acoustic wake.
  * Uses run-specific .tmp + Chromium user-data-dir; production Siri is untouched.
@@ -106,7 +109,7 @@ try {
   }, 5000, 'KWS suppressed for busy app')
   const frozenFeed = suppressed.wake.wakeFeedCount
   const suppressedFrames = suppressed.wake.framesSeen
-  step('thinking-suppressed', { wake: suppressed.wake, wakeCall })
+  step('pending-wake-suppressed', { wake: suppressed.wake, wakeCall })
 
   const speaking = await pollUntil(async () => {
     const s = await read()
@@ -129,7 +132,7 @@ try {
     startedOnAcousticKws: baseline.voice.wakeEngineMode === 'kws' && baseline.wake.engine === 'sherpa-onnx-kws' && baseline.wake.feeding === true && baseline.wake.enabled === true && baseline.wake.wakeStartCount === 1,
     wakeOffReleasesAndStops: off.wake.active === false && off.wake.ctxState === 'none' && off.wake.enabled === false && off.wake.state === 'off' && off.wake.feeding === false && offLater.wake.wakeFeedCount === off.wake.wakeFeedCount && offLater.wake.framesSeen === off.wake.framesSeen && offLater.wake.wakeStartCount === baseline.wake.wakeStartCount,
     wakeOnRecoversFreshStream: reenabled.wake.wakeStartCount > baseline.wake.wakeStartCount && reenabled.wake.active === true && reenabled.wake.enabled === true && reenabled.wake.feeding === true && enabledLater.wake.framesSeen > offLater.wake.framesSeen && enabledLater.wake.wakeFeedCount > off.wake.wakeFeedCount,
-    thinkingSuppressionStopsFeed: suppressed.wake.suppressed === true && suppressed.wake.feeding === false && suppressed.wake.holding === true && suppressed.wake.queued === 0 && frozenFeed >= enabledLater.wake.wakeFeedCount,
+    pendingWakeAndAnswerSuppressFeed: suppressed.wake.suppressed === true && suppressed.wake.feeding === false && suppressed.wake.holding === true && suppressed.wake.queued === 0 && frozenFeed >= enabledLater.wake.wakeFeedCount,
     ttsSpeakingSuppressedAndNotFed: speaking.visual === 'speaking' && speaking.wake.suppressed === true && speaking.wake.feeding === false && speaking.wake.active === true && speakingLater.wake.wakeFeedCount === frozenFeed && speakingLater.wake.framesSeen > suppressedFrames,
     resumesAfterTtsAndReveal: resumed.wake.wakeStartCount > reenabled.wake.wakeStartCount && resumed.wake.feeding === true && resumed.wake.suppressed === false && resumedLater.wake.framesSeen > resumed.wake.framesSeen && resumedLater.wake.wakeFeedCount > speakingLater.wake.wakeFeedCount,
     noFalseWakeDuringSilence: baseline.wake.wakeCount === 0 && off.wake.wakeCount === 0 && reenabled.wake.wakeCount === 0 && resumed.wake.wakeCount === 0 && enabledLater.wake.wakeCount === 0,

@@ -1,7 +1,7 @@
 {
   "name": "siri",
   "productName": "Siri",
-  "version": "2.3.0",
+  "version": "2.3.1",
   "private": true,
   "description": "Siri 2.3 — an extensible voice-first desktop assistant powered by DeepSeek Harness, with dedicated on-device acoustic wake-word detection.",
   "main": "src/main.cjs",

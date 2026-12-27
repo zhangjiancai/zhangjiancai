@@ -156,7 +156,7 @@ try {
   const kwsLog = readLog('kws.log')
   report.packagedInfo = await page.evaluate(() => window.siri.call('getStatus'))
   report.logEvidence = {
-    mainHasVersion230: /=== Siri 2\.3\.0 starting/.test(mainLog),
+    mainHasVersion231: /=== Siri 2\.3\.1 starting/.test(mainLog),
     mainHasKwsReady: /KWS ready/.test(mainLog),
     kwsLogBytes: kwsLog.length,
     kwsLogHasReady: /KWS ready/.test(kwsLog),
@@ -164,12 +164,12 @@ try {
   }
   const bundledOk = ['encoder.onnx', 'decoder.onnx', 'joiner.onnx', 'tokens.txt', 'keywords.txt', 'LICENSE'].every(name => report.bundled[name] > 0)
   report.assertions = {
-    packagedIsSiri230: report.packaged.isPackaged === true && report.packaged.version === '2.3.0' && /Siri-win32-x64[\\/]resources[\\/]app/.test(report.packaged.appPath),
+    packagedIsSiri231: report.packaged.isPackaged === true && report.packaged.version === '2.3.1' && /Siri-win32-x64[\\/]resources[\\/]app/.test(report.packaged.appPath),
     bundledKwsModelPresent: bundledOk,
     mainInfoKwsReady: report.packagedInfo?.kws === true && /sherpa-onnx-kws/.test(report.packagedInfo?.kwsModel || '') && report.packagedInfo?.kwsState === 'ready',
     kwsLogReady: report.logEvidence.mainHasKwsReady && report.logEvidence.kwsLogHasReady,
     defaultEngineIsAcousticKws: boot.voice.wakeEngineMode === 'kws' && boot.wakeMode === 'kws' && boot.wake.engine === 'sherpa-onnx-kws'
-      && detected.wake.engine === 'sherpa-onnx-kws' && detected.wake.threshold === 0.2 && detected.wake.keywordsCount === 18
+      && detected.wake.engine === 'sherpa-onnx-kws' && detected.wake.threshold === 0.15 && detected.wake.keywordsCount === 18
       && detected.wake.inRate === 16000 && detected.wake.useWorklet === true && detected.wake.wakeStartCount >= 1 && (detected.wake.framesSeen ?? 0) > 0,
     noLegacyFallback: boot.voice.wakeForceLegacy === false && boot.voice.wakeFallbackCount === 0 && boot.voice.wakeFallbackReason === '',
     acousticWakeDetected: detected.wake.engine === 'sherpa-onnx-kws' && (detected.wake.wakeCount ?? 0) >= 1 && detected.wake.lastKeyword === 'siri' && detected.wake.lastTranscript === 'siri' && (detected.wake.wakeStartCount ?? 0) >= 1 && (detected.wake.wakeFeedCount ?? 0) >= 1,

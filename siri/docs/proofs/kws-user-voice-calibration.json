@@ -1,0 +1,219 @@
+{
+  "title": "Siri 2.3.1 user-voice calibration of the acoustic wake keywords/threshold",
+  "date": "2026-12-28 (Asia/Shanghai, early morning)",
+  "privacy": "Raw voice recording stays in siri/.tmp (not committed). Only measurements and the recognized words/segments are recorded here.",
+  "recording": {
+    "file": "user-siri.wav (local only)",
+    "durationMs": 37883,
+    "samples": 598016,
+    "sampleRate": 16000,
+    "channels": 1,
+    "pcm": "s16le",
+    "rms": 0.0328,
+    "peak": 0.6975,
+    "track": "Default - Remote Audio",
+    "settings": {
+      "autoGainControl": true,
+      "channelCount": 1,
+      "deviceId": "default",
+      "echoCancellation": true,
+      "groupId": "7dae8ef8fbcb950cc216ea84bd4c40240e01dc60128aa6292a07c23e7bc01d0d",
+      "latency": 0.01,
+      "noiseSuppression": true,
+      "sampleRate": 48000,
+      "sampleSize": 16,
+      "voiceIsolation": false
+    },
+    "stoppedBy": "user-clicked",
+    "protocol": "User read 5 repetitions of \"Siri\", each followed by \"今天天气怎么样？\", recorded with the same Electron getUserMedia constraints as Siri (echoCancellation/noiseSuppression/autoGainControl on, 16 kHz AudioContext)."
+  },
+  "energySegments": [
+    {
+      "id": "ambient",
+      "startS": 0,
+      "endS": 0.56,
+      "rms": 0.0075,
+      "asr": "The.",
+      "role": "non-wake negative"
+    },
+    {
+      "id": "siri1",
+      "startS": 9.1,
+      "endS": 10,
+      "rms": 0.1211,
+      "asr": "Siri.",
+      "role": "wake positive"
+    },
+    {
+      "id": "q1",
+      "startS": 12.68,
+      "endS": 14.42,
+      "rms": 0.048,
+      "asr": "今天天气怎么样？",
+      "role": "non-wake negative"
+    },
+    {
+      "id": "siri2",
+      "startS": 15.6,
+      "endS": 16.42,
+      "rms": 0.0489,
+      "asr": "Siri.",
+      "role": "wake positive"
+    },
+    {
+      "id": "q2",
+      "startS": 16.7,
+      "endS": 18.3,
+      "rms": 0.0496,
+      "asr": "今天天气怎么样？",
+      "role": "non-wake negative"
+    },
+    {
+      "id": "siri3",
+      "startS": 19.62,
+      "endS": 20.38,
+      "rms": 0.055,
+      "asr": "新慰。",
+      "role": "wake positive"
+    },
+    {
+      "id": "q3",
+      "startS": 20.68,
+      "endS": 22.22,
+      "rms": 0.0453,
+      "asr": "今天天气怎么样？",
+      "role": "non-wake negative"
+    },
+    {
+      "id": "siri4",
+      "startS": 22.96,
+      "endS": 23.74,
+      "rms": 0.0479,
+      "asr": "Sri.",
+      "role": "wake positive"
+    },
+    {
+      "id": "q4",
+      "startS": 24.62,
+      "endS": 26.14,
+      "rms": 0.0499,
+      "asr": "今天天气怎么样？",
+      "role": "non-wake negative"
+    },
+    {
+      "id": "siri5",
+      "startS": 27.12,
+      "endS": 27.92,
+      "rms": 0.0589,
+      "asr": "Sly.",
+      "role": "wake positive"
+    },
+    {
+      "id": "q5",
+      "startS": 28.26,
+      "endS": 29.88,
+      "rms": 0.044,
+      "asr": "今天天气怎么样？",
+      "role": "non-wake negative"
+    }
+  ],
+  "keywords": "models/kws/keywords.txt unchanged: 18 English/Mandarin pronunciation variants",
+  "config": {
+    "score": 2,
+    "maxActivePaths": 4,
+    "numThreads": 1,
+    "chunkMs": 128,
+    "numTrailingBlanks": 1
+  },
+  "fullStreamResult": {
+    "note": "Continuous 37.4 s recording fed in 2048-sample (128 ms) chunks through the real KeywordSpotter; this is the production-like measurement (isolated segment cuts reset the decoder and give different, lower recall).",
+    "threshold020": {
+      "label": "previous default",
+      "detections": [
+        {
+          "atMs": 10112,
+          "keyword": "xīruì",
+          "tokens": "x ī r uì",
+          "matches": "siri1"
+        },
+        {
+          "atMs": 16512,
+          "tokens": "S IH1 R IY0",
+          "matches": "siri2"
+        },
+        {
+          "atMs": 23936,
+          "tokens": "S IH1 R IY0",
+          "matches": "siri4"
+        }
+      ],
+      "recall": "3/5",
+      "missed": [
+        "siri3",
+        "siri5"
+      ]
+    },
+    "threshold015": {
+      "label": "Siri 2.3.1 default",
+      "detections": [
+        {
+          "atMs": 10112,
+          "keyword": "xīruì",
+          "tokens": "x ī r uì",
+          "matches": "siri1"
+        },
+        {
+          "atMs": 16512,
+          "tokens": "S IH1 R IY0",
+          "matches": "siri2"
+        },
+        {
+          "atMs": 20736,
+          "tokens": "S IH1 R IY0",
+          "matches": "siri3"
+        },
+        {
+          "atMs": 23936,
+          "tokens": "S IH1 R IY0",
+          "matches": "siri4"
+        }
+      ],
+      "recall": "4/5",
+      "missed": [
+        "siri5"
+      ],
+      "approxAfterSpeechEndMs": [
+        112,
+        92,
+        356,
+        196
+      ]
+    },
+    "threshold015AlsoMeasuredOn": {
+      "0.12": "4/5",
+      "0.13": "4/5",
+      "0.14": "4/5",
+      "0.15": "4/5",
+      "0.20": "3/5"
+    }
+  },
+  "falseWakeChecks": {
+    "fixedNegativeFixtures": "16/16 clips, 0 false wakes at 0.15 (tests/kws/kws-worker.test.mjs 7/7 pass)",
+    "userRecordingNonWakeClips": "6/6 clips (5 ordinary questions + opening ambient noise), 0 false wakes at 0.15; all 22 negatives (16 fixed + 6 user clips) 0 false wakes in isolated clip sweep",
+    "fixedPositiveFixtures": "7/7 correct labels at 0.15"
+  },
+  "alternativeKeywordExperiments": {
+    "summary": "Screened ~40 additional English CMU token sequences and lowering threshold to 0.04 on isolated clips. Adding prefix S IH1 R or short forms improved isolated recall (e.g. S IH1 R 3/5) but in the continuous full-recording stream current 18 keywords at 0.15 (4/5) beat current18+S IH1 R (3/5), so the shipped keywords.txt was left unchanged. No tested sequence matched siri5. float32/chunk-16 variants gave the same or lower recall; kept chunk-8 int8.",
+    "candidateSweepReport": "siri/.tmp/mic-calibrate/refine-report.txt, precision-report.txt, full-set-focused-report.txt (local only)"
+  },
+  "decisions": [
+    "Lower KWS default threshold 0.20 -> 0.15 (keywords unchanged).",
+    "Keep 18 variants (no new keyword).",
+    "Allow KWS to keep listening while brain is warming/thinking; still suppress during recording/transcribing/revealing/speaking/pending wake; verify with tests/wake/kws-bargein-e2e.mjs."
+  ],
+  "limits": [
+    "Single speaker, one 37 s recording, RDP \"Remote Audio\" microphone; not a population-level accuracy claim.",
+    "1 of 5 repetitions still missed at 0.15 (ASR heard \"Sly.\"); live user feedback is still needed.",
+    "Barge-in is allowed during pondering only; while TTS is actually speaking or ink is revealing KWS stays suppressed to avoid self-triggering, so wait for it to finish or interrupt via the UI if needed."
+  ]
+}

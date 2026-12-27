@@ -303,10 +303,15 @@ function wakeTimingPatch() {
 }
 
 function isBusyForWake() {
+  // Siri 2.3.1: keep listening while the brain is warming or pondering (the
+  // thinking bubble is visible but nothing is playing yet). A bare "Siri" then
+  // wakes immediately and startListening() cancels the pending ask before it
+  // captures the new command. We still pause during capture/transcription,
+  // while the answer is revealed or spoken (speaking/speakPending), and while
+  // a wake action is pending, so our own TTS/ink cannot re-trigger KWS.
   return !!(
     state.recording || state.transcribing || state.speaking || state.speakPending ||
-    state.revealing || state.ponderingEl || state.pendingWake || state.wakeActionTimer ||
-    state.brain === 'warming' || state.brain === 'thinking' || state.brain === 'answering'
+    state.revealing || state.pendingWake || state.wakeActionTimer
   )
 }
 

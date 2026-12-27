@@ -140,7 +140,7 @@ test('KwsService starts the dedicated KWS worker in a separate process', () => {
   assert.equal(readyInfo.engine, 'sherpa-onnx-kws')
   assert.equal(readyInfo.model, 'sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20')
   assert.equal(readyInfo.precision, 'int8')
-  assert.equal(readyInfo.threshold, 0.2)
+  assert.equal(readyInfo.threshold, 0.15)
   assert.equal(readyInfo.score, 2)
   assert.equal(readyInfo.keywordsCount, 18)
   assert.ok(readyInfo.loadMs > 0)

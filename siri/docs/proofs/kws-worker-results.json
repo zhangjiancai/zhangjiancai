@@ -1,18 +1,18 @@
 {
   "suite": "tests/kws/kws-worker.test.mjs",
   "command": "node --test tests\\kws\\kws-worker.test.mjs",
-  "finishedAt": "2026-12-27T17:39:55.016Z",
+  "finishedAt": "2026-12-27T18:35:19.509Z",
   "ok": true,
   "tests": 7,
   "passed": 7,
   "failed": 0,
-  "durationMs": 11238.6,
+  "durationMs": 10399.0,
   "runtime": {
     "engine": "sherpa-onnx-kws",
     "nodeApi": "KeywordSpotter",
     "model": "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20",
     "precision": "int8",
-    "threshold": 0.2,
+    "threshold": 0.15,
     "score": 2,
     "maxActivePaths": 4,
     "numThreads": 1,
@@ -162,7 +162,9 @@
     "16 negatives 0 false wakes",
     "wakeStart resets stream and detects again",
     "invalid audio/sample rate/oversized chunks rejected",
-    "missing KWS model rejects readiness for legacy fallback"
+    "missing KWS model rejects readiness for legacy fallback",
+    "user voice full-stream test: 4/5 at 0.15 vs 3/5 at 0.20; 22 negatives 0 false wakes"
   ],
-  "notes": "Fixed-fixture result only; not a claim of 100% accuracy on arbitrary accents, noise or far field. Native KeywordSpotter and OfflineRecognizer must run in separate processes on this machine."
+  "notes": "Fixed-fixture result only; not a claim of 100% accuracy on arbitrary accents, noise or far field. Native KeywordSpotter and OfflineRecognizer must run in separate processes on this machine.",
+  "note": "threshold default lowered to 0.15 in Siri 2.3.1 after user-voice calibration; fixed 7/7 positive and 16 negatives 0 false wakes re-verified (~10.8 s)"
 }

@@ -3,7 +3,7 @@
   "steps": [
     {
       "name": "kws-listening",
-      "atMs": 6575,
+      "atMs": 3638,
       "wake": {
         "engine": "sherpa-onnx-kws",
         "model": "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20",
@@ -18,8 +18,8 @@
         "inRate": 16000,
         "framesSeen": 1,
         "lastRms": 0,
-        "lastFrameAt": 5656.799999982119,
-        "captureOpenedAt": 5358,
+        "lastFrameAt": 3237,
+        "captureOpenedAt": 2783.400000035763,
         "queued": 0,
         "inFlight": 0,
         "peakQueue": 1,
@@ -29,13 +29,13 @@
         "lastTranscript": "",
         "lastError": "",
         "lastKeywordAt": 0,
-        "lastFeedMs": 4.2,
-        "lastFeedAt": 5661.699999988079,
-        "lastStartAt": 5410.299999982119,
+        "lastFeedMs": 2.9,
+        "lastFeedAt": 3240.300000011921,
+        "lastStartAt": 2831.100000023842,
         "wakeStartCount": 1,
         "wakeFeedCount": 1,
         "feedFailures": 0,
-        "threshold": 0.2,
+        "threshold": 0.15,
         "keywordsCount": 18,
         "chunkMs": 80,
         "useWorklet": true,
@@ -45,7 +45,7 @@
     },
     {
       "name": "wake-disabled",
-      "atMs": 6955,
+      "atMs": 4012,
       "result": {
         "wakeEnabled": false
       },
@@ -63,8 +63,8 @@
         "inRate": 16000,
         "framesSeen": 1,
         "lastRms": 0,
-        "lastFrameAt": 5656.799999982119,
-        "captureOpenedAt": 5358,
+        "lastFrameAt": 3237,
+        "captureOpenedAt": 2783.400000035763,
         "queued": 0,
         "inFlight": 0,
         "peakQueue": 1,
@@ -74,13 +74,13 @@
         "lastTranscript": "",
         "lastError": "",
         "lastKeywordAt": 0,
-        "lastFeedMs": 4.2,
-        "lastFeedAt": 5661.699999988079,
-        "lastStartAt": 5410.299999982119,
+        "lastFeedMs": 2.9,
+        "lastFeedAt": 3240.300000011921,
+        "lastStartAt": 2831.100000023842,
         "wakeStartCount": 1,
         "wakeFeedCount": 1,
         "feedFailures": 0,
-        "threshold": 0.2,
+        "threshold": 0.15,
         "keywordsCount": 18,
         "chunkMs": 80,
         "useWorklet": false,
@@ -95,7 +95,7 @@
     },
     {
       "name": "wake-reenabled",
-      "atMs": 7576,
+      "atMs": 4511,
       "result": {
         "wakeEnabled": true
       },
@@ -113,8 +113,8 @@
         "inRate": 16000,
         "framesSeen": 2,
         "lastRms": 0,
-        "lastFrameAt": 6286.0999999940395,
-        "captureOpenedAt": 6103,
+        "lastFrameAt": 3770.300000011921,
+        "captureOpenedAt": 3656.199999988079,
         "queued": 0,
         "inFlight": 0,
         "peakQueue": 1,
@@ -124,13 +124,13 @@
         "lastTranscript": "",
         "lastError": "",
         "lastKeywordAt": 0,
-        "lastFeedMs": 1.8,
-        "lastFeedAt": 6288.0999999940395,
-        "lastStartAt": 6122,
+        "lastFeedMs": 1.4,
+        "lastFeedAt": 3771.800000011921,
+        "lastStartAt": 3663.400000035763,
         "wakeStartCount": 2,
         "wakeFeedCount": 2,
         "feedFailures": 0,
-        "threshold": 0.2,
+        "threshold": 0.15,
         "keywordsCount": 18,
         "chunkMs": 80,
         "useWorklet": true,
@@ -138,14 +138,14 @@
         "maxFeedFailures": 2
       },
       "later": {
-        "framesSeen": 5,
-        "wakeFeedCount": 5,
+        "framesSeen": 4,
+        "wakeFeedCount": 4,
         "wakeStartCount": 2
       }
     },
     {
       "name": "thinking-suppressed",
-      "atMs": 7682,
+      "atMs": 4750,
       "wake": {
         "engine": "sherpa-onnx-kws",
         "model": "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20",
@@ -158,10 +158,10 @@
         "streamReady": false,
         "ctxState": "running",
         "inRate": 16000,
-        "framesSeen": 5,
+        "framesSeen": 6,
         "lastRms": 0,
-        "lastFrameAt": 6666.799999982119,
-        "captureOpenedAt": 6103,
+        "lastFrameAt": 4270.600000023842,
+        "captureOpenedAt": 3656.199999988079,
         "queued": 0,
         "inFlight": 0,
         "peakQueue": 1,
@@ -171,13 +171,13 @@
         "lastTranscript": "",
         "lastError": "",
         "lastKeywordAt": 0,
-        "lastFeedMs": 18.6,
-        "lastFeedAt": 6685.4000000059605,
-        "lastStartAt": 6122,
-        "wakeStartCount": 2,
-        "wakeFeedCount": 5,
+        "lastFeedMs": 11.4,
+        "lastFeedAt": 4021.300000011921,
+        "lastStartAt": 4178.900000035763,
+        "wakeStartCount": 3,
+        "wakeFeedCount": 4,
         "feedFailures": 0,
-        "threshold": 0.2,
+        "threshold": 0.15,
         "keywordsCount": 18,
         "chunkMs": 80,
         "useWorklet": true,
@@ -191,7 +191,7 @@
     },
     {
       "name": "tts-speaking",
-      "atMs": 9794,
+      "atMs": 6334,
       "wake": {
         "engine": "sherpa-onnx-kws",
         "model": "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20",
@@ -204,10 +204,10 @@
         "streamReady": false,
         "ctxState": "running",
         "inRate": 16000,
-        "framesSeen": 20,
+        "framesSeen": 16,
         "lastRms": 0,
-        "lastFrameAt": 8586.299999982119,
-        "captureOpenedAt": 6103,
+        "lastFrameAt": 5550.100000023842,
+        "captureOpenedAt": 3656.199999988079,
         "queued": 0,
         "inFlight": 0,
         "peakQueue": 1,
@@ -217,13 +217,13 @@
         "lastTranscript": "",
         "lastError": "",
         "lastKeywordAt": 0,
-        "lastFeedMs": 18.6,
-        "lastFeedAt": 6685.4000000059605,
-        "lastStartAt": 6122,
-        "wakeStartCount": 2,
-        "wakeFeedCount": 5,
+        "lastFeedMs": 11.4,
+        "lastFeedAt": 4021.300000011921,
+        "lastStartAt": 4178.900000035763,
+        "wakeStartCount": 3,
+        "wakeFeedCount": 4,
         "feedFailures": 0,
-        "threshold": 0.2,
+        "threshold": 0.15,
         "keywordsCount": 18,
         "chunkMs": 80,
         "useWorklet": true,
@@ -232,13 +232,13 @@
       },
       "later": {
         "visual": "speaking",
-        "framesSeen": 22,
-        "wakeFeedCount": 5
+        "framesSeen": 19,
+        "wakeFeedCount": 4
       }
     },
     {
       "name": "resumed-after-busy",
-      "atMs": 13271,
+      "atMs": 9993,
       "wake": {
         "engine": "sherpa-onnx-kws",
         "model": "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20",
@@ -251,12 +251,12 @@
         "streamReady": true,
         "ctxState": "running",
         "inRate": 16000,
-        "framesSeen": 46,
+        "framesSeen": 44,
         "lastRms": 0,
-        "lastFrameAt": 11934.90000000596,
-        "captureOpenedAt": 6103,
+        "lastFrameAt": 9130.100000023842,
+        "captureOpenedAt": 3656.199999988079,
         "queued": 0,
-        "inFlight": 1,
+        "inFlight": 0,
         "peakQueue": 1,
         "droppedFrames": 0,
         "wakeCount": 0,
@@ -264,13 +264,13 @@
         "lastTranscript": "",
         "lastError": "",
         "lastKeywordAt": 0,
-        "lastFeedMs": 18.6,
-        "lastFeedAt": 6685.4000000059605,
-        "lastStartAt": 11885.09999999404,
-        "wakeStartCount": 3,
-        "wakeFeedCount": 6,
+        "lastFeedMs": 11.4,
+        "lastFeedAt": 4021.300000011921,
+        "lastStartAt": 9172.400000035763,
+        "wakeStartCount": 4,
+        "wakeFeedCount": 4,
         "feedFailures": 0,
-        "threshold": 0.2,
+        "threshold": 0.15,
         "keywordsCount": 18,
         "chunkMs": 80,
         "useWorklet": true,
@@ -278,8 +278,8 @@
         "maxFeedFailures": 2
       },
       "later": {
-        "framesSeen": 49,
-        "wakeFeedCount": 9
+        "framesSeen": 47,
+        "wakeFeedCount": 7
       }
     }
   ],
@@ -296,7 +296,7 @@
     "noPageErrors": true
   },
   "timings": {
-    "reEnableMs": 621
+    "reEnableMs": 498
   },
-  "finishedAt": "2026-12-27T17:20:57.100Z"
+  "finishedAt": "2026-12-27T18:32:49.250Z"
 }

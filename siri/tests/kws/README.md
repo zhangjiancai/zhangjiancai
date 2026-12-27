@@ -6,7 +6,7 @@
 node --test tests\kws\kws-worker.test.mjs
 ```
 
-测试启动真实的 `src/main/services/kws.service.cjs` → `src/voice/kws-worker.mjs` → `sherpa-onnx-node` `KeywordSpotter`（与生产相同的 `models/kws/` 资产、阈值 0.20、score 2.0、单线程 CPU），按 2048 采样点（128 ms）逐块喂 16 kHz PCM16，音频直接来自 `tests/wake/fixtures`、`tests/fixtures`、`tests/voice/fixtures` 与 `tests/kws/fixtures/upstream`。
+测试启动真实的 `src/main/services/kws.service.cjs` → `src/voice/kws-worker.mjs` → `sherpa-onnx-node` `KeywordSpotter`（与生产相同的 `models/kws/` 资产、阈值 0.15（2.3.1 起；原 0.20）、score 2.0、单线程 CPU），按 2048 采样点（128 ms）逐块喂 16 kHz PCM16，音频直接来自 `tests/wake/fixtures`、`tests/fixtures`、`tests/voice/fixtures` 与 `tests/kws/fixtures/upstream`。
 
 - **正例 7 个**：`siri-hi-sapi.wav`→`siri`、`siri-open-zh.wav`→`siri`、`siri-question-zh.wav`→`siri`、`hi-siri-en.wav`→`hi_siri`、`hey-siri-open-zh.wav`→`hey_siri`、`xili-open-zh.wav`→`xili`、`active-listen-loop.wav`→`siri`。
 - **负例 16 个**：静音、旧“日本”误触夹具（单个/循环）、4 段普通中英语音和上游模型自带的 9 段中文/英文测试语音（放在 `fixtures/upstream/`）。要求 0 误唤醒。

@@ -277,10 +277,10 @@ Mock 语义要点：`ask` 90ms 后发 thinking，约 1.05–1.7s 后发 answerin
 
 **IPC 与数据流**
 
-* `window.siri.call('wakeStart', null)` → `{engine:'sherpa-onnx-kws', model:'sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20', threshold:0.2, score:2, keywordsCount:18, chunkMs:80, loadMs, ...}`。等待 KWS worker 就绪后**新建/重置**原生唤醒流；模型缺失或 worker 退出时 reject，渲染层据此回退旧 ASR。
+* `window.siri.call('wakeStart', null)` → `{engine:'sherpa-onnx-kws', model:'sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20', threshold:0.15, score:2, keywordsCount:18, chunkMs:80, loadMs, ...}`。等待 KWS worker 就绪后**新建/重置**原生唤醒流；模型缺失或 worker 退出时 reject，渲染层据此回退旧 ASR。
 * `window.siri.call('wakeFeed', { pcm, sampleRate: 16000 })` → `{type:'result', keyword, tokens, timestamps, startTime, audioMs, ms}`。`pcm` 是 16 kHz、单声道、PCM16 的 `ArrayBuffer`（帧大小 2048 采样 ≈128 ms，单块上限 4 s）；`keyword` 为空串表示本块未命中，命中时为 `@` 前的 label：`siri / hi_siri / hey_siri / xili / sirui / sili / xirui`。Renderer **严格串行**发送，一次只有一个 `wakeFeed` 在途，本地队列有界（默认 4 帧，满时丢最旧并计 `droppedFrames`）；`wakeStart` 成功前不喂音频、不抢麦克风。音频不会写到日志或离开本机。
 * 命中后 `AcousticWakeDetector` 立刻置 `holding=true`、清空队列并使在途结果失效，只发一次 `onWake({command:'', transcript:keyword, matched:keyword, keyword, source:'kws', engine})`；Renderer 通过 `window.siri.call('wakeDetected', {command:'', transcript:keyword, matchedKeyword:keyword})` 通知主进程，然后走既有“展开 → 约 0.49s 轻铃 → 铃后 200ms 耳保护 → VoiceIO 采集 → SenseVoice 转写命令 → 本地快速通道 / DSH”流程。**默认 KWS 不解析同一句里的命令。**
-* 主进程返回 `ignored` 或 `wakeDetected` reject 时 Renderer 调 `cancelHold()` 重新开始；返回 `queued:true`（飞行/relaunch 中）时保持 holding，待落地后主进程补发的 `wake` 事件再进入正常流程。思考 / 朗读 / 录音 / 正在回答期间 `setSuppressed(true)`：停止喂流、清空队列；解除后自动调用 `wakeStart` 新建流。托盘关闭“语音唤醒”时 `setEnabled(false)` 释放麦克风并置 `off`；重新开启才重新采集并 `wakeStart`。
+* 主进程返回 `ignored` 或 `wakeDetected` reject 时 Renderer 调 `cancelHold()` 重新开始；返回 `queued:true`（飞行/relaunch 中）时保持 holding，待落地后主进程补发的 `wake` 事件再进入正常流程。**2.3.1 起**：大脑 `warming / thinking`（思考气泡显示中）期间 KWS **保持 listening/feeding**，此时再出现裸唤醒会走正常 `wake` 流程，`startListening()` 负责 `cancel` 上一问并开始新采集（Barge-in）。真正会发声或展示答案的阶段（`revealing / speaking / speakPending`）、正在录音/转写、以及存在 `pendingWake / wakeActionTimer` 时才 `setSuppressed(true)`：停止喂流、清空队列；解除后自动调用 `wakeStart` 新建流（TTS 朗读期间 `wakeFeedCount` 必须冻结，防止自拾取）。托盘关闭“语音唤醒”时 `setEnabled(false)` 释放麦克风并置 `off`；重新开启才重新采集并 `wakeStart`。
 * 失败回退：KWS 类缺失/构造抛错、`wakeStart` reject、**连续两次** `wakeFeed` reject（`maxConsecutiveFeedFailures`，单次瞬时失败容忍并清零）、麦克风 track 结束，都会触发 `onError` → `app.js` 安装旧 `WakeWordDetector`、重新套用当前 config / suppression / enabled，并记 `state.wakeFallbackReason`；不弹 toast。仅漏检不会触发回退。
 
 **只读诊断**
@@ -292,4 +292,4 @@ Mock 语义要点：`ask` 90ms 后发 thinking，约 1.05–1.7s 后发 answerin
 
 **测试入口**
 
-`node --test tests/wake/kws-detector.test.mjs`（7 项纯逻辑）、`node --test tests/kws/kws-worker.test.mjs`（真实 KWS worker，7 项）、`node tests/e2e/wake.mjs`（默认 KWS；`SIRI_WAKE_E2E_MODE=legacy|fallback` 分别测强制旧 ASR 与缺 encoder 的真实故障回退）、`node tests/voice/active-listen-e2e.mjs`（`SIRI_ACTIVE_VARIANT=soft` 轻声命令）、`node tests/voice/wake-launch-e2e.mjs`、`node tests/wake/kws-state-e2e.mjs`（托盘启停 + 思考/TTS 抑制）。各脚本用独立 `.tmp` 状态目录和 `--user-data-dir`，不会碰生产 Siri。
+`node --test tests/wake/kws-detector.test.mjs`（7 项纯逻辑）、`node --test tests/kws/kws-worker.test.mjs`（真实 KWS worker，7 项）、`node tests/e2e/wake.mjs`（默认 KWS；`SIRI_WAKE_E2E_MODE=legacy|fallback` 分别测强制旧 ASR 与缺 encoder 的真实故障回退）、`node tests/voice/active-listen-e2e.mjs`（`SIRI_ACTIVE_VARIANT=soft` 轻声命令）、`node tests/voice/wake-launch-e2e.mjs`、`node tests/wake/kws-state-e2e.mjs`（托盘启停 + pending/朗读抑制）、`node tests/wake/kws-bargein-e2e.mjs`（思考中 KWS 持续喂流、裸唤醒打断并取消上一问、TTS 朗读时冻结喂流）。各脚本用独立 `.tmp` 状态目录和 `--user-data-dir`，不会碰生产 Siri。
