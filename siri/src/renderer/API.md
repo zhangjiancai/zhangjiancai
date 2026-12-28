@@ -285,7 +285,7 @@ Mock 语义要点：`ask` 90ms 后发 thinking，约 1.05–1.7s 后发 answerin
 
 **只读诊断**
 
-* `window.__siriWake.getDiagnostics()`（KWS）：`engine:'sherpa-onnx-kws'`、`model`、`enabled`、`suppressed`、`state`（`off / starting / listening / error`）、`active`、`feeding`、`holding`、`streamReady`、`ctxState`、`inRate`、`framesSeen`、`lastRms`、`lastFrameAt`、`captureOpenedAt`、`queued`、`inFlight`、`peakQueue`、`droppedFrames`、`wakeCount`、`lastKeyword`、`lastTranscript`、`lastError`、`lastKeywordAt`、`lastFeedMs`、`lastFeedAt`、`lastStartAt`、`wakeStartCount`、`wakeFeedCount`、`feedFailures`、`threshold`、`keywordsCount`、`chunkMs`、`useWorklet`、`queuedLimit`、`maxFeedFailures`。`state` 在 suppressed 时可仍为 `listening`，看 `feeding` / `holding` / `suppressed` 判断是否真的在喂音频。旧 ASR 的 `getDiagnostics()` 字段保持原样（`wakeTiming` 仅旧 ASR 有值）。
+* `window.__siriWake.getDiagnostics()`（KWS）：`engine:'sherpa-onnx-kws'`、`model`、`enabled`、`suppressed`、`state`（`off / starting / listening / error`）、`active`、`feeding`、`holding`、`streamReady`、`ctxState`、`inRate`、`framesSeen`、`lastRms`、`lastFrameAt`、`captureOpenedAt`、`queued`、`inFlight`、`peakQueue`、`droppedFrames`、`wakeCount`、`lastKeyword`、`lastTranscript`、`lastError`、`lastKeywordAt`、`lastFeedMs`、`lastFeedAt`、`lastStartAt`、`wakeStartCount`、`wakeFeedCount`、`feedFailures`、`threshold`、`keywordsCount`、`variantSet`、`profileUpdatedAt`、`chunkMs`、`useWorklet`、`queuedLimit`、`maxFeedFailures`。`state` 在 suppressed 时可仍为 `listening`，看 `feeding` / `holding` / `suppressed` 判断是否真的在喂音频。旧 ASR 的 `getDiagnostics()` 字段保持原样（`wakeTiming` 仅旧 ASR 有值）。2.4 新增的 `variantSet` / `profileUpdatedAt` 取自最近一次 `wakeStart` 的返回，用来说明当前声学流实际加载的校准 profile（未校准时 `profileUpdatedAt` 为空串）。
 * `window.__siriVoiceDiag()` 新增：`wakeEngineMode`（`kws / legacy / none`）、`wakeFallbackReason`、`wakeFallbackCount`、`wakeForceLegacy`、`wakeAckAt`、`wakeAck`、`wake`（当前 detector 的完整诊断）、`wakeTiming`（仅 legacy 有值，来自旧 detector config）。
 * `window.__siriWakeMode`：`kws / legacy-forced / legacy-fallback / legacy`。
 * 测试开关：`window.__siriForceLegacyWake = true` **必须在 app 初始化前设置**（Playwright `addInitScript` + reload），强制走旧 ASR；运行时再设不会即时生效。KWS 路径没有旧 ASR 的 `wakeTiming`（470/3800/260、89 词、20 问候只属于兜底）。
@@ -293,3 +293,113 @@ Mock 语义要点：`ask` 90ms 后发 thinking，约 1.05–1.7s 后发 answerin
 **测试入口**
 
 `node --test tests/wake/kws-detector.test.mjs`（7 项纯逻辑）、`node --test tests/kws/kws-worker.test.mjs`（真实 KWS worker，7 项）、`node tests/e2e/wake.mjs`（默认 KWS；`SIRI_WAKE_E2E_MODE=legacy|fallback` 分别测强制旧 ASR 与缺 encoder 的真实故障回退）、`node tests/voice/active-listen-e2e.mjs`（`SIRI_ACTIVE_VARIANT=soft` 轻声命令）、`node tests/voice/wake-launch-e2e.mjs`、`node tests/wake/kws-state-e2e.mjs`（托盘启停 + pending/朗读抑制）、`node tests/wake/kws-bargein-e2e.mjs`（思考中 KWS 持续喂流、裸唤醒打断并取消上一问、TTS 朗读时冻结喂流）。各脚本用独立 `.tmp` 状态目录和 `--user-data-dir`，不会碰生产 Siri。
+
+### 9.8 Siri 2.4 · 设置界面（语音唤醒自动校准 / 朗读驱动）
+
+入口：心语幕底部工具栏齿轮 `#btn-settings`（`svg use#i-gear`，`title`/`aria-label` =「Siri 设置」，`aria-haspopup="dialog"`）以及主进程事件 `{kind:'openSettings'}`。设置层是 veil 内的模态 overlay，不是新窗口。实现文件：
+
+* `services/mic-recorder.js`：真实麦克风录音器 `MicRecorder`、只给 mock/preview 的 `MockMicRecorder`、PCM 工具。
+* `services/settings-ui.js`：`SettingsUI`（可注册 section 的设置壳 + 内置「语音唤醒」「朗读驱动」两区 + 校准向导）。
+* `app.js`：模态生命周期、焦点、KWS 抑制/恢复、已保存 TTS 镜像与音量传递、首启读取；`mock.js`：无主进程时的完整设置契约；`style.css` / `index.html`：齿轮、图标、设置层与响应式。
+
+#### 9.8.1 IPC 契约（与主进程 2.4.0 实测一致）
+
+`bridge.call` 沿用 `window.siri.call`：
+
+1. **`getSettings`**（无 payload）→ `{version, wake, tts, defaults:{tts}}`。
+   * `wake`：`engine:'sherpa-onnx-kws'`、`model`、`threshold`、`variantSet`、`variantLabel`、`keywordsCount`、`updatedAt`、`rounds`、`stats`（`positivesDetected, positivesTotal, negativesFalse, negativesTotal, reward, avgLatencyMs`）、`defaultThreshold:0.15`、`ready`、`state`、`variantSets:[{id,label,keywordsCount}]`、`history`（最多 5 条摘要，可忽略）。未校准时 `threshold:0.15 / variantSet:'base' / keywordsCount:18 / rounds:0 / stats:null / updatedAt:null`。
+   * `tts`：六个已保存标量 `{mode, edgeVoice, localVoice, rate, pitchHz, volume}`，外加 `modes:[{id,label,hint}]` 与 `voices:{edge:[{id,label,locale,gender,hint?}], local:[...]}`。`mode ∈ auto|edge|local`。2.4.0 实测在线列表 **14** 个（晓晓/晓伊/云健/云希/云扬/云夏/晓北/晓妮 + 台湾晓臻/晓雨/云哲 + 粤语晓曼/晓佳/云龙）；本机 SAPI 实测 `Microsoft David Desktop`(en-US 男)、`Microsoft Zira Desktop`(en-US 女)、`Microsoft Huihui Desktop`(zh-CN 女)。**列表一律来自后端动态渲染，不在 renderer 写死。**
+   * `defaults.tts`：`{mode:'auto', edgeVoice:'zh-CN-XiaoxiaoNeural', localVoice:'Microsoft Huihui Desktop', rate:0.93, pitchHz:0, volume:1}`。
+   * 首次调用要枚举本机 SAPI 语音，可能耗时约 1–3 秒；UI 先显示「正在读取设置…」骨架。`app.js` 在 `rendererReady` 成功后异步调用一次 `refreshInitialSettings()`（只更新普通朗读所需 `state.tts` 与 `state.wakeSettings`；失败仅 `console.warn`，不弹错），所以设置层实际打开时通常是缓存后的快速响应。
+2. **`setTtsSettings`**：payload 为六个标量扁平对象 → `{ok:true, tts}`（`tts` 同 `getSettings.tts`）。成功即持久化 `state.tts`（并同步旧字段 `voiceName=edgeVoice`），并 emit `config`（`config.tts` 同值）与 `ready`。校验失败 reject 中文：`朗读驱动只能是自动、仅在线神经或本机语音。` / `所选在线音色不可用，请重新选择。` / `所选本机语音未安装，请重新选择。` / `语速需要在 0.7× 到 1.3× 之间。` / `音调需要在 -20Hz 到 20Hz 之间。` / `朗读音量需要在 0.5× 到 1.5× 之间。` 范围：`rate 0.70–1.30`（两位小数）、`pitchHz -20..20`（取整）、`volume 0.5–1.5`（两位小数）。renderer 客户端先校验一遍更友好的文案，再以后端 reject 为准。
+3. **`ttsPreview`**：`{settings?:六标量草稿, text?:string}` → `{id, audio:Uint8Array, format, engine, voice}`。不保存草稿、不受 `autoSpeak` 影响；`auto` 在线失败才回退本机、`edge` 不回退、`local` 直接 SAPI。默认文本 `'你好，我是 Siri。这是现在的朗读声音。'`。失败 reject（英文原文可能来自在线 TTS）；UI 用 `试听失败：<原因>` 做 inline 状态，并 toast「试听暂时没能响起：<原因>」。
+4. **`kwsCalibrate`**：`{positivePcm:ArrayBuffer, negativePcm:ArrayBuffer, sampleRate:16000}` → 成功 `{ok:true, applied:true, profile, message, evaluation}`。`profile` 是 main 归一化并已保存的新 profile（`rounds` 每次 +1，`updatedAt` 为本次时间）；`evaluation` 含 `positives.segments`、`negatives.segments`、`candidates`（实际试过的候选，恰好一个 `selected:true`）、`best`、`testedVariantSets`、`analyzedMs`。实测连续流 5×Siri + 3 句普通句耗时约 22–40 秒；UI 明示「正在本机逐组试听… 可能需要 20–40 秒」并轮询已用秒数。失败 reject 直接显示后端中文文案，例如「没有听到足够的「Siri」语音。…」「没有听到普通句子。…」「读普通句子时也触发了唤醒，旧设置保持不变。…」「这次没有识别到「Siri」，旧设置保持不变。…」。失败不改变旧 profile。PCM 为 16 kHz 单声道 PCM16、偶数长度，每段 0.8–25 秒；向导按正例上限 14 秒、负例上限 9 秒录音。
+5. **事件 `{kind:'openSettings'}`**：`onBridgeEvent` 调 `openSettings()`。若面板尚未展开（或自身 `openSettings` 事件早到），app 记 `state.settingsWanted=true` 并 `requestExpand()`；`openVeil()` 消费该标记后再打开设置层。真实 tray 路径由 main 先 `showOrb()/expandPanel('settings')` 再发事件；飞行中由 main 排队落地后补发。mock/测试里直接 `window.__siriDemo.emit({kind:'openSettings'})` 可走同一路径。
+6. **`config.tts`**：`handleConfig(evt)` 若 `cfg.tts` 是对象，只同步 `state.tts`（已保存标量）与 `ttsRevision`，不会覆盖 `SettingsUI` 的草稿。普通朗读 `maybeSpeak` 调用 `voice.playAudio(res.audio, {volume: clamp(state.tts.volume, 0.5, 1.5)})`；试听传草稿 `draft.volume`。`VoiceIO.playAudio(bytes, {volume=1})` 已用 WebAudio GainNode（内部限制 0.1–2）。
+
+#### 9.8.2 设置层 DOM 与可访问性
+
+* 壳：`#settings-layer`（`aria-hidden`，关闭时 `inert`）→ `#settings-panel`（`role="dialog" aria-modal="true" aria-labelledby="settings-title" tabindex="-1"`）→ `.settings-head`（`#settings-title`「Siri 设置」、`#settings-close`「关闭 Siri 设置」，title「关闭（Esc）」）→ `#settings-body`（`tabindex="-1"`，纵向滚动）。
+* 主视图由 `SettingsUI.renderMain()` 渲染 `#settings-main` 与按 `order` 排序的 `<section class="settings-section" data-section="wake|tts">`。状态：`#settings-loading`（role=status，「正在读取设置…」+ 旋转星轨 + skeleton）、`#settings-load-error`（role=alert + `#settings-retry`）。加载/界面全部文本 `textContent`/`escapeHtml`。
+* 语音唤醒区：`#wake-status-card`、`#wake-engine`（「专用声学唤醒 · 本地 KWS」）、`#wake-model`、`#wake-engine-state`、`#wake-threshold`、`#wake-keywords-count`、`#wake-variant-label`、`#wake-rounds`、`#wake-updated`、`#wake-stats`、主按钮 `#btn-calibrate`（未校准「开始校准」，已校准「重新读 Siri」，`data-settings-action="calibrate"`）。文案明确：5 遍 Siri + 两句普通话、本机逐组试听评估、命中加分/误唤醒扣分、**不是神经网络在线训练**、录音只在本机处理/不上传/不保存原音频。
+* 向导（同一 `#settings-body` 切视图，根为 `#calibration-wizard[data-cal-step]`）：`positive-ready`（`#btn-cal-pos-start`、`.settings-back`）；`positive-recording` / `negative-recording`（`#cal-progress` role=progressbar、`#cal-progress-fill`、`#cal-timer` role=timer、`#cal-meter`/`#cal-level-fill`、`#btn-cal-pos-stop`/`#btn-cal-neg-stop`「读完了」）；`negative-ready`（`#cal-positive-summary`、`#btn-cal-neg-start`）；`analyzing`（`.settings-orbit.cal-orbit` 旋转星轨 + `.cal-pulse` 五点、`#cal-analyze-hint` role=status）；`result`（`#cal-result-message`、`#cal-result-threshold`、`#cal-result-keywords`、`#cal-result-rounds`、`#cal-result-hits`、`#cal-result-false`、`#cal-result-reward`、`#cal-result-latency`、`#cal-result-note`、`#btn-cal-again`「再读一次」、`#btn-cal-finish`「完成」）；`error`（`#cal-error-message` role=alert、`#btn-cal-again`、`#btn-cal-back`）。
+* 朗读区：`#tts-mode`（select）、`#tts-mode-hint`、`#tts-voice`（select，`#tts-voice-hint`）、`#tts-rate`（range `.70–1.30` step `.01`，`#tts-rate-value` e.g. `0.93×`）、`#tts-pitch`（range `-20..20` step 1，`#tts-pitch-value` e.g. `+0 Hz`；`mode=local` 时 `disabled` 且 `#tts-pitch-hint` 说明本机不支持音调）、`#tts-volume`（range `.50–1.50` step `.05`，`#tts-volume-value` e.g. `100%`）、`#tts-dirty`（hidden，`已修改未保存`）、`#btn-tts-preview`（`aria-pressed`；文案 `试听 / 准备试听… / 停止试听`）、`#tts-preview-state`（role=status，试听状态/错误 inline）、`#btn-tts-save`（保存中… / 保存设置）、`#btn-tts-defaults`（恢复默认）、`#tts-feedback`（role=status 或 error 时 alert；`已保存` / 失败原因，`is-ok` / `is-error`）。每个 range 都同步 `aria-valuetext`。
+* 焦点与键盘：打开后焦点到 `#settings-close`，加载失败到 `#settings-retry`，向导步骤切换后到主按钮（`focusLater` 30ms）；Tab trap 在 `#settings-panel` 的 keydown 中处理；Esc 在 `window` 的 `onGlobalKeydown` 最前面处理，**优先关闭设置，不会收起心语幕或打断录音之外的聆听**。打开时 `#app`/`#veil` 加 `is-settings-open`，`.veil__head`、`#thread`、`.dock`、`#orb-stage` 置 `inert=true`；关闭恢复。`#orb-stage` 的 240×240 命中区原本会盖到设置头右上角，打开设置时额外 `.app.is-settings-open .orb-stage {pointer-events:none}`。关闭后焦点回 `#btn-settings`。点击 `#settings-layer` 自身（面板外）也请求关闭。
+
+#### 9.8.3 app 状态机与 KWS/校准联动
+
+* `state` 新增：`settingsOpen:false`、`calibrationActive:false`、`settingsWanted:false`、`wakeSettings:null`、`ttsRevision:0`、`tts:{mode:'auto',edgeVoice:'zh-CN-XiaoxiaoNeural',localVoice:'Microsoft Huihui Desktop',rate:0.93,pitchHz:0,volume:1.0}`。`let settingsUI=null`；在 `new VoiceIO(...)` 后以 `SiriSettingsUI.createSettingsUI({bridge, voice, mock: MOCK_MODE, hooks})` 实例化，并挂 `window.__siriSettingsDiag = () => settingsUI.diag()`。缺少 `SiriSettingsUI` 的旧页面不报错（设置文件缺失时齿轮无操作）。
+* `openSettings()`：未展开→`settingsWanted=true` + `requestExpand()`；已展开→取消 `cancelListening()`（VoiceIO 若在录），`settingsOpen=true`，加 class + inert，若正在朗读/试听先 `stopSpeaking({notifyMain:true})`，清 `wakeActionTimer` 但**保留 `pendingWake`**，`syncVisual()`（KWS `setSuppressed(true)` 停喂/清队列），再 `settingsUI.open()`。重复点击已打开为 no-op。
+* `closeSettings({restoreFocus=true,resumePending=true})`：先 `settingsUI.close()`（取消录音、停试听、清 timer、stale token、清草稿/结果），再清 `settingsOpen/calibrationActive/settingsWanted`、移除 class/inert、`syncVisual()`。`isBusyForWake()` 现在为 `recording|transcribing|speaking|speakPending|revealing|pendingWake|wakeActionTimer|settingsOpen|calibrationActive`（**仍不包含 thinking/warming**，保持 2.3.1 barge-in）。因此设置关闭后的 `setSuppressed(false)` 自动 `_begin()` → **新的 `wakeStart`**；main 每次 `wakeStart` 都会带当前已保存 profile，worker 仅在 threshold/variant 改变时重建 spotter。关闭后若 `pendingWake` 且面板展开，恢复它。`requestCollapse` / `finalizeCollapse` / `handleRelaunch` / `handleHidden` 先关闭设置层（不恢复焦点/不续 pending），防止残留模态或音频。Esc 的全局处理见上。
+* 校准向导使用 `bridge.call('kwsCalibrate', ...)`；成功/后端保存后立刻 `_applyWakeProfile(profile)` 更新设置内唤醒数据与 `hooks.onProfileApplied(profile,{stale})`。`stale`（用户在 analyzing 期间关闭了设置或重开新向导）时不渲染旧界面，但仍把 profile 同步到 app；若关闭后晚到 `meta.stale && !settingsOpen && wakeRuntime.mode==='kws' && state.wakeEnabled`，app 调 `wakeDetector.reset?.()`，以早于结果的旧 `wakeStart` 被作废并重建/加载新 profile。正常关闭/完成时不需要 `reset`：释放抑制的那次 `wakeStart` 已加载新 profile。成功「完成」回主视图并刷新唤醒卡，**点「完成」不自动关闭设置**；用户再按 Esc/× 后恢复监听。结果页/关闭后提示「现在可以正常喊 Siri 了」。
+* 校准状态：`SettingsUI.cal = {phase,busy,positive,negative,result,error,recorder,...}`；`setCalBusy(true/false)` 通过 hook 同步 `state.calibrationActive`，每次录音/分析用递增 token 防并发和过期回调；`cal.positive/negative` 只保留 PCM 到本次向导结束（关闭即清空），不落盘、不写日志。录音最短 600ms 客户端检查；mock 和真实 Electron 都走同一 `startRecording/stopRecording/runCalibration`。
+* TTS 草稿：`SettingsUI.settings`（后端视图）、`savedTts`、`draft` 三者分离；`isTtsDirty()` 比较六个标量；滑杆/select 任何修改立即停掉正在播放的试听、清 `ttsFeedback/previewError`，不自动保存。保存仅 `setTtsSettings(extractTtsScalars(draft))`；成功后 `settings.tts=res.tts`、`savedTts=draft=六个标量`、`ttsFeedback={type:'ok',text:'已保存'}`，`onSavedTts` 同步 app。失败保留草稿与 dirty，中文错误进入 inline（role=alert），saved/app/mock 不变。恢复默认只把 `defaults.tts` 回填草稿并标记 dirty，提示「已填入默认值，尚未保存。」，不自动保存。
+* 试听：`startPreview()` 校验草稿→`hooks.stopNarration()`（先停普通朗读）→`ttsPreview({settings:草稿,text})`→`voice.playAudio(res.audio,{volume:draft.volume})`；`previewLoading/previewActive/previewAudioStarting` 驱动按钮/状态。再点按钮/切任何控件/关闭/取消录音都会 `stopSpeech()`；`onSpeechEnd()` 调 `settingsUI.notifySpeechEnd()` 复位。任何失败在 inline 显示「试听失败：…」并 toast；不保存。`onSpeechStart/End` 照旧驱动灵珠 `speaking` 视觉。
+* `hooks`：`{onRequestClose, onSavedTts, onSettingsLoaded, onProfileApplied(profile,meta), onCalibrationActiveChange(bool), stopNarration, toast(msg,ms), announce(msg)}`；app 全部接入。`onSettingsLoaded(s)` 同步 `state.tts` 与 `state.wakeSettings`，不改 UI draft。
+* 扩展新设置：`settingsUI.registerSection({id, title, order, render})` 注册有序分区；`render()` 返回 HTML，沿用 `.settings-section`/`.settings-card`/`.settings-btn`/`data-settings-action`。内置行为在 `_onBodyClick` 的 `switch (action)` 中分派；新增自定义动作时加一个 `case`（或用 `settingsUI.body.addEventListener` 委托自己的按钮）。壳层（加载/错误/滚动/焦点/Esc/打开关闭/APP hooks）无需重写。
+
+#### 9.8.4 录音器 `window.SiriMicRecorder`
+
+导出 `{MicRecorder, MockMicRecorder, RecordingError, RecordingCancelledError, floatToPcm16, resampleLinear}`（经典脚本 + CommonJS，可单测）。
+
+* `new MicRecorder()` → `start({maxMs=14000,onProgress}) → Promise<{pcm:ArrayBuffer,sampleRate:16000,durationMs,wallMs,samples,level}>`；`stop()` 提前结束并 resolve 已录部分；`cancel(reason='录音已取消。')` 清理资源并以 `RecordingCancelledError` reject（`name='AbortError', code='RECORDING_CANCELLED'`）；`recording` getter；并发 `start()` 会先取消旧会话；`maxMs` 夹在 500–20000。使用 `getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false})` → `AudioContext({sampleRate:16000,latencyHint:'interactive'})`（不支持时用默认采样率 + `resampleLinear` 到 16k）→ `createScriptProcessor(4096,1,1)` 累计 Float32 → 每会话关闭时合并、重采样、`floatToPcm16`。错误映射 `RecordingError{code}`：权限/安全 `MIC_UNAVAILABLE`（中文提示到系统隐私设置授权）、无设备 `MIC_UNAVAILABLE`（检查麦克风连接）、占用 `MIC_UNAVAILABLE`、其他 `MIC_UNAVAILABLE`、音频环境失败 `MIC_CONTEXT`、整理失败 `RECORDING_FAILED`。结束/取消/失败统一清理 `onaudioprocess`、节点断开、`stream.getTracks().stop()`、`AudioContext.close()`、timer 与 `visibilitychange`/`pagehide`/`beforeunload` 监听。页面隐藏/离开会自动取消（promise reject），由向导显示错误并可重试。
+* `MockMicRecorder` 绝不调用 `getUserMedia`：把虚拟 14s 压成约 0.5–1s 实时（`realMs=clamp(virtualMs/14,480,950)`）但进度用虚拟时长，产生 16k PCM16 正弦数据；支持 `start/stop/cancel/onProgress`，`simulated:true`。
+* 测试注入（真实 Electron 校准不用真麦克风）：**在点击「开始读 Siri」之前**设置
+  `window.__siriSettingsTestHooks = { createRecorder({mock, kind:'positive'|'negative', maxMs}) => recorder }`。返回对象同 `MicRecorder` 接口即可（最少 `start({maxMs,onProgress})`，返回 `{pcm:ArrayBuffer|..., sampleRate:16000, durationMs>=600}`）。`SettingsUI.createRecorder()` 优先用它；否则 mock 用 `MockMicRecorder`、真实用 `MicRecorder`。不需要 initScript/reload：`createRecorder` 在每次点击开始录音时读取当前 `window`。
+
+#### 9.8.5 mock.js 的 2.4 设置契约
+
+`createMockBridge()` 新增 `getSettings / setTtsSettings / ttsPreview / kwsCalibrate`：
+
+* `getSettings` 延迟 `settingsDelay`（默认 90ms）→ `version:'2.4.0-mock'`、14 个 Edge 音色（`zh-CN-XiaoxiaoNeural` 默认等，含港台）、3 个本机音色（Huihui/Zira/David；Huihui 默认）、三种 `modes` 文案同后端、默认六标量同后端；`wake` 未校准为 `.15/base/18/rounds 0/stats null`，`variantSets` + `history`。
+* `setTtsSettings`：同后端客户端校验（中文消息）；保存六标量，约 8ms 后 `emit({kind:'config', config:{tts: ttsView()}})`；返回 `{ok:true, tts}`。
+* `ttsPreview`：校验草稿/已保存→延迟 `previewDelay`（默认 55ms）→生成**真实可解码的 16k 单声道 PCM16 WAV**（`buildMockPreviewWav`，默认 1.05s，正弦包络；local 用 245Hz，其它 330Hz）返回 `{id,audio:Uint8Array,format:'wav',engine:'mock-edge-neural'|'mock-sapi',voice}`。mock 的 `voice.playAudio` 走真实 WebAudio 解码链路，因此试听按钮、音量、onSpeechEnd/active 时序与真实环境同构。
+* `kwsCalibrate`：校验 PCM 非空/长度≥1600 bytes/sampleRate=16000→延迟 `calibrateDelay`（默认 1400ms）→第 1 轮返回 `{threshold:0.15,variantSet:'base',variantLabel:'标准 18 个发音',keywordsCount:18,rounds:1,stats:{positivesDetected:4,positivesTotal:5,negativesFalse:0,negativesTotal:2,reward:8,avgLatencyMs:62}}`，第 2 轮起返回 `prefix_sir` / `0.12` / `18 个发音 + sir 前缀` / `18` / `rounds+1` / `5/5,0/2,reward:10,58ms`；`updatedAt` 为当前 ISO，`wakeProfile` 更新、`history` 累积；构造 `evaluation`（positives/negatives segments、候选列表含 `selected:true`、best、`testedVariantSets`、`analyzedMs=calibrateDelay`）。**仅示意轮次增长，数值不是真实 backend 评分。**
+* mock 失败/时序控制（`bridge.__mock`，2.4 起 app 在 MOCK_MODE 把同一对象挂为 `window.__mock`，也在 `window.__siriDemo.mock`）：`failNext(type, message='模拟失败，请稍后再试。')`（下一次该 type 的 `call` 在 15ms 后 reject 该消息，一次性；也覆盖 `getSettings/setTtsSettings/ttsPreview/kwsCalibrate`）、`setSettingsDelay(ms)`、`setCalibrateDelay(ms)`、`setPreviewDelay(ms)`、`getTtsSettings()`、`getWakeProfile()`。原 `emit/info/setAutoSpeak/...` 保持。
+
+#### 9.8.6 诊断与测试钩子
+
+* `window.__siriSettingsDiag()` 返回：`open, view('idle'|'loading'|'load-error'|'main'|'calibrate'), loading, loadError, savedTts, draft, dirty, ttsSaving, ttsFeedback, wake{engine,model,threshold,variantSet,variantLabel,keywordsCount,updatedAt,rounds,stats,ready,state}, voiceCounts{edge,local}, calibration{phase,busy,positiveMs,negativeMs,rounds,error}, preview{loading,active,starting,error}, activeElement, focusInside`。纯只读，不暴露 PCM/录音内容。
+* `window.__siriVoiceDiag()` 末尾新增：`settingsOpen, calibrationActive, settingsWanted, ttsMode, ttsVolume, wakeProfile{threshold,variantSet,variantLabel,keywordsCount,rounds,updatedAt}`。原有字段保持不变。
+* `window.__siriWake.getDiagnostics()` 末尾新增：`variantSet, profileUpdatedAt`（见 §9.7）。
+* `window.__siriDemo`（仅 mock）新增：`mock`、`settingsUI`、`openSettings()`、`closeSettings(options)`；`snapshot()` 新增 `settingsOpen, calibrationActive, settingsView, settingsWanted, tts:{mode,edgeVoice,localVoice,rate,pitchHz,volume}`。既有字段不变。
+* `window.__siriSettingsTestHooks.createRecorder` 见 §9.8.4。
+
+#### 9.8.7 测试入口与实测结果（2026-12-28）
+
+```powershell
+# 无头 Chrome + MOCK_MODE（520×700 @1.5 与 320×640 @1.5）
+cd siri\src\renderer\.preview
+node settings-test.mjs          # 31/31；截图/JSON 写入 captures/
+node mic-recorder-test.mjs      # 8/8；Chrome fake mic 真实 getUserMedia 录制 + 取消/权限
+node test.mjs                   # 既有 57/57
+node motion-test.mjs            # 51/51（gear 加入后仍满足全部布局断言）
+node motion-bridge-test.mjs     # 11/11
+
+# 真实 Electron + 真实 main/services/KWS worker（独立 state/userData，不碰生产）
+cd siri
+$env:SIRI_E2E_TAG='voice-settings'
+node tests/e2e/settings.mjs     # 24/24；约 75–95 秒
+node --test tests/wake/wake-match.test.mjs tests/wake/wake-vad.test.mjs tests/voice/voice-vad.test.mjs tests/wake/kws-detector.test.mjs   # 27/27
+node tests/wake/kws-state-e2e.mjs       # 通过（tray 启停/suppress/resume）
+node tests/wake/kws-bargein-e2e.mjs     # 通过（思考中 feed / 打断 / TTS 冻结）
+```
+
+结果与截图（供 lead 复制进 docs/proofs）：
+
+* `.preview/captures/settings-test-results.json`：31 项逐项结果 + 错误列表；`captures/settings-520-main.png`、`settings-520-tts.png`、`settings-520-tts-preview.png`（真实 WAV mock 试听 + 音量 80% 状态）、`settings-520-cal-positive.png`、`settings-520-cal-analyzing.png`、`settings-520-cal-result.png`、`settings-520-cal-result-2.png`、`settings-520-cal-error.png`、`settings-320-main.png`、`settings-320-tts.png`、`settings-320-cal-positive.png`。0 pageerror / 0 console error。
+* `.preview/captures/mic-recorder-test-results.json`：8 项。真实（Chrome fake mic）录制得到 16 kHz PCM16 ArrayBuffer（1200ms 上限实际 1024ms/32768 bytes，前向进度、自动停、track 结束）；提前 `stop()` 256ms/8192 bytes；`cancel()` 正确 reject `AbortError/RECORDING_CANCELLED` 且 track 结束；权限拒绝映射中文 `RecordingError(MIC_UNAVAILABLE)`；`MockMicRecorder` 的 `getUserMedia` 调用次数为 0。
+* `.preview/captures/electron-settings-e2e-voice-settings/`（复制自 `.tmp/settings-e2e-voice-settings/`）：`results.json`（24 项、时间、每个 step/断言详情）、`electron-01-settings-main.png` … `electron-10-after-calibration-resumed.png`。最近一次真机/Electron 实测：齿轮打开 800ms（已缓存 getSettings；设置骨架仍在慢首读时显示）；真实 KWS 打开设置即 `suppressed:true, feeding:false, holding:true`，450ms 内 `wakeFeedCount` 冻结（14→14）而 `framesSeen` 仍增（29→33）；关设置后 19ms 内重新 `feeding:true` 且 `wakeStartCount` 1→2；真实本地 SAPI 慧慧试听耗时 9.5s（含约 5.5s 合成）→ 236416 bytes WAV，解码 4924ms，`GainNode=0.8`；保存后 UI/后端/`state.json` 回读均为 `{mode:'local',edgeVoice:'zh-CN-XiaoxiaoNeural',localVoice:'Microsoft Huihui Desktop',rate:1.08,pitchHz:4,volume:0.8}`；关闭后普通问答「现在几点了？」由真实本地 TTS 朗读（185600 bytes，解码 3866ms，`volume/GainNode=0.8`，视觉 `speaking`），随后 KWS 恢复（`wakeStartCount` 2→3）；真实校准（注入 5×Siri 12.476s + 3 句普通句 10.25s PCM）**analyzing 32.173s / 总 35.375s**，返回 `命中 5/5、误唤醒 0、阈值 0.15、base、18 个关键词、reward 10、平均 186 ms`，`getSettings.wake` 与 `state.json.kwsProfile` 已保存 `rounds:1`，关闭设置后新的 `wakeStart` 返回 `profileUpdatedAt='2026-12-28T05:27:49.345Z'` 与后端 `updatedAt` 完全一致（`wakeStartCount` 3→4），0 pageerror / 0 console error。
+* 真机说明：`tests/e2e/settings.mjs` 的 `window.__ttsProbe` 只包装 `SiriVoice.VoiceIO.prototype.playAudio` 记录 `{phase,volume,byteLength,result,gain,durationMs,visualAfter,previewActive}`，不改播放行为；本次运行使用 `--mute-audio` + `--use-fake-device-for-media-stream`（静音 WAV）+ `SIRI_AUTO_HIDE_ENABLED=0`，独立 `.tmp/settings-e2e-*-voice-settings`，只启动 `node_modules/electron`，未启动打包版/生产 Siri。
+
+#### 9.8.8 契约偏差、已知限制与注意事项
+
+* **与最初契约的差异**：实际 `voices.edge` 为 14 个（含台湾 3 + 粤语 3），`voices.local` 实测为 David/Zira/Huihui 三个；UI 完全按 `getSettings.tts.voices` 与 `modes` 动态渲染（mock 用 14+3 对应对照）。2.4.0 实际 `setTtsSettings` 的在线/本机校验文案是「请重新选择」而非最初消息里的「请换一个音色再试」；UI 只把 `Error.message` 去掉 IPC 前缀后显示，所以以后端实际中文为准（mock 用「请换一个音色再试」不参与真实断言）。
+* 2.4 新增的 `isBusyForWake()` 只加入 `settingsOpen|calibrationActive`；**不要**把 `brain warming/thinking` 加回（会破坏 2.3.1 barge-in）。设置打开强制 `busy` 的原因是要暂停 KWS，避免向导录音/试听与声学流抢麦克风、自触发。
+* `onProfileApplied({stale:true})` 晚到路径在关闭后调用 `wakeDetector.reset()`（仅 KWS 且 `wakeEnabled` 且设置已关时）；若 detector 正 `_startPromise`，`reset()` 通过 epoch 使旧流在结束后自动重建；若当时 holding（刚命中）则待 `cancelHold` 后新流会使用已保存 profile。分析中关闭设置**不会取消后端 kwsCalibrate**（它已在本机跑），只是忽略过期 UI 并最终应用 profile；原 PCM 随 settingsUI.close 清掉。关闭后若要重新校准需打开设置重新走一轮（`rounds` 由后端继续累加）。
+* 真实试听：本次真机只跑了本地 SAPI 慧慧（避免网络/服务可用性让 E2E 波动）；在线 Edge 试听走同一 `ttsPreview` 分支（`mode=auto|edge`），由后端/lead 的在线实测与单测覆盖，mock 覆盖所有 mode 的 UI/音量/停止/错误路径。真机首轮本地 SAPI 合成约 5–6 秒，试听期间按钮会停在「准备试听…」并禁用，完成后变「停止试听」；用户若在合成阶段关闭设置，token 使结果丢弃且不会播放。
+* `getSettings` 首读慢（本机枚举 SAPI）：renderer 在 `rendererReady` 后异步预读一次，因此设置层首次打开通常会快（实测 0.8s 含转场）；若后台/旧主进程无缓存或失败，仍显示「正在读取设置…」或错误重试。`getSettings` 失败不会阻塞主界面（只 console.warn）。`__siriVoiceDiag()` 的 `ttsMode/ttsVolume` 在预读完成前可能是默认 `auto/1`，打开设置后 `onSettingsLoaded` 会同步。
+* mock 的 `kwsCalibrate` 是用于 UI/截图/状态机的示例数据（第 1 轮 4/5、第 2 轮切换 prefix_sir/.12），**不是**真实评分逻辑；真实后端用 fixture 校准可得到 5/5、base/.15、reward 10、平均 186ms（视机器而定），并非固定 mock 数字。测试不要对 mock 延时/轮次结果与真实 backend 数值做同一断言。
+* 真实 Electron E2E 不依赖真人/真麦克风：校准用 `window.__siriSettingsTestHooks.createRecorder` 注入由 `tests/wake/fixtures/siri-hi-sapi.wav` 等拼出的 16k PCM（与 `tests/settings/kws-calibrate.test.mjs` 同配方）；真实麦克风录音器用 `.preview/mic-recorder-test.mjs` 的 Chrome fake mic 单独验证。真机未直接点击系统 tray 图标：验证的是真实 main→renderer `webContents.send('siri:event',{kind:'openSettings'})` 事件路径与齿轮路径；tray 菜单构建/`openSettingsFromTray()` 属于 main/lead 范围。
+* 320px 是紧凑断点（`@media (max-width:380px)`）：设置面板内缩至 9/7px，wake 指标、field-row 单列；380px 以下工具栏隐藏装饰性 sonar 且按钮只留图标（`aria-label`/`title` 保留，朗读状态图标仍切换），这是为容纳第 6 个齿轮而做的响应式取舍；520px 仍保留 sonar + 文案 + 6 控件一行（既有 layout 断言继续通过）。
+* 若以后迁移到其它 TTS 引擎或新增设置区，只需扩展 `getSettings/setTtsSettings`（或新 IPC）与 `SettingsUI.registerSection`；`#settings-main` 的 section 顺序由 `order` 决定，不要把领域逻辑塞进 `app.js` 的模态生命周期之外。

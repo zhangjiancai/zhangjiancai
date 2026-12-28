@@ -1,0 +1,277 @@
+{
+  "startedAt": "2026-12-28T05:40:17.734Z",
+  "steps": [
+    {
+      "name": "window-created",
+      "atMs": 1523,
+      "inner": [
+        240,
+        240
+      ]
+    },
+    {
+      "name": "launch-landed",
+      "atMs": 6111,
+      "inner": [
+        240,
+        240
+      ],
+      "expanded": false,
+      "visual": "idle",
+      "state": "idle",
+      "status": "静候",
+      "link": "语音就绪 · DSH 唤醒中",
+      "veil": {
+        "x": 30,
+        "y": 162,
+        "w": 185,
+        "h": 50
+      },
+      "orb": {
+        "x": 0,
+        "y": 0,
+        "w": 240,
+        "h": 240
+      },
+      "answers": [],
+      "turns": [],
+      "toast": "",
+      "inputValue": "",
+      "inputDisabled": false
+    },
+    {
+      "name": "dsh-and-stt-ready",
+      "atMs": 13262,
+      "link": "DSH 在线 · 语音就绪"
+    },
+    {
+      "name": "veil-open",
+      "atMs": 15445,
+      "inner": [
+        520,
+        700
+      ],
+      "expanded": true,
+      "visual": "idle",
+      "state": "idle",
+      "status": "静候",
+      "link": "DSH 在线 · 语音就绪",
+      "veil": {
+        "x": 24,
+        "y": 176,
+        "w": 472,
+        "h": 512
+      },
+      "orb": {
+        "x": 280,
+        "y": 0,
+        "w": 240,
+        "h": 240
+      },
+      "answers": [],
+      "turns": [],
+      "toast": "",
+      "inputValue": "",
+      "inputDisabled": false
+    },
+    {
+      "name": "local-answer",
+      "atMs": 18551,
+      "answer": "中午好，现在是 13 点 40 分。"
+    },
+    {
+      "name": "dsh-answer",
+      "atMs": 23941,
+      "answer": "杭州是西湖边的千年古都，湖光山色与数字经济交融的江南名城。",
+      "elapsedMs": 5390
+    },
+    {
+      "name": "speaking",
+      "atMs": 36840,
+      "visual": "speaking"
+    },
+    {
+      "name": "follow-up-answer",
+      "atMs": 44907,
+      "answer": "春秋两季最合适，三月到五月看春花，九月到十一月赏桂闻香、天气也舒服。夏天太热，冬天偏湿冷，节假日人又特别多，尽量避开。",
+      "elapsedMs": 1051
+    },
+    {
+      "name": "listening",
+      "atMs": 63370,
+      "link": "DSH 在线 · 语音就绪",
+      "toast": ""
+    },
+    {
+      "name": "recognizing",
+      "atMs": 65892
+    },
+    {
+      "name": "voice-answer",
+      "atMs": 68950,
+      "transcript": "中国的首都是哪里？",
+      "answer": "北京。",
+      "inputCleared": true
+    },
+    {
+      "name": "collapsed",
+      "atMs": 72909,
+      "inner": [
+        240,
+        240
+      ],
+      "expanded": false,
+      "visual": "idle",
+      "state": "idle",
+      "status": "静候",
+      "link": "DSH 在线 · 语音就绪",
+      "veil": {
+        "x": 30,
+        "y": 162,
+        "w": 185,
+        "h": 50
+      },
+      "orb": {
+        "x": 0,
+        "y": 0,
+        "w": 240,
+        "h": 240
+      },
+      "answers": [
+        "中午好，现在是 13 点 40 分。",
+        "杭州是西湖边的千年古都，湖光山色与数字经济交融的江南名城。",
+        "春秋两季最合适，三月到五月看春花，九月到十一月赏桂闻香、天气也舒服。夏天太热，冬天偏湿冷，节假日人又特别多，尽量避开。",
+        "北京。"
+      ],
+      "turns": [
+        {
+          "cls": "turn turn--user",
+          "text": "现在几点"
+        },
+        {
+          "cls": "turn turn--siri turn--complete is-past",
+          "text": "中午好，现在是 13 点 40 分。13:40 · 即答"
+        },
+        {
+          "cls": "turn turn--user",
+          "text": "用一句话介绍杭州，不超过三十个字。"
+        },
+        {
+          "cls": "turn turn--siri turn--complete is-past",
+          "text": "杭州是西湖边的千年古都，湖光山色与数字经济交融的江南名城。13:40"
+        },
+        {
+          "cls": "turn turn--user",
+          "text": "那里最适合什么时候去？"
+        },
+        {
+          "cls": "turn turn--siri turn--complete is-past",
+          "text": "春秋两季最合适，三月到五月看春花，九月到十一月赏桂闻香、天气也舒服。夏天太热，冬天偏湿冷，节假日人又特别多，尽量避开。13:41"
+        },
+        {
+          "cls": "turn turn--user",
+          "text": "中国的首都是哪里？"
+        },
+        {
+          "cls": "turn turn--siri is-current turn--complete",
+          "text": "北京。13:41"
+        }
+      ],
+      "toast": "",
+      "inputValue": "",
+      "inputDisabled": false
+    },
+    {
+      "name": "relaunched",
+      "atMs": 76844,
+      "inner": [
+        240,
+        240
+      ],
+      "expanded": false,
+      "visual": "idle",
+      "state": "idle",
+      "status": "静候",
+      "link": "DSH 在线 · 语音就绪",
+      "veil": {
+        "x": 30,
+        "y": 162,
+        "w": 185,
+        "h": 50
+      },
+      "orb": {
+        "x": 0,
+        "y": 0,
+        "w": 240,
+        "h": 240
+      },
+      "answers": [
+        "中午好，现在是 13 点 40 分。",
+        "杭州是西湖边的千年古都，湖光山色与数字经济交融的江南名城。",
+        "春秋两季最合适，三月到五月看春花，九月到十一月赏桂闻香、天气也舒服。夏天太热，冬天偏湿冷，节假日人又特别多，尽量避开。",
+        "北京。"
+      ],
+      "turns": [
+        {
+          "cls": "turn turn--user",
+          "text": "现在几点"
+        },
+        {
+          "cls": "turn turn--siri turn--complete is-past",
+          "text": "中午好，现在是 13 点 40 分。13:40 · 即答"
+        },
+        {
+          "cls": "turn turn--user",
+          "text": "用一句话介绍杭州，不超过三十个字。"
+        },
+        {
+          "cls": "turn turn--siri turn--complete is-past",
+          "text": "杭州是西湖边的千年古都，湖光山色与数字经济交融的江南名城。13:40"
+        },
+        {
+          "cls": "turn turn--user",
+          "text": "那里最适合什么时候去？"
+        },
+        {
+          "cls": "turn turn--siri turn--complete is-past",
+          "text": "春秋两季最合适，三月到五月看春花，九月到十一月赏桂闻香、天气也舒服。夏天太热，冬天偏湿冷，节假日人又特别多，尽量避开。13:41"
+        },
+        {
+          "cls": "turn turn--user",
+          "text": "中国的首都是哪里？"
+        },
+        {
+          "cls": "turn turn--siri is-current turn--complete",
+          "text": "北京。13:41"
+        }
+      ],
+      "toast": "",
+      "inputValue": "",
+      "inputDisabled": false
+    }
+  ],
+  "pageErrors": [],
+  "consoleErrors": [],
+  "shots": [
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\01-birth.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\02-flight.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\03-landed.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\04-idle-ready.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\05-veil-open.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\06-local-answer.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\07-thinking.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\08-answer-revealing.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\09-speaking.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\09b-follow-up.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\10-listening.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\11-recognizing.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\12-voice-answer.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\13-collapsed.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\14-relaunch-birth.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\15-relaunch-flight.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\16-relaunch-landed.png"
+  ],
+  "finishedAt": "2026-12-28T05:41:34.579Z",
+  "totalMs": 76844,
+  "ok": true
+}

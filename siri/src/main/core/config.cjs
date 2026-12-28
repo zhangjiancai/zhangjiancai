@@ -1,6 +1,7 @@
 'use strict'
 
 const pkg = require('../../../package.json')
+const { DEFAULT_TTS_SETTINGS } = require('./settings.cjs')
 
 /**
  * Central defaults for Siri 2.0. Timings are intentionally calm: the Start-menu
@@ -143,6 +144,9 @@ function defaultState(config) {
     motionPreset: config?.motion?.defaultPreset || DEFAULT_MOTION_PRESET,
     autoSpeak: true,
     voiceName: config.voice.defaultVoice,
+    // Siri 2.4 settings center: persisted TTS driver + wake calibration profile.
+    tts: { ...DEFAULT_TTS_SETTINGS, edgeVoice: config.voice.defaultVoice },
+    kwsProfile: null,
     wakeEnabled: config.wake.enabledByDefault,
     autoHideEnabled: true,
     anchor: null,

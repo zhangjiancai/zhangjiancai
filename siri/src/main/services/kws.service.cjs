@@ -39,6 +39,7 @@ class KwsService extends EventEmitter {
       ready: this.ready, starting: this.starting, pending: this.pending.size,
       pid: this.proc?.pid || null, model: this.info?.model || null,
       engine: this.info?.engine || null, keywordsCount: this.info?.keywordsCount ?? null,
+      threshold: this.info?.threshold ?? null, variantSet: this.info?.variantSet || null,
     }
   }
 
@@ -173,10 +174,17 @@ class KwsService extends EventEmitter {
     })
   }
 
-  async wakeStart() {
+  async wakeStart(profile = null) {
     if (!this.proc) this.start()
     await this._waitReady(this.readyTimeoutMs)
-    return this._request({ type: 'wakeStart' }, 20000)
+    const result = await this._request({ type: 'wakeStart', profile: profile || null }, 20000)
+    // wakeStart may rebuild the KeywordSpotter when the saved calibration profile
+    // changed (threshold / keyword set); keep health/info in sync for diagnostics.
+    if (this.info && result && typeof result === 'object') {
+      const { type, id, ...info } = result
+      this.info = { ...this.info, ...info }
+    }
+    return result
   }
 
   async wakeFeed(payload) {
@@ -190,6 +198,42 @@ class KwsService extends EventEmitter {
       pcm16base64: audio.toString('base64'),
       sampleRate: Number(payload?.sampleRate) || 16000,
     }, 8000)
+  }
+
+  /**
+   * On-device wake calibration. The renderer sends two raw 16 kHz PCM16 phases
+   * (five "Siri" repetitions + ordinary sentences). The KWS worker segments and
+   * scores candidate thresholds/keyword sets, returning the best safe profile;
+   * main persists it and the next wakeStart applies it. Can take ~20-40 s.
+   */
+  async calibrate(payload) {
+    if (!payload?.positivePcm) throw new Error('没有收到「Siri」校准录音，请再读一次。')
+    if (!payload?.negativePcm) throw new Error('没有收到普通句子的校准录音，请再读一次。')
+    const positive = pcmToBuffer(payload?.positivePcm)
+    const negative = pcmToBuffer(payload?.negativePcm)
+    if (!positive.length || positive.length % 2 !== 0) throw new Error('没有收到「Siri」校准录音，请再读一次。')
+    if (!negative.length || negative.length % 2 !== 0) throw new Error('没有收到普通句子的校准录音，请再读一次。')
+    if (positive.length > 16000 * 2 * 25 || negative.length > 16000 * 2 * 25) throw new Error('校准录音太长了，每段请控制在 20 秒以内。')
+    if (!this.proc) this.start()
+    await this._waitReady(this.readyTimeoutMs)
+    if (Number(payload?.sampleRate || 16000) !== 16000) throw new Error('校准录音必须是 16 kHz 单声道。')
+    const result = await this._request({
+      type: 'calibrate',
+      positivesBase64: positive.toString('base64'),
+      negativesBase64: negative.toString('base64'),
+      sampleRate: 16000,
+    }, 180000)
+    if (result && result.ok) {
+      this.log('KWS calibrated', {
+        threshold: result.profile?.threshold, variantSet: result.profile?.variantSet,
+        stats: result.profile?.stats, analyzedMs: result.evaluation?.analyzedMs,
+      })
+      this._fileLog('KWS calibrated ' + JSON.stringify({
+        threshold: result.profile?.threshold, variantSet: result.profile?.variantSet,
+        stats: result.profile?.stats, analyzedMs: result.evaluation?.analyzedMs,
+      }))
+    }
+    return result
   }
 
   _request(message, timeoutMs) {

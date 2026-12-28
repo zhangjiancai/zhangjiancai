@@ -1,4 +1,4 @@
-# Siri 2.3.1 架构
+# Siri 2.4 架构
 
 > 目标：**可扩展**（加能力不改内核）、**稳定**（每个外部依赖都可失败、可恢复）、**高效**（2.3 起默认用专用本地声学关键词检测 KWS 唤醒，旧 ASR 仅兜底；本地确定性操作毫秒级快速通道；通用问答与未命中的电脑操作交给 DSH 桌面智能体真正执行），以及**可调的从容节奏**（2.2 起动画速率四档可选、持久化、默认“很慢”）。
 
@@ -27,6 +27,8 @@
 │  · app.js：状态机、心语幕 DOM、墨入、自动隐藏计时器、键盘/可访问性                           │
 └───────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
+
+2.4 在语音与界面之上加了一层 **可扩展设置中心**（`src/renderer/services/settings-ui.js` + `src/main/core/settings.cjs`）：首批分区为「语音唤醒自动校准」与「朗读驱动」，状态分别落在 `state.json.kwsProfile` / `kwsProfileHistory` 与 `state.json.tts`，后续新增设置可按同一套分区/校验/持久化/IPC 模式扩展。
 
 所有“会坏的外部东西”（DSH、STT、KWS、TTS、技能）都在独立的服务对象 / 子进程中，内核只通过事件和窄接口与它们交互。2.3 的 KWS 与 SenseVoice 分属**两个独立进程**：既避免本机 `sherpa-onnx-node` 同进程创建两类识别器时的 `0xC0000409` 原生崩溃，也让空闲唤醒只常驻约 5.5MB 的 KWS 小模型。
 
@@ -58,6 +60,14 @@
 | `patches/siri-agent.patch.yml` | `sdk-preset` 启动补丁：新增并默认选择 `siri` 桌面智能体预设；Siri 人设 + `pwsh`/文件/搜索/联网/job 工具 |
 | `models/kws/` | 离线 KWS 模型与关键词资产：`encoder.onnx`（约 4.6MB）+ `decoder.onnx` + `joiner.onnx`（int8）+ `tokens.txt` + `keywords.txt` + `LICENSE`；Apache-2.0，共约 5.5MB，随应用打包，不需联网下载 |
 | `tests/kws/` | `kws-worker.test.mjs` 固定样本测试 + 上游负例夹具 + README：真实 `KwsService → kws-worker → KeywordSpotter` 路径 |
+| `src/main/core/settings.cjs` | 2.4 纯函数设置模型：TTS 三模式（auto/edge/local）、14 个已核实 Edge 中文音色、语速 0.70–1.30×/音调 ±20Hz/音量 0.5–1.5×、默认值与严格校验；KWS profile 归一化（阈值 0.05–0.5、base/prefix_sir 变体） |
+| `src/main/services/kws.service.cjs`（2.4） | `wakeStart(profile)` 将已保存 profile 交给 worker（配置变化才重建 spotter，2–3s）；`calibrate()` 传两段 PCM 并等待 180s；日志记录 `KWS calibrated` |
+| `src/voice/kws-worker.mjs`（2.4） | 在独立进程内新增 `calibrate`：能量 VAD 分段、候选（base 18 发音 × 5 阈值，必要时 prefix_sir 19 发音）按奖励评估、只选 0 误唤醒且命中≥50% 的配置；按 profile 懒重建 KeywordSpotter；音频不写盘 |
+| `src/voice/list-sapi-voices.ps1` | ASCII PowerShell 枚举已启用 Windows System.Speech 声音（SpeechService 缓存） |
+| `src/renderer/services/settings-ui.js` | 可注册分区的 Siri 设置壳：唤醒状态卡/三步校准向导、TTS 草稿/试听/保存/恢复默认、焦点与 Esc 处理、诊断与测试 recorder hook |
+| `src/renderer/services/mic-recorder.js` | 16 kHz PCM16 录音器（getUserMedia + AudioContext + ScriptProcessor；进度/能量、提前 stop、cancel 清理、中文错误映射）+ MockMicRecorder |
+| `tests/settings/` | 后端单测：`tts-settings.test.mjs`（8 项）、`kws-calibrate.test.mjs`（5 项：合成 5×Siri+3 句普通句、评分、阈值 0.15、profile 应用、错误 PCM） |
+| `tests/e2e/settings.mjs` | 真实 Electron 设置 E2E（24 项）：KWS 暂停/恢复、TTS 草稿/试听/保存/普通朗读、主进程 openSettings 事件、真实校准→profile→新 wakeStart；独立 state/tag |
 | `config` | 所有可调参数在 `src/main/core/config.cjs` 与 `%APPDATA%\Siri\state.json`，环境变量可覆盖测试值 |
 
 **日志文件（`%APPDATA%\Siri\logs\`）**
@@ -139,11 +149,15 @@
 - **抑制窗口（2.3.1）**：正在录音 / 转写、展示或朗读答案（`revealing` / `speaking` / `speakPending`）、尚未执行的唤醒命令（`pendingWake` / `wakeActionTimer`）期间 `setSuppressed(true)`：停止喂流、清空队列；解除后 KWS 自动调用 `wakeStart` 新建原生流再喂帧，旧 ASR 兜底走自身的短冷却。**大脑 `warming/thinking`（显示思考气泡但尚未发声）期间不再抑制**：KWS 继续喂流，用户此时喊 Siri 会打断并 `cancel` 上一问（`kws-bargein-e2e` 实测：思考中 `wakeFeedCount` +9/1.1s，裸唤醒进入录音、原问题无回答）。TTS 朗读期间 `wakeFeedCount` 冻结（实测 51→51），仅 `framesSeen` 增长；TTS/展示结束后 `wakeStartCount` 递增并恢复喂流，silence 夹具全程无误唤醒。
 - 隐藏时唤醒检测继续监听（窗口透明度 0、页面仍可见），灵珠 rAF 停止省电；唤醒后恢复。隐私 / 开关：托盘「语音唤醒『Siri』」可随时关闭，立即释放麦克风并持久化；DOCK 亮灯状态不依赖麦克风。麦克风权限只授予 Siri 自己的页面（主进程 permission handler 白名单）。
 
+- **2.4 个人 profile 与自动校准**：`state.json.kwsProfile` 存 `{threshold, variantSet, updatedAt, rounds, stats}`（默认 0.15 / `base` 18 发音；可选 `prefix_sir` 19 发音）。`main` 每次 `wakeStart` 传入已保存 profile；`kws-worker` 在签名（变体+阈值）变化时重建 spotter 并返回新 `threshold/variantSet/profileUpdatedAt`，测试与真机都核对过 `profileUpdatedAt == updatedAt`。`kwsCalibrate` 在 KWS worker 内同步完成：20ms RMS 帧自适应底噪切段（合并 ≤0.34s 停顿、至少 120ms 语音、100ms 边距）→ 5 个阈值 × base（若命中率 <80% 或没有安全候选，再追加 prefix_sir）→ 每候选按 128ms 分块重置流评估 → 命中段数×2 − 误唤醒×4 − 额外命中×1 的奖励；只保留 0 误唤醒候选；平局按命中多、误唤醒少、额外命中少、阈值靠近当前默认、base 优先生成最佳。命中<50%、普通句误唤醒、无语音都会拒绝并保留旧 profile；每次成功 main 写 state 并 `rounds+1`、追加 history。快速路径实测约 17–32s（取决于机器负载/录音长度），必要时最慢约 40s。原始 PCM 不落盘。**这是奖励评估的本地网格搜索，不是神经网络 RL / 声纹识别。** 2.3.1 的思考中可唤醒（warming/thinking 保持 feeding；TTS/reveal 仍抑制）保持不变，设置打开/校准录音时也暂停喂流。
+
 ### 5.2 主动聆听与朗读
 
 - `VoiceIO`（voice.js）沿用已验证的 AudioWorklet PCM 采集；更灵敏的自适应 VAD：门限约 `max(0.008, 底噪×2.2+0.0015)`、起音约 40–60ms、约 0.9s 静音自动收尾、9s 无语音提示、最长 16s；16k PCM 完整交给 SenseVoice（不固定裁掉开头）。
 - TTS 在 `SpeechService` 中合成，返回 `Uint8Array` 给渲染层，用 WebAudio `decodeAudioData` 播放；`AnalyserNode` 驱动灵珠搏动和底部声纹。主进程不直接播放，方便随时打断与功率反馈。
 - 朗读失败（网络+本机都失败）只 toast 提示，文字保留。
+
+- **2.4 朗读驱动设置**：`state.json.tts` 默认 `{mode:'auto', edgeVoice:'zh-CN-XiaoxiaoNeural', localVoice:'Microsoft Huihui Desktop', rate:0.93, pitchHz:0, volume:1.0}`。`SpeechService.synthesize(payload,{autoSpeak,ttsSettings})` 把 `mode` 映射到 `tts.mjs`：`auto` 在线 + 失败回退本机；`edge` 在线且 `fallback:false`（失败不朗读、不再降级慧慧）；`local` 直接 `offline:true` 走 System.Speech 选 `localVoice`。音调以 `formatEdgePitch(pitchHz)`（如 `+2Hz`）传 Edge，本机模式忽略；语速 0.70–1.30×；音量不进合成，由 Renderer `VoiceIO.playAudio(bytes,{volume})` 的 GainNode（0.1–2 clamp）作用于普通朗读与试听。`ttsPreview` 用草稿设置合成（`force:true` 绕过 autoSpeak），`setTtsSettings` 严格校验并保存 + emitConfig；`listLocalVoices()` 用 `list-sapi-voices.ps1` 枚举并缓存（本机：David/Zira/Huihui）。旧 state 无 `tts` 时 boot 用 `voiceName` 生成默认；`publicConfig().tts` 同步。Edge 超时/失败在 `edge` 模式直接报错，`auto` 才回退；默认仍 auto。系统默认输出设备/Remote Audio 不由此设置改变。
 
 ## 6. 自动隐藏状态机（Renderer 驱动，主进程提供透明度与命中控制）
 
@@ -194,13 +208,22 @@
 - 应用发现：启动时后台预热 `Get-StartApps` 缓存（约 600ms 后，在空闲时运行）；常见内置应用有已验证的静态 AUMID 兜底。找不到/不确定时让渡给 DSH，而不是本地给终点答复。真机“打开微信”可能依本机 StartApps 是否有 `Weixin` 条目而由本地或 DSH 完成。
 - 扩展方式见 `docs/SKILLS.md`：把 `*.skill.cjs` 放到 `%APPDATA%\Siri\skills\` 或 `src/skills/`，无需改内核。
 
+## 8.1 Siri 2.4 设置中心（可扩展设置层）
+
+- **入口**：心语幕底栏齿轮 `#btn-settings`（「Siri 设置」）或托盘菜单「Siri 设置…」。托盘调用 `openSettingsFromTray()`：若窗口在起飞中则 `pendingOpenSettings=true`，落地后 `showOrb()` → `expandPanel('settings')` → 发送 `{kind:'openSettings'}`；否则立即。Renderer `openSettings()` 在 veil 内打开设置层并暂停 KWS（`isBusyForWake` 含 `settingsOpen / calibrationActive`），关闭时重算抑制并触发新的 `wakeStart`（新 profile）。Modal 焦点管理：打开记下原焦点、Tab 循环、Esc 只关设置、关闭回齿轮；设置打开时 `orb-stage` inert 且 pointer-events none，避免抢占点击；自动隐藏计时器在设置打开期间不生效。
+- **设置壳**：`SettingsUI` 定义可注册分区（`registerSection`/当前 wake + tts），统一负责加载 `getSettings`（首次约 2–3s 枚举本机语音，显示骨架/错误态）、保存草稿、保存/试听状态、Toast/反馈、防重复、清理。新增设置建议：settings.cjs 加默认值与校验 → state/defaultState/boot 归一化 → main IPC + emitConfig → settings-ui registerSection（或独立 JS 分区）→ mock.js 对齐 → 预览/E2E → API.md/DESIGN.md。这样加设置不需要重写壳层或唤醒/语音核心。
+- **唤醒分区**：状态卡 + 三步向导见 §5.1；录音器 `MicRecorder` 以 getUserMedia（echoCancellation/noiseSuppression/autoGainControl）+ AudioContext(16000) + ScriptProcessor(4096) 得 PCM16，实时更新进度/能量，支持提前「读完了」/取消/关闭清理；错误映射中文。发送 `kwsCalibrate({positivePcm,negativePcm,sampleRate:16000})`（ArrayBuffer）；分析中禁用重复提交、显示已用秒数。成功显示 `stats`（命中/总段、误唤醒 0、评价分、平均延迟 ms、轮次、阈值/关键词/变体），并刷新状态卡；「完成」只回设置主视图，仍需 Esc/× 关闭设置才恢复 KWS。失败保留旧 profile，显示 worker/main 的中文原因，可重试；迟到结果用 token/epoch 丢弃，若后端已落盘新 profile，app 收到 stale 标记时会 reset KWS 以刷新。
+- **朗读分区**：按 `modes/voices` 动态渲染；草稿 state 与已保存 `state.tts` 分离（未保存标记）；切 mode 时音色列表切到 Edge/本机且保留两边选择；`rate/pitchHz/volume` 滑杆显示数值；local 时禁用音调并给说明。试听调用 `ttsPreview({settings:draft,text})` → `voice.playAudio(res.audio,{volume:draft.volume})`；失败显示中文提示（保留 tts.mjs 细节可选）；试听不影响 autoSpeak 或保存状态；关闭/收起停止试听。保存调用 `setTtsSettings(draft)`，用返回值更新已保存；恢复默认用 `defaults.tts` 回填草稿不自动保存。普通朗读 `maybeSpeak` 用已保存的 `state.tts.volume` 传 GainNode；`speak` IPC 用 savedTtsSettings。
+- **状态与校验**：见 `src/main/core/settings.cjs`（纯函数，Node 单测 8 项）；主进程 `settings.cjs` 校验失败会抛中文消息经 IPC reject；`publicConfig().tts` 与 `info().kwsThreshold/kwsVariantSet/kwsCalibratedAt` 提供诊断；不把原始人声或设置写入日志。
+
 ## 9. IPC 合约（preload `window.siri`）
 
-动作（renderer → main `call`）：`bootstrap`、`rendererReady`、`expand`、`collapse`、`ask`、`cancel`、`newSession`、`retryBrain`、`transcribe`、`wakeStart`、`wakeFeed`、`speak`、`stopSpeech`、`setAutoSpeak`、`setWakeEnabled`、`setAutoHideEnabled`、`setMotionPreset`、`setHitRegions`、`dragStart`、`dragEnd`、`wakeDetected`、`wakeError`、`hideOrb`、`getStatus`、`relaunch`、`openDock`、`quit`。
+动作（renderer → main `call`）：`bootstrap`、`rendererReady`、`expand`、`collapse`、`ask`、`cancel`、`newSession`、`retryBrain`、`transcribe`、`wakeStart`、`wakeFeed`、`speak`、`stopSpeech`、`setAutoSpeak`、`setWakeEnabled`、`setAutoHideEnabled`、`setMotionPreset`、`setHitRegions`、`dragStart`、`dragEnd`、`wakeDetected`、`wakeError`、`hideOrb`、`getStatus`、`relaunch`、`openDock`、`quit`、**`getSettings`、`setTtsSettings`、`ttsPreview`、`kwsCalibrate`**。
 
-事件（main → renderer）：`ready`、`status`、`answer`、`error`、`expand`、`collapse`、`wake`、`hidden`、`relaunch`、`landed`、`pointer`、`drag`、`config`、`stopSpeech`、`brainReady`、`sttReady`、`cancelled`。
+事件（main → renderer）：`ready`、`status`、`answer`、`error`、`expand`、`collapse`、`wake`、`hidden`、`relaunch`、`landed`、`pointer`、`drag`、`config`、`stopSpeech`、`brainReady`、`sttReady`、`cancelled`、**`openSettings`**（2.4）。
 
 - `bootstrap` 额外包含 `hidden`、`launching`、`timing`；`config` 事件携带 `publicConfig()`（含 `motion` 预设/倍率、已缩放的动效时长、wake 词表与所有自动隐藏时长）。主进程 `info()` 增加 `kws`（ready 布尔）、`kwsModel`（`sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20`）与 `kwsState`（`ready / warming / offline`）；`wakeStart` 返回模型与阈值信息（`engine/model/threshold/keywordsCount/chunkMs/loadMs`），`wakeFeed` 返回 `{keyword, tokens, timestamps, startTime, audioMs, ms}`。Renderer 的 IPC、诊断字段与测试开关见 `src/renderer/API.md`。
+- **2.4 设置 IPC**：`getSettings` → `{version, wake, tts, defaults:{tts}}`（`wake` 含 engine/model/threshold/variantSet/variantLabel/keywordsCount/updatedAt/rounds/stats/defaultThreshold/ready/state/variantSets/history；`tts` 含 mode/edgeVoice/localVoice/rate/pitchHz/volume/modes/voices:{edge,local}；本地枚举首次约 2.7s 并缓存）；`setTtsSettings(flat draft)` → 校验（中文报错）→ 写 state.tts/voiceName → emitConfig → `{ok,tts}`；`ttsPreview({settings?,text?})` → `{id,audio,format,engine,voice}`（force 试听，不改 state）；`kwsCalibrate({positivePcm,negativePcm,sampleRate})` → 调用 `kwsSvc.calibrate()`，成功后由 main 生成 profile（rounds+1/updatedAt）写 state.kwsProfile/kwsProfileHistory，返回 `{ok,applied,profile,message,evaluation}`，失败 reject 中文（保留旧 profile）；`wakeStart` 无 payload 时 main 自动带 `savedKwsProfile()`；`speak` 用 `savedTtsSettings()`；`setTtsSettings`/`setWakeEnabled` 等 emit config 时 `publicConfig().tts` 同步。完整字段/错误文案见 `src/renderer/API.md` §9.8 与 Siri README 2.4。
 - 所有字段与语义见 `src/renderer/API.md`；改契约时同步该文档与 `preload.cjs` / `main.cjs`。
 
 ## 10. 扩展点与路线
@@ -222,6 +245,8 @@
 - 问题与回答按现有 DSH 账号配置发送给 DeepSeek。Siri 的 DSH 会话使用启动补丁新增的 `siri` 桌面智能体预设：人设为 Siri，工具严格限为 `pwsh`、`read`/`write`/`edit`/`apply_patch`/`read_image`、`glob`/`grep`、`job_list`/`job_output`/`job_kill`、`web_search`/`web_fetch`，不挂子代理、插件管理、计划任务或对话问答工具。`src/brain.mjs` 以 `DSH_PERMISSION_MODE=danger-full-access` 启动子进程（新会话 `sandbox: danger-full-access`、`approval: never`），否则无人值守的语音助手会被审批提示卡住。这是**真实的电脑操作权限，不是只读沙箱**；能唤醒 Siri 的声音都可能触发请求。安全靠：Siri 人设要求只做用户要求的事、删除/覆盖/关机/卸载等破坏性操作需复述并等用户下一条明确确认、不执行无关命令；本机可信环境使用，可用托盘关掉语音唤醒或用 DOCK 总开关退出。提示约束不等于系统级封闭。
 - 本地技能侧：所有本机启动/锁屏/关闭都经技能注册表；技能无法直接执行任意 shell 字符串（`openUri` 仅 http/https；appId 校验字符集；关闭仅白名单进程）。DSH 工具调用不走本地白名单，由模型按人设与 DSH 规则决定并执行。
 - 不向日志写入麦克风音频；日志只含事件、耗时与错误。
+
+- **2.4 设置隐私**：校准录音（正例 5×Siri、负例普通句）只存在 Renderer 内存并作为 IPC ArrayBuffer 发给本机 KWS worker；worker 只在内存中分段/评分，**不写录音文件、不上传**；落盘仅 `state.json.kwsProfile`（阈值/变体/统计/时间）与 `kwsProfileHistory`。设置失败/关闭/取消时 Renderer 停 tracks、关 AudioContext、清定时器与队列。`setTtsSettings` 只允许 14 个白名单在线音色、已枚举本机音色、固定范围数值；`localVoice` 经 Pattern 校验后才进 `speak-fallback.ps1` 参数；`ttsPreview` 文本截断 200 字；无任何 API key 或网络上传自建服务（仅 msedge-tts 在线合成请求照旧）。DOCK 不读取/不修改 tts/kwsProfile。
 
 ## 12. 测试矩阵（可复跑）
 
@@ -246,4 +271,13 @@
 | 打包版 | `node tests/e2e/packaged.mjs`、`node tests/e2e/packaged-kws.mjs` | 打包 exe **2.3.1** 的 DSH、朗读、语音问答；打包版真实 KWS 加载 `resources/app/models/kws/`、KWS ready 写入 `kws.log`、声学唤醒→轻铃→采集「现在几点了？」→本地 time 作答（启动到 listening 1774ms、距「Siri.」说完约 +401ms、ack 13ms、chime 490ms、guard 205ms、onWake→开麦 717ms；阈值 0.15） |
 | 大脑/语音/渲染/DOCK | 各目录 README 中命令 | DSH SDK 边界、TTS 回退、Canvas/交互回归、DOCK 29 项 |
 
+| 设置模型 / 校验（2.4） | `node --test tests/settings/tts-settings.test.mjs` | **8/8**：默认与旧 state 升级；3 模式 + 14 Edge 中文音色 + 本机音色列表；严格校验中文报错（模式/在线音色/本机音色/语速/音调/音量）；部分更新合并与取整；KWS profile 阈值/变体/统计/轮次归一化；defaultState/buildConfig 新字段 |
+| KWS 自动校准后端（2.4） | `node --test tests/settings/kws-calibrate.test.mjs` | **5/5**（约 29s）：KwsService→worker 对 5×Siri（1s 间隔）+3 句普通句合成 PCM 自动切 5 段 / ≥3 段；base×5 阈值全部 5/5、0 误唤醒、reward 10，平局选 0.15；返回 profile/keywordsFile（无 # 注释）；`wakeStart(profile)` 应用并更新 profileUpdatedAt；切 prefix_sir/.20 重建 19 关键词；恢复 base/.15；静音/缺普通句/空/超长/错误采样率拒绝且 KWS 仍健康 |
+| 设置预览 / 录音器（2.4） | `node src/renderer/.preview/settings-test.mjs`、`mic-recorder-test.mjs` | **31/31**（打开/关闭/Esc/焦点、唤醒卡、校准正向+错误/重试/再校准、TTS 三模式/音色/滑杆/未保存/试听/保存/恢复默认、320px 无溢出、0 pageerror）；**8/8**（Chrome 假麦克风真实 getUserMedia 16k PCM16 约 1024ms/32768 bytes、提前 stop、cancel 清理、权限拒绝中文、MockMicRecorder 不调用 getUserMedia）；旧预览 57/57、motion 51/51、bridge 11/11 同时通过 |
+| 设置真机 E2E（2.4） | `node tests/e2e/settings.mjs`（`SIRI_E2E_TAG=...`） | **24/24**（约 47s；独立 .tmp）：真实 getSettings 14 Edge+3 本机；齿轮→设置层 604ms；设置打开后 KWS 暂停冻结 feed；本地慧慧 ttsPreview→VoiceIO GainNode 0.8；保存 tts 三处一致；关闭后普通时间问答真实朗读，随后 KWS 恢复；main openSettings 事件；真实校准向导（注入 5×Siri 12.476s + 3 句普通句 10.25s）analyzing 16.803s（总 19.388s；另一次 32.17s）→5/5/0/.15/base/18/reward+10/186ms/rounds 1；kwsProfile 写入 state；关闭后新 wakeStart 8ms 内带同 profileUpdatedAt；0 页面/控制台错误 |
+| 受影响 E2E 回归（2.4） | `wake.mjs`、`active-listen-e2e.mjs`（normal/soft）、`wake-launch-e2e.mjs`、`wake-launch-main.mjs`、`kws-state-e2e.mjs`、`kws-bargein-e2e.mjs`、`autohide.mjs`、`full.mjs`、`motion.mjs`、`memory.mjs` | 全部 **ok**：KWS 默认阈值 .15，capture→关键词 2097ms/+368ms、ack38、chime490、guard202；normal/soft +323/+325ms；launch e2e 9715ms/106ms；bargein feed +10、TTS 冻结 59→59；autohide 3372ms/总空闲 6747ms；full 77.7s；memory 80.2s；0 pageerror；结果 `docs/proofs/regress-2.4-*.json` |
+| 打包版（2.4） | `node tests/e2e/packaged-kws.mjs`、`packaged.mjs`、`packaged-settings.mjs` | Siri.exe **2.4.0**，378.3MB，设置脚本/资产随包：packaged-kws 启动到 listening 1752ms、capture→关键词 2095ms/+366ms/ack40/chime490/guard205/开麦718ms；packaged 基础 ok；packaged-settings **ok**（真实打包 main：getSettings 2.4.0、14 Edge+3 真实本机、默认 wake .15/18/base；setTtsSettings edge/云希/1.05×/+2Hz/110% 写 state 并回读；Esc 只关设置、KWS 恢复；0 错误） |
+| DOCK 线上（2.4） | 同 2.0–2.3.1 的 DOCK API/Chrome 检查 | DOCK 29/29；仅重启 DSH-Personal-Portal，health 2.0.0，10/10/28，Chrome 0 错误，Siri 卡含 `Siri 设置`/`自动校准`/`朗读驱动` 文案，截图/结果更新；Siri.exe 2.4.0 5 进程、task Running、静默 autostart +1，KWS ready loadMs 2995（threshold .15/18，kws.log 1791 bytes），brain 握手 10010ms；siri.launch `delay:70+duration:6080`（05:47:12.608→05:47:18.764Z），state session/motion slow/wake true 保留；旧 state 自动补 tts 默认与 kwsProfile:null |
+
 > **2.3.1 验收（2026-12-28）**：在 2.3.0 全部通过的基础上，2.3.1 把 KWS 阈值从 0.20 降到 **0.15**（关键词表仍 18 变体），并允许在大脑思考时继续听唤醒词、可打断上一问；TTS 朗读/展示答案期间仍抑制防自拾取。真实用户声音（5 次「Siri」、5 句普通问句，37.4s）生产式连续流：旧 0.20 命中 **3/5**，新 0.15 命中 **4/5**（第 5 次仍漏），16 固定负例 + 6 段同录音非唤醒片段 0 误唤醒（`docs/proofs/kws-user-voice-calibration.json`，原始人声不入库）。重测：KWS worker **7/7**（0.15）、detector **7/7**、默认 KWS E2E（阈值 0.15、captureOpen→keyword 2096ms、距 Siri 说完 +367ms、ack 30ms、chime 490ms、guard 202ms、onWake→开麦 724ms）、`kws-state-e2e` **ok**、新增 `kws-bargein-e2e` **ok**（思考中 feeding、裸唤醒打断取消原问题、TTS 冻结 51→51、结束后恢复）、`packaged`/`packaged-kws` **ok**（Siri.exe **2.3.1**，378.1 MB，启动到 listening 1774ms，距 Siri 说完 +401ms）。DOCK 与线上以 `docs/proofs/README.md` 和 Siri README 的 2.3.1 记录为准。固定样本与单人校准结果不能外推为任意口音 / 噪声 / 远场 100% 准确；第 5 次样本仍漏，需继续用真实使用反馈校准。
+> **2.4 验收（2026-12-28）**：设置中心（唤醒自动校准/重新读 Siri + 朗读驱动设置）已完成并上线 **Siri 2.4.0**。后端单测 13/13、KWS worker 7/7、旧唤醒 27/27、预览设置 31/31、录音器 8/8、旧预览 57/51/11；设置真机 E2E 24/24；受影响 E2E（wake/active 正常+轻声/launch-e2e+main/kws-state/bargein/autohide/full/motion/memory）全部 ok；打包版 2.4.0（378.3MB）的 KWS、基础与设置三项 E2E 全 ok（启动到 listening 1752ms、capture→关键词 2095ms/+366ms；打包版 getSettings 14+3 本机、TTS 保存与回读、Esc 关设置后 KWS 恢复）；DOCK 29/29、线上 2.0.0 / 10/10/28 / Chrome 0 错误，Siri 2.4.0 运行 5 进程 + KWS ready 2995ms + brain 握手 10010ms，单实例唤出。**边界**：校准是本地奖励评估搜索而非神经网络 RL/声纹；原始人声只在本机内存、不写盘不入库；真人麦克风向导在线上由用户自行发起（真机 E2E 用测试录音器注入 PCM，真实录音器由 Chrome 假麦克风覆盖）；默认自动 TTS 仍可能回退本机慧慧，避机械声选「仅在线神经」或换神经音色，但需联网；系统默认输出 Remote Audio 未变。证据 `docs/proofs/README.md` 的 2.4 节与 Siri README 2.4 验收表。

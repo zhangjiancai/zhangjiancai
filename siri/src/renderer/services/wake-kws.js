@@ -177,6 +177,8 @@
         feedFailures: this._feedFailures,
         threshold: this.threshold,
         keywordsCount: this.keywordsCount,
+        variantSet: this.variantSet || '',
+        profileUpdatedAt: this.profileUpdatedAt || '',
         chunkMs: this.chunkMs,
         useWorklet: this.useWorklet,
         queuedLimit: this.config.maxQueueFrames,
@@ -347,6 +349,8 @@
           if (Number.isFinite(Number(info.threshold))) this.threshold = Number(info.threshold)
           if (Number.isFinite(Number(info.keywordsCount))) this.keywordsCount = Number(info.keywordsCount)
           if (Number.isFinite(Number(info.chunkMs))) this.chunkMs = Number(info.chunkMs)
+          if (typeof info.variantSet === 'string') this.variantSet = info.variantSet
+          if (typeof info.profileUpdatedAt === 'string') this.profileUpdatedAt = info.profileUpdatedAt
         }
 
         let capture = this.capture

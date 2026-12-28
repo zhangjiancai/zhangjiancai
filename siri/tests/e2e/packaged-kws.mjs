@@ -156,7 +156,7 @@ try {
   const kwsLog = readLog('kws.log')
   report.packagedInfo = await page.evaluate(() => window.siri.call('getStatus'))
   report.logEvidence = {
-    mainHasVersion231: /=== Siri 2\.3\.1 starting/.test(mainLog),
+    mainHasVersion240: /=== Siri 2\.4\.0 starting/.test(mainLog),
     mainHasKwsReady: /KWS ready/.test(mainLog),
     kwsLogBytes: kwsLog.length,
     kwsLogHasReady: /KWS ready/.test(kwsLog),
@@ -164,7 +164,7 @@ try {
   }
   const bundledOk = ['encoder.onnx', 'decoder.onnx', 'joiner.onnx', 'tokens.txt', 'keywords.txt', 'LICENSE'].every(name => report.bundled[name] > 0)
   report.assertions = {
-    packagedIsSiri231: report.packaged.isPackaged === true && report.packaged.version === '2.3.1' && /Siri-win32-x64[\\/]resources[\\/]app/.test(report.packaged.appPath),
+    packagedIsSiri240: report.packaged.isPackaged === true && report.packaged.version === '2.4.0' && /Siri-win32-x64[\\/]resources[\\/]app/.test(report.packaged.appPath),
     bundledKwsModelPresent: bundledOk,
     mainInfoKwsReady: report.packagedInfo?.kws === true && /sherpa-onnx-kws/.test(report.packagedInfo?.kwsModel || '') && report.packagedInfo?.kwsState === 'ready',
     kwsLogReady: report.logEvidence.mainHasKwsReady && report.logEvidence.kwsLogHasReady,

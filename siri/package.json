@@ -1,9 +1,9 @@
 {
   "name": "siri",
   "productName": "Siri",
-  "version": "2.3.1",
+  "version": "2.4.0",
   "private": true,
-  "description": "Siri 2.3 — an extensible voice-first desktop assistant powered by DeepSeek Harness, with dedicated on-device acoustic wake-word detection.",
+  "description": "Siri 2.4 — an extensible voice-first desktop assistant powered by DeepSeek Harness, with dedicated on-device acoustic wake-word calibration and selectable TTS drivers.",
   "main": "src/main.cjs",
   "license": "MIT",
   "scripts": {
@@ -14,6 +14,7 @@
     "test:voice": "node tests/voice/voice-test.mjs",
     "test:wake": "node --test \"tests/wake/*.test.mjs\" \"tests/voice/voice-vad.test.mjs\"",
     "test:kws": "node --test tests/kws/kws-worker.test.mjs",
+    "test:settings": "node --test \"tests/settings/*.test.mjs\"",
     "test:skills": "node --test \"tests/skills/*.test.mjs\"",
     "test:e2e": "node tests/e2e/full.mjs",
     "test:wake:e2e": "node tests/e2e/wake.mjs",

@@ -1,0 +1,218 @@
+{
+  "generatedAt": "2026-12-28T05:36:21.042Z",
+  "browser": "Google Chrome headless",
+  "mode": "MOCK_MODE file://",
+  "viewports": [
+    "520x700@1.5",
+    "320x640@1.5"
+  ],
+  "summary": {
+    "total": 31,
+    "passed": 31,
+    "failed": 0
+  },
+  "results": [
+    {
+      "name": "gear: 6 dock controls fit on one line, ≥1px gaps, inside row; title/aria/i-gear present",
+      "ok": true,
+      "detail": "{\"gaps\":[6,2,1,1,1],\"spread\":1.5,\"gear\":{\"s\":\"#btn-settings\",\"left\":389.6,\"right\":416.6,\"top\":581.4,\"bottom\":608.4,\"w\":27,\"h\":27}}"
+    },
+    {
+      "name": "open: loading “正在读取设置…” + is-settings-open + head/thread/dock inert + focus on close",
+      "ok": true,
+      "detail": "{\"view\":\"loading\",\"active\":\"settings-close\",\"text\":\"正在读取设置… 正在查看已安装的语音与当前的唤醒配置。\"}"
+    },
+    {
+      "name": "main: 语音唤醒 + 朗读驱动 render; panel inside 520×700; vertical scroll; no horizontal overflow; focus inside",
+      "ok": true,
+      "detail": "{\"panel\":{\"left\":38,\"right\":484,\"top\":190,\"bottom\":676,\"width\":446,\"height\":486},\"body\":[444,444,967,408],\"focus\":\"settings-close\"}"
+    },
+    {
+      "name": "wake card default: 0.15 / 18 个发音 / 尚未校准 / 引擎已就绪 / 开始校准 / 尚未评估",
+      "ok": true,
+      "detail": "{\"threshold\":\"0.15\",\"keywords\":\"18 个发音\",\"rounds\":\"尚未开始\",\"button\":\"开始校准\",\"voices\":{\"edge\":14,\"local\":3}}"
+    },
+    {
+      "name": "TTS default: auto + 14 edge voices (Xiaoxiao) / 0.93× / +0 Hz / 100% / clean + correct range bounds",
+      "ok": true,
+      "detail": "{\"mode\":\"auto\",\"voice\":\"zh-CN-XiaoxiaoNeural\",\"edge\":14,\"outputs\":[\"0.93×\",\"+0 Hz\",\"100%\"]}"
+    },
+    {
+      "name": "mode=local: 3 Windows voices (Huihui default), offline hint, pitch disabled + 不支持音调 hint, dirty shown; saved unchanged",
+      "ok": true,
+      "detail": "{\"voices\":[\"Microsoft Huihui Desktop\",\"Microsoft Zira Desktop\",\"Microsoft David Desktop\"],\"pitchDisabled\":true}"
+    },
+    {
+      "name": "mode switches keep independent picks: local=Zira, edge=Yunxi; pitch re-enables on edge; voice hint updates",
+      "ok": true,
+      "detail": "{\"afterLocalToEdge\":\"zh-CN-XiaoxiaoNeural\",\"backLocal\":\"Microsoft Zira Desktop\",\"backEdge\":\"zh-CN-YunxiNeural\"}"
+    },
+    {
+      "name": "sliders: 1.08× / +6 Hz / 80% outputs + aria-valuetext + draft update, dirty marked, not yet saved",
+      "ok": true,
+      "detail": "{\"outputs\":[\"1.08×\",\"+6 Hz\",\"80%\"],\"dirty\":true}"
+    },
+    {
+      "name": "preview: draft sent and played (real WAV → playing), recorded volume 0.8 + GainNode=0.8, button 停止试听, orb speaking, saved still auto",
+      "ok": true,
+      "detail": "{\"call\":{\"byteLength\":33644,\"volume\":0.8,\"isArrayBufferView\":true,\"tag\":\"Uint8Array\"},\"gain\":0.800000011920929,\"durationMs\":1050,\"button\":\"停止试听\"}"
+    },
+    {
+      "name": "preview stop: 停止试听→试听, voice.play cleared, orb no longer speaking, draft kept, mock saved settings untouched",
+      "ok": true,
+      "detail": "{\"visual\":\"idle\",\"btn\":\"试听\",\"state\":\"试听只使用当前草稿，不会保存设置。\"}"
+    },
+    {
+      "name": "editing rate during preview cancels playback immediately, updates output/draft, button returns to 试听",
+      "ok": true,
+      "detail": "{\"preview\":{\"loading\":false,\"active\":false,\"starting\":false,\"error\":\"\"},\"output\":\"1.10×\"}"
+    },
+    {
+      "name": "preview failure: inline 试听失败：… + status 中文 toast, no playback, draft unchanged, no extra play call",
+      "ok": true,
+      "detail": "{\"inline\":\"试听失败：试听服务暂时不可用\",\"toast\":\"试听暂时没能响起：试听服务暂时不可用\"}"
+    },
+    {
+      "name": "save: 已保存 + dirty cleared + focus save; settingsUI.savedTts, app state, mock store and getSettings readback all match the draft",
+      "ok": true,
+      "detail": "{\"saved\":{\"mode\":\"edge\",\"edgeVoice\":\"zh-CN-YunxiNeural\",\"localVoice\":\"Microsoft Zira Desktop\",\"rate\":1.08,\"pitchHz\":6,\"volume\":0.8},\"mock\":{\"mode\":\"edge\",\"edgeVoice\":\"zh-CN-YunxiNeural\",\"localVoice\":\"Microsoft Zira Desktop\",\"rate\":1.08,\"pitchHz\":6,\"volume\":0.8},\"readback\":{\"mode\":\"edge\",\"edgeVoice\":\"zh-CN-YunxiNeural\",\"localVoice\":\"Microsoft Zira Desktop\",\"rate\":1.08,\"pitchHz\":6,\"volume\":0.8},\"feedback\":\"已保存\",\"active\":\"btn-tts-save\"}"
+    },
+    {
+      "name": "save failure: inline Chinese error (role=alert), draft 1.15 kept + dirty, saved/app/mock stay 1.08, save button re-enabled",
+      "ok": true,
+      "detail": "{\"feedback\":\"保存失败：这台设备暂时不能写入设置。\",\"draft\":1.15,\"saved\":1.08}"
+    },
+    {
+      "name": "restore defaults: draft = defaults, controls/outputs reset, dirty shown, pitch enabled, feedback says not saved; saved/app/mock still edge=Yunxi",
+      "ok": true,
+      "detail": "{\"draft\":{\"mode\":\"auto\",\"edgeVoice\":\"zh-CN-XiaoxiaoNeural\",\"localVoice\":\"Microsoft Huihui Desktop\",\"rate\":0.93,\"pitchHz\":0,\"volume\":1},\"saved\":{\"mode\":\"edge\",\"edgeVoice\":\"zh-CN-YunxiNeural\",\"localVoice\":\"Microsoft Zira Desktop\",\"rate\":1.08,\"pitchHz\":6,\"volume\":0.8},\"feedback\":\"已填入默认值，尚未保存。\"}"
+    },
+    {
+      "name": "wizard step 1: explains 5×Siri + 1s pause, shows 3-step progress, local-only/no-upload note, 开始读 Siri focused, step=positive-ready",
+      "ok": true,
+      "detail": "{\"active\":\"btn-cal-pos-start\",\"phase\":\"positive-ready\"}"
+    },
+    {
+      "name": "positive recording: live progress/timer/energy meter + 读完了, only one stop button, calibrationActive/busy true, close/step guard",
+      "ok": true,
+      "detail": "{\"pct\":52,\"timer\":\"还可以读约 7 秒\",\"level\":\"53%\",\"buttons\":[\"btn-cal-pos-stop\"],\"busy\":true}"
+    },
+    {
+      "name": "negative-ready: 再读两句普通的话 + 2 example sentences + positive summary, busy released, focus on 开始读普通句子",
+      "ok": true,
+      "detail": "{\"summary\":\"约 14 秒\",\"positiveMs\":14000,\"active\":\"btn-cal-neg-start\"}"
+    },
+    {
+      "name": "analyzing: 正在本机逐组试听 + 20–40 秒 copy + hint + animated orbit/pulse; zero wizard buttons; busy + calibrationActive; no duplicate submit",
+      "ok": true,
+      "detail": "{\"title\":\"正在本机逐组试听…\",\"buttons\":[],\"busy\":true}"
+    },
+    {
+      "name": "calibration round 1 result: 命中 4/5, 误唤醒 0, 评价分 +8.00, 平均 62 ms; 阈值 0.15 / 18 发音 base / 第 1 轮; 完成+再读一次; 可正常喊 Siri; profile applied",
+      "ok": true,
+      "detail": "{\"message\":\"校准完成：命中 4/5，误唤醒 0；已应用阈值 0.15（第 1 轮）\",\"threshold\":\"0.15\",\"rounds\":\"第 1 轮\",\"hits\":\"4 / 5\",\"latency\":\"62 ms\"}"
+    },
+    {
+      "name": "完成 → main: wake card refreshed (0.15 / 第 1 轮 / 最近校准 / 命中 4/5 … +8.00 … 62 ms / 重新读 Siri), toast says normal Siri available; draft dirty retained; focus 重新读 Siri",
+      "ok": true,
+      "detail": "{\"rounds\":\"第 1 轮\",\"stats\":\"命中 4/5 · 误唤醒 0 · 评价分 +8.00 · 平均 62 ms\",\"button\":\"重新读 Siri\",\"active\":\"btn-calibrate\"}"
+    },
+    {
+      "name": "round 2: 读完了 stops positive early (>=600ms, <14s); result = prefix_sir / 18 发音 + sir 前缀 / 0.12 / 第 2 轮 / 5 of 5 / +10.00 / 58 ms; state + mock updated",
+      "ok": true,
+      "detail": "{\"stoppedEarly\":{\"phase\":\"negative-ready\",\"busy\":false,\"positiveMs\":4389,\"negativeMs\":0,\"rounds\":null,\"error\":\"\"},\"result\":{\"threshold\":\"0.12\",\"keywords\":\"18 个 · 18 个发音 + sir 前缀\",\"rounds\":\"第 2 轮\",\"hits\":\"5 / 5\",\"latency\":\"58 ms\"}}"
+    },
+    {
+      "name": "再读一次 resets to a clean step 1 (focus 开始读 Siri); 返回设置 returns main with round 2 / 0.12 / 18 发音 prefix card intact",
+      "ok": true,
+      "detail": "{\"afterAgain\":\"positive-ready\",\"back\":{\"threshold\":\"0.12\",\"rounds\":\"第 2 轮\",\"variant\":\"18 个发音 + sir 前缀\"}}"
+    },
+    {
+      "name": "calibration error: shows backend Chinese message via role=alert, explains old settings kept; 再读一次/返回设置; round2 profile preserved in UI/app/mock; busy released",
+      "ok": true,
+      "detail": "{\"message\":\"这次没有识别到「Siri」，旧设置保持不变。请用平时的方式再读一遍。\",\"buttons\":[\"btn-cal-again:再读一次\",\"btn-cal-back:返回设置\"],\"wake\":[2,0.12]}"
+    },
+    {
+      "name": "Esc during recording: cancels recorder, closes settings only (veil stays expanded, not inert), clears settings KWS flags, layer inert/empty, focus returns to gear",
+      "ok": true,
+      "detail": "{\"before\":{\"snap\":{\"visual\":\"idle\",\"brain\":\"idle\",\"expanded\":true,\"closing\":false,\"autoSpeak\":true,\"speaking\":false,\"speakingReal\":false,\"recording\":false,\"transcribing\":false,\"revealing\":false,\"brainReady\":true,\"sttReady\":true,\"turns\":[],\"hitRegions\":[{\"type\":\"circle\",\"cx\":400,\"cy\":120,\"r\":98},{\"type\":\"rect\",\"x\":24,\"y\":176,\"w\":472,\"h\":512}],\"mockHitRegions\":[{\"type\":\"circle\",\"cx\":400,\"cy\":120,\"r\":98},{\"type\":\"rect\",\"x\":24,\"y\":176,\"w\":472,\"h\":512}],\"placeholder\":\"和 Siri 说点什么…\",\"status\":\"静候\",\"sonar\":\"声纹静默\",\"micDisabled\":false,\"sendDisabled\":true,\"inkCount\":0,\"motion\":\"normal\",\"motionScale\":1,\"settingsOpen\":true,\"calibrationActive\":true,\"settingsView\":\"calibrate\",\"settingsWanted\":false,\"tts\":{\"mode\":\"edge\",\"edgeVoice\":\"zh-CN-YunxiNeural\",\"localVoice\":\"Microsoft Zira Desktop\",\"rate\":1.08,\"pitchHz\":6,\"volume\":0.8}},\"busy\":true,\"rec\":true},\"after\":{\"open\":false,\"expanded\":true,\"active\":\"btn-settings\",\"layerInert\":true,\"recorder\":null}}"
+    },
+    {
+      "name": "reopen after close: loads persisted TTS (edge/Yunxi/Zira/1.08/+6/80%), dirty cleared, no stale feedback, wake card still round 2/0.12/5-of-5; preview button reset",
+      "ok": true,
+      "detail": "{\"tts\":[\"edge\",\"zh-CN-YunxiNeural\",1.08,6,0.8],\"wake\":[\"0.12\",\"第 2 轮\",\"命中 5/5 · 误唤醒 0 · 评价分 +10.00 · 平均 58 ms\"],\"scrollTop\":0,\"active\":\"settings-close\"}"
+    },
+    {
+      "name": "× while preview active: stops VoiceIO playback, preview reset, settings closed, veil still expanded, focus back to gear",
+      "ok": true,
+      "detail": "{\"before\":{\"active\":true,\"voiceSpeaking\":true,\"visual\":\"speaking\"},\"after\":{\"speaking\":false,\"visual\":\"idle\",\"active\":\"btn-settings\"}}"
+    },
+    {
+      "name": "openSettings event: opens settings when expanded; when collapsed, requests expand and then opens the loaded settings automatically",
+      "ok": true,
+      "detail": "{\"viaEvent\":{\"open\":true,\"view\":\"main\",\"expanded\":true,\"settingsOpen\":true},\"viaCollapsed\":{\"open\":true,\"view\":\"main\",\"snap\":{\"expanded\":true,\"settingsOpen\":true,\"wanted\":false}}}"
+    },
+    {
+      "name": "320×640: compact icon dock fits the veil (sonar hidden, gear clickable) and settings main has no document/body/panel/descendant horizontal overflow at top OR bottom, all TTS controls + calibrate visible; bottom scroll works",
+      "ok": true,
+      "detail": "{\"dock\":{\"veilSW\":272,\"veilCW\":272,\"rowSW\":241,\"rowCW\":241,\"dockSW\":241,\"dockCW\":241,\"veil\":{\"left\":24,\"right\":296},\"row\":{\"left\":40,\"right\":281},\"gear\":{\"left\":216,\"right\":244,\"w\":28},\"btns\":[{\"s\":\"#btn-new\",\"left\":142,\"right\":170,\"w\":28,\"h\":27,\"visible\":true},{\"s\":\"#btn-speak\",\"left\":179,\"right\":207,\"w\":28,\"h\":27,\"visible\":true},{\"s\":\"#btn-settings\",\"left\":216,\"right\":244,\"w\":28,\"h\":27,\"visible\":true},{\"s\":\"#btn-collapse\",\"left\":253,\"right\":281,\"w\":28,\"h\":27,\"visible\":true}],\"motion\":{\"left\":40,\"right\":133,\"w\":93},\"sonarDisplay\":\"none\"},\"top\":{\"bad\":[],\"sw\":[320,254,254,226],\"panel\":{\"left\":33,\"right\":289,\"top\":185.1,\"bottom\":621,\"width\":256},\"controls\":[{\"s\":\"#tts-mode\",\"exists\":true,\"w\":202,\"h\":34,\"right\":263},{\"s\":\"#tts-voice\",\"exists\":true,\"w\":202,\"h\":34,\"right\":263},{\"s\":\"#tts-rate\",\"exists\":true,\"w\":151,\"h\":20,\"right\":212},{\"s\":\"#tts-pitch\",\"exists\":true,\"w\":151,\"h\":20,\"right\":212},{\"s\":\"#tts-volume\",\"exists\":true,\"w\":151,\"h\":20,\"right\":212},{\"s\":\"#btn-tts-preview\",\"exists\":true,\"w\":49.6,\"h\":34,\"right\":98.6},{\"s\":\"#btn-tts-save\",\"exists\":true,\"w\":73.2,\"h\":34,\"right\":178.8},{\"s\":\"#btn-tts-defaults\",\"exists\":true,\"w\":61.2,\"h\":34,\"right\":247},{\"s\":\"#btn-calibrate\",\"exists\":true,\"w\":92.2,\"h\":34,\"right\":141.2}]},\"bottom\":{\"scrollTop\":995,\"bad\":[],\"sw\":[320,254,254]}}"
+    },
+    {
+      "name": "320×640 wizard step 1: no overflow among any visible descendant, step labels fit, primary button inside panel; 3 steps + title + back present",
+      "ok": true,
+      "detail": "{\"bad\":[],\"steps\":[{\"t\":\"1 读正例\",\"w\":34.9,\"sw\":35,\"cw\":35},{\"t\":\"2 读普通的话\",\"w\":53.2,\"sw\":53,\"cw\":53},{\"t\":\"3 自动评估\",\"w\":44,\"sw\":44,\"cw\":44}],\"button\":{\"right\":196,\"left\":50,\"w\":146,\"h\":34},\"sw\":[320,254,254]}"
+    },
+    {
+      "name": "no pageerror / console error during the entire 520 and 320 flows",
+      "ok": true,
+      "detail": "[]"
+    }
+  ],
+  "errors": [],
+  "screenshots": [
+    {
+      "name": "settings-520-main.png",
+      "path": "captures/settings-520-main.png"
+    },
+    {
+      "name": "settings-520-tts.png",
+      "path": "captures/settings-520-tts.png"
+    },
+    {
+      "name": "settings-520-tts-preview.png",
+      "path": "captures/settings-520-tts-preview.png"
+    },
+    {
+      "name": "settings-520-cal-positive.png",
+      "path": "captures/settings-520-cal-positive.png"
+    },
+    {
+      "name": "settings-520-cal-analyzing.png",
+      "path": "captures/settings-520-cal-analyzing.png"
+    },
+    {
+      "name": "settings-520-cal-result.png",
+      "path": "captures/settings-520-cal-result.png"
+    },
+    {
+      "name": "settings-520-cal-result-2.png",
+      "path": "captures/settings-520-cal-result-2.png"
+    },
+    {
+      "name": "settings-520-cal-error.png",
+      "path": "captures/settings-520-cal-error.png"
+    },
+    {
+      "name": "settings-320-main.png",
+      "path": "captures/settings-320-main.png"
+    },
+    {
+      "name": "settings-320-tts.png",
+      "path": "captures/settings-320-tts.png"
+    },
+    {
+      "name": "settings-320-cal-positive.png",
+      "path": "captures/settings-320-cal-positive.png"
+    }
+  ]
+}

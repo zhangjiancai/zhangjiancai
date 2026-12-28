@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Siri 2.3 — dedicated local acoustic wake-word worker.
+ * Siri 2.4 — dedicated local acoustic wake-word worker + on-device calibration.
  *
  * Runs sherpa-onnx KeywordSpotter in its own Node process because the native
  * sherpa-onnx-node binding cannot host KeywordSpotter and OfflineRecognizer in
@@ -9,17 +9,26 @@
  *
  * Protocol (JSON lines on stdin/stdout):
  *   <- {"type":"ready","engine":"sherpa-onnx-kws","model":"...","kws":true,...}
- *   -> {"id":"...","type":"wakeStart"}                  new keyword stream
+ *   -> {"id":"...","type":"wakeStart","profile"?:{threshold,variantSet,updatedAt}}
  *   -> {"id":"...","type":"wakeFeed","pcm16base64":"...","sampleRate":16000}
  *   <- {"id":"...","type":"result","keyword":"siri"|"","tokens":[...],"ms":...}
+ *   -> {"id":"...","type":"calibrate","positivesBase64":"...","negativesBase64":"..."}
+ *   <- {"id":"...","type":"result","ok":true,"applied":true,"profile":{...},"evaluation":{...}}
  *   <- {"id":"...","type":"error","code":"...","message":"..."}
+ *
+ * Calibration is an on-device reward-based search (NOT neural RL): the user's
+ * recorded "Siri" phase and ordinary-sentence phase are split by energy VAD,
+ * every candidate keyword set / threshold is scored (covered positives * 2 -
+ * false alarms * 4 - extra hits), and only configurations with zero false
+ * alarms can be selected. Raw calibration audio is never written to disk.
  *
  * Models live in <app>/models/kws/ (bundled offline, ~5.5 MB); all can be
  * overridden with SIRI_KWS_DIR / SIRI_KWS_ENCODER / SIRI_KWS_DECODER /
  * SIRI_KWS_JOINER / SIRI_KWS_TOKENS / SIRI_KWS_KEYWORDS.
  */
 import { createRequire } from 'node:module';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { performance } from 'node:perf_hooks';
@@ -27,8 +36,15 @@ import { createInterface } from 'node:readline';
 
 const APP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SAMPLE_RATE = 16000;
+const DEFAULT_THRESHOLD = 0.15;
 const DEFAULT_DSH_CHECKOUT = 'C:\\Users\\zjc20\\deepseek-harness';
 const kwsDir = process.env.SIRI_KWS_DIR || path.join(APP_ROOT, 'models', 'kws');
+const MAX_CALIBRATION_PCM_BYTES = SAMPLE_RATE * 2 * 25; // 25 s per phase
+const CALIBRATION_THRESHOLDS = [0.10, 0.12, 0.15, 0.18, 0.20];
+const VARIANT_SETS = [
+  { id: 'base', label: '标准 18 个发音', extra: [] },
+  { id: 'prefix_sir', label: '18 个发音 + sir 前缀', extra: ['S IH1 R @siri'] },
+];
 
 function positiveInt(raw, fallback, min, max) {
   const value = Number(raw);
@@ -76,76 +92,160 @@ function loadSherpa() {
   }
   throw new Error(`Unable to load sherpa-onnx-node KeywordSpotter. Tried:\n - ${candidates.join('\n - ')}\n${failures.join('\n')}`);
 }
-function decodeBase64Pcm(value) {
-  if (typeof value !== 'string' || value.length === 0) throw protocolError('INVALID_AUDIO', 'pcm16base64 must be a non-empty string');
+function decodeBase64Pcm(value, field = 'pcm16base64') {
+  if (typeof value !== 'string' || value.length === 0) throw protocolError('INVALID_AUDIO', `${field} must be a non-empty string`);
   const compact = value.replace(/\s+/g, '');
-  if (!/^[A-Za-z0-9+/_-]+={0,2}$/.test(compact)) throw protocolError('INVALID_AUDIO', 'pcm16base64 contains non-base64 characters');
+  if (!/^[A-Za-z0-9+/_-]+={0,2}$/.test(compact)) throw protocolError('INVALID_AUDIO', `${field} contains non-base64 characters`);
   const unpadded = compact.replace(/=+$/, '');
-  if (unpadded.length % 4 === 1) throw protocolError('INVALID_AUDIO', 'pcm16base64 has an invalid base64 length');
+  if (unpadded.length % 4 === 1) throw protocolError('INVALID_AUDIO', `${field} has an invalid base64 length`);
   const normalized = unpadded.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (unpadded.length % 4)) % 4);
   return Buffer.from(normalized, 'base64');
 }
 
+let sherpa = null;
+let baseKeywordsFile = null;
+let score = 2.0;
+let maxActivePaths = 4;
+let defaultThreshold = DEFAULT_THRESHOLD;
+let tempRoot = null;
+const keywordFiles = new Map();
 let spotter = null;
 let stream = null;
 let config = null;
+let activeSignature = '';
 let startedAt = performance.now();
 
-function initialize() {
-  const encoder = process.env.SIRI_KWS_ENCODER || path.join(kwsDir, 'encoder.onnx');
-  const decoder = process.env.SIRI_KWS_DECODER || path.join(kwsDir, 'decoder.onnx');
-  const joiner = process.env.SIRI_KWS_JOINER || path.join(kwsDir, 'joiner.onnx');
-  const tokens = process.env.SIRI_KWS_TOKENS || path.join(kwsDir, 'tokens.txt');
-  const keywordsFile = process.env.SIRI_KWS_KEYWORDS || path.join(kwsDir, 'keywords.txt');
-  requireFile('KWS encoder', encoder);
-  requireFile('KWS decoder', decoder);
-  requireFile('KWS joiner', joiner);
-  requireFile('KWS tokens', tokens);
-  requireFile('KWS keywords', keywordsFile);
-  const keywordsCount = readFileSync(keywordsFile, 'utf8').split(/\r?\n/).filter(line => line.trim() && !line.trim().startsWith('#')).length;
-  const sherpa = loadSherpa();
-  // 0.15 (was 0.20): calibrated against the user's real "Siri" voice samples on
-  // 2026-12-28 — 4/5 natural repeats detected in the continuous stream vs 3/5 at
-  // 0.20, while 16 fixed negatives + 6 non-wake clips from the same recording
-  // still had 0 false wakes. Override only for experiments via SIRI_KWS_THRESHOLD.
-  const threshold = numberInRange(process.env.SIRI_KWS_THRESHOLD, 0.15, 0.01, 0.99);
-  const score = numberInRange(process.env.SIRI_KWS_SCORE, 2.0, 0.1, 10);
-  const maxActivePaths = positiveInt(process.env.SIRI_KWS_MAX_PATHS, 4, 1, 16);
-  const t = performance.now();
-  spotter = new sherpa.KeywordSpotter({
+function variantDef(id) {
+  return VARIANT_SETS.find(v => v.id === id) || null;
+}
+function profileFrom(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const variant = variantDef(src.variantSet) || VARIANT_SETS[0];
+  return {
+    threshold: numberInRange(src.threshold, defaultThreshold, 0.05, 0.5),
+    variantSet: variant.id,
+    variantLabel: variant.label,
+    updatedAt: typeof src.updatedAt === 'string' ? src.updatedAt : null,
+  };
+}
+function profileSignature(profile) {
+  return `${profile.variantSet}|${Number(profile.threshold).toFixed(4)}`;
+}
+function ensureTempRoot() {
+  if (!tempRoot) tempRoot = mkdtempSync(path.join(os.tmpdir(), 'siri-kws-'));
+  return tempRoot;
+}
+function cleanupTemp() {
+  if (!tempRoot) return;
+  try { rmSync(tempRoot, { recursive: true, force: true }); } catch { /* ignore */ }
+  tempRoot = null;
+  keywordFiles.clear();
+}
+function keywordsFileFor(variantId) {
+  const id = (variantDef(variantId) || VARIANT_SETS[0]).id;
+  if (keywordFiles.has(id)) return keywordFiles.get(id);
+  const variant = variantDef(id);
+  // Always write a clean temp file: no '#' comment lines (the native readout
+  // aborts with 0xC0000409 on comments), and never mutate bundled assets.
+  const baseLines = readFileSync(baseKeywordsFile, 'utf8').split(/\r?\n/).map(line => line.trim())
+    .filter(line => line && !line.startsWith('#'));
+  const file = path.join(ensureTempRoot(), `keywords-${id}.txt`);
+  writeFileSync(file, [...baseLines, ...variant.extra].join('\n') + '\n', 'utf8');
+  keywordFiles.set(id, file);
+  return file;
+}
+function countKeywords(file) {
+  return readFileSync(file, 'utf8').split(/\r?\n/).filter(line => line.trim() && !line.trim().startsWith('#')).length;
+}
+function createSpotter(profile) {
+  const started = performance.now();
+  const keywordsFile = keywordsFileFor(profile.variantSet);
+  const sp = new sherpa.KeywordSpotter({
     featConfig: { sampleRate: SAMPLE_RATE, featureDim: 80 },
     modelConfig: {
-      transducer: { encoder, decoder, joiner },
-      tokens,
+      transducer: modelPaths(),
+      tokens: modelTokens,
       numThreads: 1,
       provider: 'cpu',
       debug: 0,
     },
     keywordsFile,
     keywordsScore: score,
-    keywordsThreshold: threshold,
+    keywordsThreshold: profile.threshold,
     maxActivePaths,
     numTrailingBlanks: 1,
   });
-  config = {
-    engine: 'sherpa-onnx-kws',
-    model: 'sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20',
-    precision: 'int8',
-    chunkMs: 80,
-    threads: 1,
-    threshold,
-    score,
-    maxActivePaths,
-    keywordsFile,
-    keywordsCount,
-    loadMs: Math.round(performance.now() - t),
-    startupMs: Math.round(performance.now() - startedAt),
-    kws: true,
+  return {
+    spotter: sp,
+    config: {
+      engine: 'sherpa-onnx-kws',
+      model: 'sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20',
+      precision: 'int8',
+      chunkMs: 80,
+      threads: 1,
+      threshold: profile.threshold,
+      defaultThreshold,
+      score,
+      maxActivePaths,
+      keywordsFile,
+      keywordsCount: countKeywords(keywordsFile),
+      variantSet: profile.variantSet,
+      variantLabel: profile.variantLabel,
+      profileUpdatedAt: profile.updatedAt,
+      loadMs: Math.round(performance.now() - started),
+      kws: true,
+    },
   };
 }
 
-function wakeStart() {
-  if (!spotter) throw protocolError('KWS_UNAVAILABLE', '声学唤醒模型还未就绪。');
+let modelPathsCache = null;
+let modelTokens = null;
+function modelPaths() {
+  return modelPathsCache;
+}
+function initialize() {
+  const encoder = process.env.SIRI_KWS_ENCODER || path.join(kwsDir, 'encoder.onnx');
+  const decoder = process.env.SIRI_KWS_DECODER || path.join(kwsDir, 'decoder.onnx');
+  const joiner = process.env.SIRI_KWS_JOINER || path.join(kwsDir, 'joiner.onnx');
+  const tokens = process.env.SIRI_KWS_TOKENS || path.join(kwsDir, 'tokens.txt');
+  baseKeywordsFile = process.env.SIRI_KWS_KEYWORDS || path.join(kwsDir, 'keywords.txt');
+  requireFile('KWS encoder', encoder);
+  requireFile('KWS decoder', decoder);
+  requireFile('KWS joiner', joiner);
+  requireFile('KWS tokens', tokens);
+  requireFile('KWS keywords', baseKeywordsFile);
+  modelPathsCache = { encoder, decoder, joiner };
+  modelTokens = tokens;
+  sherpa = loadSherpa();
+  // 0.15 (was 0.20): calibrated against the user's real "Siri" voice samples on
+  // 2026-12-28 — 4/5 natural repeats detected in the continuous stream vs 3/5 at
+  // 0.20, while 16 fixed negatives + 6 non-wake clips from the same recording
+  // still had 0 false wakes. A saved calibration profile overrides this default.
+  defaultThreshold = numberInRange(process.env.SIRI_KWS_THRESHOLD, DEFAULT_THRESHOLD, 0.01, 0.99);
+  score = numberInRange(process.env.SIRI_KWS_SCORE, 2.0, 0.1, 10);
+  maxActivePaths = positiveInt(process.env.SIRI_KWS_MAX_PATHS, 4, 1, 16);
+  const initialProfile = profileFrom(null);
+  const built = createSpotter(initialProfile);
+  spotter = built.spotter;
+  config = { ...built.config, startupMs: Math.round(performance.now() - startedAt), kws: true };
+  activeSignature = profileSignature(initialProfile);
+  stream = null;
+}
+
+function wakeStart(request = {}) {
+  if (!sherpa) throw protocolError('KWS_UNAVAILABLE', '声学唤醒模型还未就绪。');
+  const profile = profileFrom(request?.profile);
+  const signature = profileSignature(profile);
+  if (!spotter || activeSignature !== signature) {
+    const started = performance.now();
+    const built = createSpotter(profile);
+    spotter = built.spotter;
+    config = { ...built.config, rebuildMs: Math.round(performance.now() - started), kws: true };
+    activeSignature = signature;
+    stream = null;
+  } else if (config) {
+    config = { ...config, profileUpdatedAt: profile.updatedAt };
+  }
   stream = spotter.createStream();
   return { ...config };
 }
@@ -190,6 +290,223 @@ function wakeFeed(request) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// On-device calibration: energy segmentation + reward-scored candidate search
+// ---------------------------------------------------------------------------
+
+/** Split 16 kHz mono PCM16 into speech segments (20 ms RMS frames, adaptive floor). */
+function segmentSpeech(pcmBytes) {
+  const totalSamples = Math.floor(pcmBytes.length / 2);
+  const frameSamples = 320; // 20 ms
+  const frames = Math.floor(totalSamples / frameSamples);
+  const durationMs = Math.round((totalSamples / SAMPLE_RATE) * 1000);
+  if (frames < 10) return { segments: [], floor: 0, threshold: 0, durationMs, frames };
+  const rms = new Float32Array(frames);
+  for (let f = 0; f < frames; f++) {
+    let sum = 0;
+    const base = f * frameSamples;
+    for (let i = 0; i < frameSamples; i++) { const v = pcmBytes.readInt16LE((base + i) * 2) / 32768; sum += v * v; }
+    rms[f] = Math.sqrt(sum / frameSamples);
+  }
+  const sorted = Float32Array.from(rms).sort();
+  const floor = sorted[Math.floor(sorted.length * 0.2)] || 0;
+  const threshold = Math.max(0.0045, Math.min(0.035, floor * 2.5));
+  const gapFrames = 17; // merge pauses <= 0.34 s inside one utterance
+  const minActiveFrames = 6; // at least 120 ms of speech
+  const padFrames = 5; // 100 ms padding on each side
+  const segments = [];
+  let start = -1, lastActive = -1, activeCount = 0;
+  const close = (endFrame) => {
+    if (start < 0) return;
+    if (activeCount >= minActiveFrames) {
+      const a = Math.max(0, start - padFrames), b = Math.min(frames, endFrame + padFrames);
+      let sum = 0, count = 0, peak = 0;
+      for (let f = a; f < b; f++) { const base = f * frameSamples; for (let i = 0; i < frameSamples; i++) { const v = Math.abs(pcmBytes.readInt16LE((base + i) * 2) / 32768); if (v > peak) peak = v; sum += v * v; count++; } }
+      segments.push({
+        startMs: Math.round((a * frameSamples / SAMPLE_RATE) * 1000),
+        endMs: Math.round((b * frameSamples / SAMPLE_RATE) * 1000),
+        activeMs: activeCount * 20,
+        rms: Math.round(Math.sqrt(sum / Math.max(1, count)) * 10000) / 10000,
+        peak: Math.round(peak * 1000) / 1000,
+      });
+    }
+    start = -1; lastActive = -1; activeCount = 0;
+  };
+  for (let f = 0; f < frames; f++) {
+    if (rms[f] > threshold) {
+      if (start < 0) { start = f; activeCount = 0; }
+      lastActive = f;
+      activeCount += 1;
+    } else if (start >= 0 && f - lastActive > gapFrames) {
+      close(lastActive + 1);
+    }
+  }
+  close(lastActive >= 0 ? lastActive + 1 : frames);
+  return { segments, floor: Math.round(floor * 100000) / 100000, threshold: Math.round(threshold * 100000) / 100000, durationMs, frames };
+}
+
+/** Feed a whole phase in 128 ms chunks; reset after every hit (same as production). */
+function runSpotterOnPcm(candidateSpotter, pcmBytes) {
+  const streamForRun = candidateSpotter.createStream();
+  const hits = [];
+  const chunkBytes = 2048 * 2;
+  for (let offset = 0; offset < pcmBytes.length; offset += chunkBytes) {
+    const chunk = pcmBytes.subarray(offset, Math.min(offset + chunkBytes, pcmBytes.length));
+    if (chunk.length % 2 !== 0) continue;
+    const n = chunk.length / 2;
+    if (n === 0) continue;
+    const samples = new Float32Array(n);
+    for (let i = 0; i < n; i++) samples[i] = chunk.readInt16LE(i * 2) / 32768;
+    streamForRun.acceptWaveform({ sampleRate: SAMPLE_RATE, samples });
+    while (candidateSpotter.isReady(streamForRun)) {
+      candidateSpotter.decode(streamForRun);
+      const result = candidateSpotter.getResult(streamForRun);
+      if (result && result.keyword) {
+        hits.push({
+          atMs: Math.round((offset + chunk.length) / 32),
+          keyword: String(result.keyword),
+          tokens: Array.isArray(result.tokens) ? result.tokens : [],
+        });
+        candidateSpotter.reset(streamForRun);
+      }
+    }
+  }
+  return hits;
+}
+
+function evaluateCandidate(variantSet, threshold, positivePcm, negativePcm, positiveSegments, negativeSegments) {
+  const built = createSpotter({ threshold, variantSet, variantLabel: variantDef(variantSet).label, updatedAt: null });
+  const positiveHits = runSpotterOnPcm(built.spotter, positivePcm);
+  const negativeHits = runSpotterOnPcm(built.spotter, negativePcm);
+  const covered = new Set();
+  const usedHits = new Set();
+  const latencies = [];
+  for (let i = 0; i < positiveSegments.length; i++) {
+    const seg = positiveSegments[i];
+    for (let j = 0; j < positiveHits.length; j++) {
+      if (usedHits.has(j)) continue;
+      const at = positiveHits[j].atMs;
+      if (at >= seg.startMs - 150 && at <= seg.endMs + 900) {
+        covered.add(i);
+        usedHits.add(j);
+        latencies.push(Math.max(0, at - seg.endMs));
+        break;
+      }
+    }
+  }
+  const extraHits = Math.max(0, positiveHits.length - usedHits.size);
+  const avgLatencyMs = latencies.length ? Math.round(latencies.reduce((a, b) => a + b, 0) / latencies.length) : null;
+  const reward = Math.round((covered.size * 2 - negativeHits.length * 4 - extraHits) * 100) / 100;
+  return {
+    variantSet,
+    variantLabel: built.config.variantLabel,
+    threshold,
+    keywordsCount: built.config.keywordsCount,
+    coveredPositives: covered.size,
+    positivesTotal: positiveSegments.length,
+    falseAlarms: negativeHits.length,
+    extraHits,
+    reward,
+    avgLatencyMs,
+    negativeSpeechSegments: negativeSegments.length,
+  };
+}
+
+function validatePhase(label, bytes) {
+  if (!bytes || bytes.length < SAMPLE_RATE * 2 * 0.8) throw protocolError('CALIBRATION_TOO_SHORT', `${label}的录音太短了，请再读一次。`);
+  if (bytes.length > MAX_CALIBRATION_PCM_BYTES) throw protocolError('CALIBRATION_TOO_LARGE', `${label}的录音太长或格式不对，请再读一次。`);
+  if (bytes.length % 2 !== 0) throw protocolError('INVALID_AUDIO', `${label}的录音不是完整的 16 位 PCM。`);
+  return bytes;
+}
+
+function calibrate(request) {
+  if (!sherpa) throw protocolError('KWS_UNAVAILABLE', '声学唤醒模型还未就绪。');
+  const positivePcm = validatePhase('「Siri」', decodeBase64Pcm(request?.positivesBase64, 'positivesBase64'));
+  const negativePcm = validatePhase('普通句子', decodeBase64Pcm(request?.negativesBase64, 'negativesBase64'));
+  const positive = segmentSpeech(positivePcm);
+  const negative = segmentSpeech(negativePcm);
+  if (positive.segments.length < 2) {
+    throw protocolError('CALIBRATION_NO_POSITIVE', '没有听到足够的「Siri」语音。请用平时叫它的方式读 5 遍，每遍之间停约 1 秒，再试一次。');
+  }
+  if (negative.segments.length < 1) {
+    throw protocolError('CALIBRATION_NO_NEGATIVE', '没有听到普通句子。请说两句普通话，例如「今天天气怎么样？」「打开记事本」，再试一次。');
+  }
+  const started = performance.now();
+  const thresholds = [...new Set([...CALIBRATION_THRESHOLDS, profileFrom(request?.profile).threshold])].sort((a, b) => a - b);
+  const candidates = [];
+  const evaluateSet = (variantSet) => {
+    for (const threshold of thresholds) {
+      candidates.push(evaluateCandidate(variantSet, threshold, positivePcm, negativePcm, positive.segments, negative.segments));
+    }
+  };
+  const pickBest = () => {
+    const safe = candidates.filter(c => c.falseAlarms === 0);
+    const setRank = (c) => (c.variantSet === 'base' ? 0 : 1);
+    safe.sort((a, b) =>
+      b.reward - a.reward ||
+      b.coveredPositives - a.coveredPositives ||
+      a.falseAlarms - b.falseAlarms ||
+      a.extraHits - b.extraHits ||
+      Math.abs(a.threshold - defaultThreshold) - Math.abs(b.threshold - defaultThreshold) ||
+      b.threshold - a.threshold ||
+      setRank(a) - setRank(b)
+    );
+    return safe[0] || null;
+  };
+  // Fast path: the bundled 18 variants at all candidate thresholds (~20-25 s).
+  // Only if they cover less than 80% of the spoken "Siri" segments do we spend
+  // another ~10-15 s trying the prefix-sir variant set for harder voices.
+  evaluateSet('base');
+  let best = pickBest();
+  let testedVariantSets = ['base'];
+  if (!best || best.coveredPositives / Math.max(1, best.positivesTotal) < 0.8) {
+    evaluateSet('prefix_sir');
+    testedVariantSets = ['base', 'prefix_sir'];
+    best = pickBest();
+  }
+  if (!best) {
+    throw protocolError('CALIBRATION_FALSE_ALARMS', '读普通句子时也触发了唤醒，旧设置保持不变。请再说两句不含「Siri」的普通句子，再试一次。');
+  }
+  if (best.coveredPositives < 1) {
+    throw protocolError('CALIBRATION_NO_MATCH', '这次没有识别到「Siri」，旧设置保持不变。请用平时的方式再读一遍。');
+  }
+  if (best.coveredPositives < 2 || best.coveredPositives / Math.max(1, best.positivesTotal) < 0.5) {
+    throw protocolError('CALIBRATION_LOW_RECALL', `这次只识别到 ${best.coveredPositives}/${best.positivesTotal} 段「Siri」，旧设置保持不变。请靠近麦克风、用平时叫它的方式再读一遍。`);
+  }
+  for (const candidate of candidates) candidate.selected = candidate === best;
+  const analyzedMs = Math.round(performance.now() - started);
+  return {
+    ok: true,
+    applied: true,
+    profile: {
+      threshold: best.threshold,
+      variantSet: best.variantSet,
+      variantLabel: best.variantLabel,
+      keywordsCount: best.keywordsCount,
+      stats: {
+        positivesDetected: best.coveredPositives,
+        positivesTotal: best.positivesTotal,
+        negativesFalse: 0,
+        negativesTotal: negative.segments.length,
+        reward: best.reward,
+        avgLatencyMs: best.avgLatencyMs,
+      },
+    },
+    evaluation: {
+      positives: { segments: positive.segments, energyFloor: positive.floor, energyThreshold: positive.threshold, durationMs: positive.durationMs },
+      negatives: { segments: negative.segments, energyFloor: negative.floor, energyThreshold: negative.threshold, durationMs: negative.durationMs },
+      candidates,
+      best: { ...best },
+      analyzedMs,
+      model: config?.model || 'sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20',
+      sampleRate: SAMPLE_RATE,
+      thresholds,
+      testedVariantSets,
+      variantSets: VARIANT_SETS.map(({ id, label }) => ({ id, label })),
+    },
+  };
+}
+
 function respondToLine(line) {
   if (!line.trim()) return;
   let request;
@@ -202,8 +519,9 @@ function respondToLine(line) {
   }
   const id = request.id ?? null;
   try {
-    if (request.type === 'wakeStart') emit({ id, type: 'result', ...wakeStart() });
+    if (request.type === 'wakeStart') emit({ id, type: 'result', ...wakeStart(request) });
     else if (request.type === 'wakeFeed') emit({ id, type: 'result', ...wakeFeed(request) });
+    else if (request.type === 'calibrate') emit({ id, type: 'result', ...calibrate(request) });
     else if (request.type === 'ping') emit({ id, type: 'pong', engine: 'sherpa-onnx-kws', kws: true, ms: Math.round(performance.now() - startedAt) });
     else if (request.type === 'shutdown') {
       emit({ id, type: 'bye' });
@@ -219,6 +537,7 @@ let shuttingDown = false;
 function shutdown(code) {
   if (shuttingDown) return;
   shuttingDown = true;
+  cleanupTemp();
   if (process.stdout.writableLength === 0) process.exit(code);
   else process.stdout.write('', () => process.exit(code));
 }
@@ -243,6 +562,7 @@ try {
   emit({ type: 'ready', ...config });
   for (const line of queue.splice(0)) respondToLine(line);
 } catch (error) {
+  cleanupTemp();
   const message = error instanceof Error ? error.message : String(error);
   process.stderr.write(`[kws-worker] failed to start: ${error?.stack || message}\n`);
   emit({ type: 'error', fatal: true, code: 'KWS_STARTUP_FAILED', message });

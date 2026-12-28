@@ -1,0 +1,258 @@
+{
+  "ok": true,
+  "startedAt": "2026-12-28T05:39:48.252Z",
+  "pageErrors": [],
+  "checks": {
+    "normalLaunchWithFlight": true,
+    "wakeQueuedDuringLaunch": true,
+    "queuedWakeDeliveredAfterLanding": true,
+    "panelExpandedAfterLanding": true,
+    "wakeDetectorWasKws": true,
+    "wakeInjectedWhileLaunching": true,
+    "dshAnswerAfterQueuedWake": true,
+    "noPageErrors": true
+  },
+  "beforeInject": {
+    "status": {
+      "app": "Siri",
+      "version": "2.4.0",
+      "platform": "win32",
+      "brain": false,
+      "stt": false,
+      "kws": true,
+      "kwsModel": "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20",
+      "kwsThreshold": 0.15,
+      "kwsVariantSet": "base",
+      "kwsCalibratedAt": null,
+      "brainState": "warming",
+      "sttState": "warming",
+      "kwsState": "ready",
+      "expanded": false,
+      "hidden": false,
+      "launching": true,
+      "hotkeys": [
+        "Control+Alt+L",
+        "Control+Alt+Space"
+      ],
+      "config": {
+        "autoSpeak": true,
+        "wakeEnabled": true,
+        "autoHideEnabled": false,
+        "voiceName": "zh-CN-XiaoxiaoNeural",
+        "tts": {
+          "mode": "auto",
+          "edgeVoice": "zh-CN-XiaoxiaoNeural",
+          "localVoice": "Microsoft Huihui Desktop",
+          "rate": 0.93,
+          "pitchHz": 0,
+          "volume": 1
+        },
+        "timing": {
+          "startDelayMs": 420,
+          "flightMs": 10000,
+          "flightDelayMs": 3000,
+          "relaunchBirthDelayMs": 900,
+          "relaunchFlightMs": 3200,
+          "windowShrinkDelayMs": 680,
+          "orbFadeMs": 1800,
+          "panelAutoHideMs": 12000,
+          "orbAutoHideMs": 45000,
+          "wakeCooldownMs": 800,
+          "wakeEndSilenceMs": 470,
+          "wakeMaxSpeechMs": 3800,
+          "wakeMinSpeechMs": 260
+        },
+        "motion": {
+          "preset": "normal",
+          "scale": 1,
+          "defaultPreset": "slow",
+          "presets": [
+            {
+              "key": "normal",
+              "label": "标准",
+              "scale": 1
+            },
+            {
+              "key": "gentle",
+              "label": "舒缓",
+              "scale": 1.4
+            },
+            {
+              "key": "slow",
+              "label": "很慢",
+              "scale": 1.9
+            },
+            {
+              "key": "slowest",
+              "label": "极慢",
+              "scale": 2.8
+            }
+          ]
+        },
+        "wake": {
+          "words": [
+            "siri",
+            "siry",
+            "sri",
+            "seri",
+            "seary",
+            "syri",
+            "西里",
+            "西礼",
+            "希里",
+            "希礼",
+            "思睿",
+            "思瑞",
+            "希瑞",
+            "西瑞",
+            "思丽",
+            "丝瑞",
+            "斯瑞",
+            "思莉"
+          ],
+          "greetings": [
+            "hey",
+            "hi",
+            "ok",
+            "okay",
+            "he",
+            "hay",
+            "嗨",
+            "嘿",
+            "喂",
+            "嗯",
+            "啊",
+            "你好"
+          ]
+        }
+      },
+      "anchor": {
+        "x": 1160,
+        "y": 120
+      },
+      "lastWakeError": null,
+      "services": {
+        "window": {
+          "state": "running",
+          "error": null,
+          "expanded": false,
+          "hidden": false,
+          "launching": true
+        },
+        "brain": {
+          "state": "running",
+          "error": null,
+          "ready": false,
+          "starting": true,
+          "active": 0,
+          "pid": 18420
+        },
+        "speech": {
+          "state": "running",
+          "error": null,
+          "loaded": false,
+          "seq": 0
+        },
+        "automation": {
+          "state": "running",
+          "error": null,
+          "skills": [
+            "system",
+            "identity",
+            "time",
+            "web",
+            "app"
+          ],
+          "userSkillsDir": "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-wake-launch-state\\skills"
+        },
+        "stt": {
+          "state": "running",
+          "error": null,
+          "ready": false,
+          "starting": true,
+          "pending": 0,
+          "pid": 6376
+        },
+        "kws": {
+          "state": "running",
+          "error": null,
+          "ready": true,
+          "starting": false,
+          "pending": 0,
+          "pid": 15980,
+          "model": "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20",
+          "engine": "sherpa-onnx-kws",
+          "keywordsCount": 18,
+          "threshold": 0.15,
+          "variantSet": "base"
+        }
+      }
+    },
+    "wake": {
+      "engine": "sherpa-onnx-kws",
+      "model": "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20",
+      "enabled": true,
+      "suppressed": false,
+      "state": "listening",
+      "active": true,
+      "feeding": true,
+      "holding": false,
+      "streamReady": true,
+      "ctxState": "running",
+      "inRate": 16000,
+      "framesSeen": 0,
+      "lastRms": 0,
+      "lastFrameAt": 0,
+      "captureOpenedAt": 4920.399999999907,
+      "queued": 0,
+      "inFlight": 0,
+      "peakQueue": 0,
+      "droppedFrames": 0,
+      "wakeCount": 0,
+      "lastKeyword": "",
+      "lastTranscript": "",
+      "lastError": "",
+      "lastKeywordAt": 0,
+      "lastFeedMs": 0,
+      "lastFeedAt": 0,
+      "lastStartAt": 4971.300000000279,
+      "wakeStartCount": 1,
+      "wakeFeedCount": 0,
+      "feedFailures": 0,
+      "threshold": 0.15,
+      "keywordsCount": 18,
+      "variantSet": "base",
+      "profileUpdatedAt": "",
+      "chunkMs": 80,
+      "useWorklet": true,
+      "queuedLimit": 4,
+      "maxFeedFailures": 2
+    }
+  },
+  "injected": {
+    "queued": true,
+    "reason": "launching"
+  },
+  "answer": "中国的首都是北京。",
+  "mainRelevant": [
+    "[2026-12-28T05:39:49.259Z] launch flight begins {\"from\":{\"x\":-68,\"y\":536,\"width\":240,\"height\":240},\"to\":{\"x\":1040,\"y\":0,\"width\":240,\"height\":240},\"delay\":3000,\"duration\":10000}",
+    "[2026-12-28T05:39:53.743Z] wake queued during launch {\"command\":\"(listen)\",\"transcript\":\"Siri\"}",
+    "[2026-12-28T05:40:02.288Z] launch flight landed",
+    "[2026-12-28T05:40:02.290Z] launch landed; delivering queued wake {\"waitedMs\":8547,\"command\":\"(listen)\"}",
+    "[2026-12-28T05:40:02.291Z] wake detected {\"command\":\"(listen)\",\"transcript\":\"Siri\"}",
+    "[2026-12-28T05:40:03.360Z] brain ready: Siri大脑已就绪（sdk-preset · Siri 桌面智能体（可操作电脑） · deepseek-account / deepseek-flash）",
+    "[2026-12-28T05:40:03.360Z] brain ready: Siri大脑已就绪（sdk-preset · Siri 桌面智能体（可操作电脑） · deepseek-account / deepseek-flash）",
+    "[2026-12-28T05:40:07.621Z] routed to DSH desktop agent {\"chars\":9}"
+  ],
+  "finishedAt": "2026-12-28T05:40:15.432Z",
+  "relevant": [
+    "[2026-12-28T05:39:49.259Z] launch flight begins {\"from\":{\"x\":-68,\"y\":536,\"width\":240,\"height\":240},\"to\":{\"x\":1040,\"y\":0,\"width\":240,\"height\":240},\"delay\":3000,\"duration\":10000}",
+    "[2026-12-28T05:39:53.743Z] wake queued during launch {\"command\":\"(listen)\",\"transcript\":\"Siri\"}",
+    "[2026-12-28T05:40:02.288Z] launch flight landed",
+    "[2026-12-28T05:40:02.290Z] launch landed; delivering queued wake {\"waitedMs\":8547,\"command\":\"(listen)\"}",
+    "[2026-12-28T05:40:02.291Z] wake detected {\"command\":\"(listen)\",\"transcript\":\"Siri\"}",
+    "[2026-12-28T05:40:03.360Z] brain ready: Siri大脑已就绪（sdk-preset · Siri 桌面智能体（可操作电脑） · deepseek-account / deepseek-flash）",
+    "[2026-12-28T05:40:03.360Z] brain ready: Siri大脑已就绪（sdk-preset · Siri 桌面智能体（可操作电脑） · deepseek-account / deepseek-flash）",
+    "[2026-12-28T05:40:07.621Z] routed to DSH desktop agent {\"chars\":9}"
+  ]
+}

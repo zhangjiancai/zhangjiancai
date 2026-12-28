@@ -1,0 +1,725 @@
+{
+  "ok": true,
+  "startedAt": "2026-12-28T05:36:59.170Z",
+  "mode": "real-electron + real main/services + real kwsCalibrate",
+  "paths": {
+    "out": "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\settings-e2e-lead24",
+    "stateDir": "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\settings-e2e-state-lead24",
+    "userDataDir": "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\settings-e2e-userdata-lead24",
+    "stateFile": "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\settings-e2e-state-lead24\\state.json"
+  },
+  "pcm": {
+    "positiveMs": 12476,
+    "negativeMs": 10250,
+    "positiveBytes": 399230,
+    "negativeBytes": 328000
+  },
+  "checks": [
+    {
+      "name": "baseline: real KWS detector is enabled, unsuppressed and feeding; default threshold 0.15 / 18 keywords / base",
+      "ok": true,
+      "detail": "{\"wake\":{\"engine\":\"sherpa-onnx-kws\",\"state\":\"listening\",\"enabled\":true,\"suppressed\":false,\"feeding\":true,\"holding\":false,\"wakeStartCount\":1,\"wakeFeedCount\":1,\"framesSeen\":1,\"threshold\":0.15,\"keywordsCount\":18,\"variantSet\":\"base\",\"profileUpdatedAt\":\"\"},\"ttsMode\":\"auto\",\"ttsVolume\":1}"
+    },
+    {
+      "name": "instrumentation: VoiceIO.playAudio prototype wrapper installed for preview + normal narration evidence",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "getSettings baseline: 14 Edge voices, real enumerated local voices incl. Huihui/Zira/David, default auto/Xiaoxiao, uncalibrated wake (rounds 0)",
+      "ok": true,
+      "detail": "{\"version\":\"2.4.0\",\"tts\":{\"mode\":\"auto\",\"edgeVoice\":\"zh-CN-XiaoxiaoNeural\",\"localVoice\":\"Microsoft Huihui Desktop\",\"rate\":0.93,\"pitchHz\":0,\"volume\":1},\"wake\":{\"threshold\":0.15,\"rounds\":0,\"variantSet\":\"base\",\"updatedAt\":null},\"edgeVoices\":14,\"localVoices\":[\"Microsoft David Desktop\",\"Microsoft Zira Desktop\",\"Microsoft Huihui Desktop\"],\"wakeState\":\"ready\",\"wakeReady\":true}"
+    },
+    {
+      "name": "gear opens real settings overlay: sections wake+tts, 520×700 panel, uncalibrated card 0.15/18/尚未开始, auto/Xiaoxiao, focus inside, no horizontal overflow",
+      "ok": true,
+      "detail": "{\"sections\":[\"wake\",\"tts\"],\"threshold\":\"0.15\",\"calBtn\":\"开始校准\",\"tts\":[\"auto\",\"zh-CN-XiaoxiaoNeural\"],\"active\":\"settings-close\",\"panel\":{\"left\":38.00018310546875,\"right\":483.9998779296875,\"top\":190.000732421875,\"bottom\":676.0003356933594}}"
+    },
+    {
+      "name": "opening settings pauses the real KWS: suppressed=true, feeding=false, holding, wakeFeedCount frozen over 450ms while frames may still arrive",
+      "ok": true,
+      "detail": "{\"paused\":{\"engine\":\"sherpa-onnx-kws\",\"state\":\"listening\",\"enabled\":true,\"suppressed\":true,\"feeding\":false,\"holding\":true,\"wakeStartCount\":1,\"wakeFeedCount\":13,\"framesSeen\":22,\"threshold\":0.15,\"keywordsCount\":18,\"variantSet\":\"base\",\"profileUpdatedAt\":\"\"},\"later\":{\"feeding\":false,\"wakeFeedCount\":13,\"framesSeen\":25}}"
+    },
+    {
+      "name": "TTS draft in real UI: sliders → 1.08× / +4 Hz / 80%, local mode shows real SAPI voices (Zira switched then Huihui), pitch disabled + hint, mode offline hint, dirty shown, saved still auto",
+      "ok": true,
+      "detail": "{\"tts\":{\"mode\":\"local\",\"edgeVoice\":\"zh-CN-XiaoxiaoNeural\",\"localVoice\":\"Microsoft Huihui Desktop\",\"rate\":1.08,\"pitchHz\":4,\"volume\":0.8},\"saved\":{\"mode\":\"auto\",\"edgeVoice\":\"zh-CN-XiaoxiaoNeural\",\"localVoice\":\"Microsoft Huihui Desktop\",\"rate\":0.93,\"pitchHz\":0,\"volume\":1},\"localOptions\":[\"Microsoft David Desktop\",\"Microsoft Zira Desktop\",\"Microsoft Huihui Desktop\"],\"voiceHint\":\"Microsoft Huihui Desktop · zh-CN · 女声 · Windows 本机语音\",\"modeHint\":\"离线可用；音色取决于 Windows 已安装的语音\",\"outputs\":[\"1.08×\",\"+4 Hz\",\"80%\"],\"dirty\":true}"
+    },
+    {
+      "name": "real ttsPreview: one click plays synthesized audio through VoiceIO.playAudio (Uint8Array >1KB, decoded duration>0, starts at visual=speaking), volume 0.8 applied to GainNode; UI says 停止试听; draft not saved (saved auto)",
+      "ok": true,
+      "detail": "{\"call\":{\"phase\":\"preview\",\"volume\":0.8,\"byteLength\":236416,\"isView\":true,\"tag\":\"Uint8Array\",\"at\":1798436231980,\"result\":true,\"gain\":0.800000011920929,\"durationMs\":4924,\"visualAfter\":\"speaking\",\"previewActive\":false},\"ui\":{\"btn\":\"停止试听\",\"pressed\":\"true\",\"state\":\"正在试听当前设置…（点击「停止试听」可结束）\"},\"saved\":{\"mode\":\"auto\",\"edgeVoice\":\"zh-CN-XiaoxiaoNeural\",\"localVoice\":\"Microsoft Huihui Desktop\",\"rate\":0.93,\"pitchHz\":0,\"volume\":1}}"
+    },
+    {
+      "name": "preview stop (button if still playing): VoiceIO/visual return idle, UI 试听 again, draft retained dirty, saved remains auto/Xiaoxiao",
+      "ok": true,
+      "detail": "{\"stoppedWithButton\":true,\"preview\":{\"loading\":false,\"active\":false,\"starting\":false,\"error\":\"\"},\"btn\":\"试听\",\"visual\":\"idle\"}"
+    },
+    {
+      "name": "save settings: UI 已保存 + dirty cleared + focus save; settingsUI.savedTts = draft = backend getSettings.tts = state.json tts; app state mirrors local/0.8; 14 Edge voices still populated",
+      "ok": true,
+      "detail": "{\"ui\":{\"mode\":\"local\",\"edgeVoice\":\"zh-CN-XiaoxiaoNeural\",\"localVoice\":\"Microsoft Huihui Desktop\",\"rate\":1.08,\"pitchHz\":4,\"volume\":0.8},\"backend\":{\"mode\":\"local\",\"edgeVoice\":\"zh-CN-XiaoxiaoNeural\",\"localVoice\":\"Microsoft Huihui Desktop\",\"rate\":1.08,\"pitchHz\":4,\"volume\":0.8},\"stateFile\":{\"mode\":\"local\",\"edgeVoice\":\"zh-CN-XiaoxiaoNeural\",\"localVoice\":\"Microsoft Huihui Desktop\",\"rate\":1.08,\"pitchHz\":4,\"volume\":0.8},\"voiceDiag\":{\"mode\":\"local\",\"volume\":0.8}}"
+    },
+    {
+      "name": "saving TTS does not resume KWS while settings remains open: still suppressed/not feeding, no new wakeStart beyond the pre-save pause",
+      "ok": true,
+      "detail": "{\"afterSave\":{\"engine\":\"sherpa-onnx-kws\",\"state\":\"listening\",\"enabled\":true,\"suppressed\":true,\"feeding\":false,\"holding\":true,\"wakeStartCount\":1,\"wakeFeedCount\":13,\"framesSeen\":74,\"threshold\":0.15,\"keywordsCount\":18,\"variantSet\":\"base\",\"profileUpdatedAt\":\"\"},\"paused\":{\"wakeStartCount\":1}}"
+    },
+    {
+      "name": "Esc: closes settings only (veil expanded, not inert; layer inert/empty; focus back to gear); real KWS starts a new wakeStart with enabled/feeding and no suppression; threshold .15 / base / 18 keywords",
+      "ok": true,
+      "detail": "{\"closed\":{\"expanded\":true,\"active\":\"btn-settings\",\"layerInert\":true,\"gearVisible\":true},\"resumed\":{\"engine\":\"sherpa-onnx-kws\",\"state\":\"listening\",\"enabled\":true,\"suppressed\":false,\"feeding\":true,\"holding\":false,\"wakeStartCount\":2,\"wakeFeedCount\":14,\"framesSeen\":75,\"threshold\":0.15,\"keywordsCount\":18,\"variantSet\":\"base\",\"profileUpdatedAt\":\"\"},\"tts\":[\"local\",0.8]}"
+    },
+    {
+      "name": "ordinary narration after closing settings: real local time answer appears, VoiceIO.playAudio called once more (phase=normal) with Uint8Array audio, volume 0.8 + GainNode 0.8, starts at speaking; preview not active; saved mode local / volume 0.8",
+      "ok": true,
+      "detail": "{\"call\":{\"phase\":\"normal\",\"volume\":0.8,\"byteLength\":188212,\"isView\":true,\"tag\":\"Uint8Array\",\"at\":1798436238688,\"result\":true,\"gain\":0.800000011920929,\"durationMs\":3920,\"visualAfter\":\"speaking\",\"previewActive\":false},\"answer\":\"中午好，现在是 13 点 37 分。\",\"voice\":{\"ttsMode\":\"local\",\"ttsVolume\":0.8},\"allCalls\":[{\"phase\":\"preview\",\"volume\":0.8,\"bytes\":236416,\"durationMs\":4924},{\"phase\":\"normal\",\"volume\":0.8,\"bytes\":188212,\"durationMs\":3920}]}"
+    },
+    {
+      "name": "after ordinary narration + answer reveal, KWS resumes with another fresh wakeStart (enabled, feeding, unsuppressed) and still base/.15/18",
+      "ok": true,
+      "detail": "{\"afterNormal\":{\"engine\":\"sherpa-onnx-kws\",\"state\":\"listening\",\"enabled\":true,\"suppressed\":false,\"feeding\":true,\"holding\":false,\"wakeStartCount\":3,\"wakeFeedCount\":17,\"framesSeen\":144,\"threshold\":0.15,\"keywordsCount\":18,\"variantSet\":\"base\",\"profileUpdatedAt\":\"\"},\"previousWakeStartCount\":2,\"resumeMs\":3106}"
+    },
+    {
+      "name": "main→renderer {kind:\"openSettings\"} event opens settings: reloads saved TTS (local/Huihui/1.08/+4/80%, no dirty), shows wake card, and pauses KWS again",
+      "ok": true,
+      "detail": "{\"windows\":1,\"tts\":[\"local\",\"Microsoft Huihui Desktop\",1.08,4,0.8],\"dirtyHidden\":true,\"wake\":{\"engine\":\"sherpa-onnx-kws\",\"state\":\"listening\",\"enabled\":true,\"suppressed\":true,\"feeding\":false,\"holding\":true,\"wakeStartCount\":3,\"wakeFeedCount\":17,\"framesSeen\":146,\"threshold\":0.15,\"keywordsCount\":18,\"variantSet\":\"base\",\"profileUpdatedAt\":\"\"}}"
+    },
+    {
+      "name": "calibration test recorder hook installed (PCM fixtures in page memory; no real microphone request)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "calibration opens step 1 (positive-ready): 5×Siri + pause guidance, local/no-upload copy, 开始读 Siri focused",
+      "ok": true,
+      "detail": "{\"step\":\"positive-ready\",\"title\":\"先让 Siri 听听你的声音\",\"active\":\"btn-cal-pos-start\"}"
+    },
+    {
+      "name": "calibration positive recording: live progress/meter/timer + 读完了, calibrationActive + busy, real KWS stays suppressed",
+      "ok": true,
+      "detail": "{\"title\":\"请自然地说 5 遍「Siri」\",\"pct\":20,\"timer\":\"还可以读约 10 秒\",\"busy\":true,\"calibrationActive\":true,\"wakeStartCount\":3}"
+    },
+    {
+      "name": "positive finishes → negative-ready: 再读两句普通的话 + examples, positive summary matches fixture duration, busy released, focus on 开始读普通句子, KWS still suppressed",
+      "ok": true,
+      "detail": "{\"title\":\"再读两句普通的话\",\"summary\":\"约 12.5 秒\",\"positiveMs\":12476,\"expectedMs\":12476,\"active\":\"btn-cal-neg-start\",\"wake\":{\"engine\":\"sherpa-onnx-kws\",\"state\":\"listening\",\"enabled\":true,\"suppressed\":true,\"feeding\":false,\"holding\":true,\"wakeStartCount\":3,\"wakeFeedCount\":17,\"framesSeen\":162,\"threshold\":0.15,\"keywordsCount\":18,\"variantSet\":\"base\",\"profileUpdatedAt\":\"\"}}"
+    },
+    {
+      "name": "real calibration analyzing: 正在本机逐组试听… + 20–40 秒 copy, elapsed hint ticks, zero wizard buttons (no duplicate submit), busy + calibrationActive, KWS suppressed, negative fixture handed off",
+      "ok": true,
+      "detail": "{\"hint\":\"正在本机逐组试听… 已用 1 秒（可能需要 20–40 秒）\",\"negativeMs\":10250,\"expectedNegativeMs\":10250,\"busy\":true,\"wake\":{\"engine\":\"sherpa-onnx-kws\",\"state\":\"listening\",\"enabled\":true,\"suppressed\":true,\"feeding\":false,\"holding\":true,\"wakeStartCount\":3,\"wakeFeedCount\":17,\"framesSeen\":182,\"threshold\":0.15,\"keywordsCount\":18,\"variantSet\":\"base\",\"profileUpdatedAt\":\"\"}}"
+    },
+    {
+      "name": "real kwsCalibrate result UI: 5/5 hits, 0 false alarms, reward ≥9, latency in ms, threshold 0.15 / 18 个 · 标准 18 个发音 / 第 1 轮, message + 现在可以正常喊 Siri 了 + 完成/再读一次; state applied immediately while settings still open",
+      "ok": true,
+      "detail": "{\"message\":\"校准完成：命中 5/5，误唤醒 0；已应用阈值 0.15（第 1 轮）\",\"threshold\":\"0.15\",\"keywords\":\"18 个 · 标准 18 个发音\",\"rounds\":\"第 1 轮\",\"hits\":\"5 / 5\",\"false\":\"0\",\"reward\":\"+10.00\",\"latency\":\"186 ms\",\"wake\":{\"rounds\":1,\"stats\":{\"positivesDetected\":5,\"positivesTotal\":5,\"negativesFalse\":0,\"negativesTotal\":4,\"reward\":10,\"avgLatencyMs\":186},\"updatedAt\":\"2026-12-28T05:37:42.823Z\"}}"
+    },
+    {
+      "name": "calibration persisted: main getSettings.wake and state.json kwsProfile both show round 1, threshold 0.15, base variant, updatedAt, 5/5 positives, 0 false; UI profile matches backend",
+      "ok": true,
+      "detail": "{\"backend\":{\"threshold\":0.15,\"variantSet\":\"base\",\"variantLabel\":\"标准 18 个发音\",\"keywordsCount\":18,\"rounds\":1,\"updatedAt\":\"2026-12-28T05:37:42.823Z\",\"stats\":{\"positivesDetected\":5,\"positivesTotal\":5,\"negativesFalse\":0,\"negativesTotal\":4,\"reward\":10,\"avgLatencyMs\":186}},\"state\":{\"rounds\":1,\"threshold\":0.15,\"variantSet\":\"base\",\"updatedAt\":\"2026-12-28T05:37:42.823Z\"}}"
+    },
+    {
+      "name": "点击完成 → settings main with refreshed wake card: 0.15 / 18 个发音 / 最近校准 / 第 1 轮 / 命中 5/5 · 误唤醒 0 · 评价分 … · 平均 … ms / 重新读 Siri; focus back on calibrate; KWS still paused until close",
+      "ok": true,
+      "detail": "{\"threshold\":\"0.15\",\"keywords\":\"18 个发音\",\"variant\":\"标准 18 个发音\",\"rounds\":\"第 1 轮\",\"updated\":\"最近校准 · 12月28日 13:37\",\"stats\":\"命中 5/5 · 误唤醒 0 · 评价分 +10.00 · 平均 186 ms\",\"button\":\"重新读 Siri\",\"active\":\"btn-calibrate\",\"wake\":{\"engine\":\"sherpa-onnx-kws\",\"state\":\"listening\",\"enabled\":true,\"suppressed\":true,\"feeding\":false,\"holding\":true,\"wakeStartCount\":3,\"wakeFeedCount\":17,\"framesSeen\":312,\"threshold\":0.15,\"keywordsCount\":18,\"variantSet\":\"base\",\"profileUpdatedAt\":\"\"}}"
+    },
+    {
+      "name": "close after calibration: new wakeStart on real KWS carries profileUpdatedAt == calibration updatedAt, threshold .15, variantSet=base, 18 keywords; detector enabled/feeding/unsuppressed; app wake profile round 1; veil stays expanded",
+      "ok": true,
+      "detail": "{\"wake\":{\"engine\":\"sherpa-onnx-kws\",\"state\":\"listening\",\"enabled\":true,\"suppressed\":false,\"feeding\":true,\"holding\":false,\"wakeStartCount\":4,\"wakeFeedCount\":17,\"framesSeen\":316,\"threshold\":0.15,\"keywordsCount\":18,\"variantSet\":\"base\",\"profileUpdatedAt\":\"2026-12-28T05:37:42.823Z\"},\"backendUpdatedAt\":\"2026-12-28T05:37:42.823Z\",\"appWakeProfile\":{\"threshold\":0.15,\"variantSet\":\"base\",\"variantLabel\":\"标准 18 个发音\",\"keywordsCount\":18,\"rounds\":1,\"updatedAt\":\"2026-12-28T05:37:42.823Z\"},\"resumeMs\":8}"
+    },
+    {
+      "name": "no uncaught page errors or console errors during the entire real-Electron flow",
+      "ok": true,
+      "detail": "{\"pageErrors\":[],\"consoleErrors\":[]}"
+    }
+  ],
+  "assertions": {
+    "baseline: real KWS detector is enabled, unsuppressed and feeding; default threshold 0.15 / 18 keywords / base": true,
+    "instrumentation: VoiceIO.playAudio prototype wrapper installed for preview + normal narration evidence": true,
+    "getSettings baseline: 14 Edge voices, real enumerated local voices incl. Huihui/Zira/David, default auto/Xiaoxiao, uncalibrated wake (rounds 0)": true,
+    "gear opens real settings overlay: sections wake+tts, 520×700 panel, uncalibrated card 0.15/18/尚未开始, auto/Xiaoxiao, focus inside, no horizontal overflow": true,
+    "opening settings pauses the real KWS: suppressed=true, feeding=false, holding, wakeFeedCount frozen over 450ms while frames may still arrive": true,
+    "TTS draft in real UI: sliders → 1.08× / +4 Hz / 80%, local mode shows real SAPI voices (Zira switched then Huihui), pitch disabled + hint, mode offline hint, dirty shown, saved still auto": true,
+    "real ttsPreview: one click plays synthesized audio through VoiceIO.playAudio (Uint8Array >1KB, decoded duration>0, starts at visual=speaking), volume 0.8 applied to GainNode; UI says 停止试听; draft not saved (saved auto)": true,
+    "preview stop (button if still playing): VoiceIO/visual return idle, UI 试听 again, draft retained dirty, saved remains auto/Xiaoxiao": true,
+    "save settings: UI 已保存 + dirty cleared + focus save; settingsUI.savedTts = draft = backend getSettings.tts = state.json tts; app state mirrors local/0.8; 14 Edge voices still populated": true,
+    "saving TTS does not resume KWS while settings remains open: still suppressed/not feeding, no new wakeStart beyond the pre-save pause": true,
+    "Esc: closes settings only (veil expanded, not inert; layer inert/empty; focus back to gear); real KWS starts a new wakeStart with enabled/feeding and no suppression; threshold .15 / base / 18 keywords": true,
+    "ordinary narration after closing settings: real local time answer appears, VoiceIO.playAudio called once more (phase=normal) with Uint8Array audio, volume 0.8 + GainNode 0.8, starts at speaking; preview not active; saved mode local / volume 0.8": true,
+    "after ordinary narration + answer reveal, KWS resumes with another fresh wakeStart (enabled, feeding, unsuppressed) and still base/.15/18": true,
+    "main→renderer {kind:\"openSettings\"} event opens settings: reloads saved TTS (local/Huihui/1.08/+4/80%, no dirty), shows wake card, and pauses KWS again": true,
+    "calibration test recorder hook installed (PCM fixtures in page memory; no real microphone request)": true,
+    "calibration opens step 1 (positive-ready): 5×Siri + pause guidance, local/no-upload copy, 开始读 Siri focused": true,
+    "calibration positive recording: live progress/meter/timer + 读完了, calibrationActive + busy, real KWS stays suppressed": true,
+    "positive finishes → negative-ready: 再读两句普通的话 + examples, positive summary matches fixture duration, busy released, focus on 开始读普通句子, KWS still suppressed": true,
+    "real calibration analyzing: 正在本机逐组试听… + 20–40 秒 copy, elapsed hint ticks, zero wizard buttons (no duplicate submit), busy + calibrationActive, KWS suppressed, negative fixture handed off": true,
+    "real kwsCalibrate result UI: 5/5 hits, 0 false alarms, reward ≥9, latency in ms, threshold 0.15 / 18 个 · 标准 18 个发音 / 第 1 轮, message + 现在可以正常喊 Siri 了 + 完成/再读一次; state applied immediately while settings still open": true,
+    "calibration persisted: main getSettings.wake and state.json kwsProfile both show round 1, threshold 0.15, base variant, updatedAt, 5/5 positives, 0 false; UI profile matches backend": true,
+    "点击完成 → settings main with refreshed wake card: 0.15 / 18 个发音 / 最近校准 / 第 1 轮 / 命中 5/5 · 误唤醒 0 · 评价分 … · 平均 … ms / 重新读 Siri; focus back on calibrate; KWS still paused until close": true,
+    "close after calibration: new wakeStart on real KWS carries profileUpdatedAt == calibration updatedAt, threshold .15, variantSet=base, 18 keywords; detector enabled/feeding/unsuppressed; app wake profile round 1; veil stays expanded": true,
+    "no uncaught page errors or console errors during the entire real-Electron flow": true
+  },
+  "timings": {
+    "getSettingsBaselineMs": 7,
+    "openFromGearMs": 604,
+    "kwsPaused": {
+      "engine": "sherpa-onnx-kws",
+      "state": "listening",
+      "enabled": true,
+      "suppressed": true,
+      "feeding": false,
+      "holding": true,
+      "wakeStartCount": 1,
+      "wakeFeedCount": 13,
+      "framesSeen": 22,
+      "threshold": 0.15,
+      "keywordsCount": 18,
+      "variantSet": "base",
+      "profileUpdatedAt": ""
+    },
+    "previewStartMs": 4093,
+    "kwsResumeAfterSettingsMs": 4,
+    "normalNarrationStartMs": 4676,
+    "kwsResumeAfterNormalMs": 3106,
+    "calibrationAnalyzingMs": 16803,
+    "calibrationTotalMs": 19388,
+    "kwsResumeAfterCalibrationMs": 8
+  },
+  "pageErrors": [],
+  "consoleErrors": [],
+  "shots": [
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\settings-e2e-lead24\\electron-01-settings-main.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\settings-e2e-lead24\\electron-02-tts-preview.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\settings-e2e-lead24\\electron-03-tts-saved.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\settings-e2e-lead24\\electron-04-normal-narration.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\settings-e2e-lead24\\electron-05-settings-via-event.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\settings-e2e-lead24\\electron-06-cal-positive-recording.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\settings-e2e-lead24\\electron-07-cal-analyzing.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\settings-e2e-lead24\\electron-08-cal-result.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\settings-e2e-lead24\\electron-09-wake-card-calibrated.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\settings-e2e-lead24\\electron-10-after-calibration-resumed.png"
+  ],
+  "steps": [
+    {
+      "name": "window-loaded",
+      "atMs": 1449
+    },
+    {
+      "name": "launch-landed",
+      "atMs": 2171,
+      "expanded": false,
+      "hidden": false,
+      "version": "2.4.0"
+    },
+    {
+      "name": "kws-baseline",
+      "atMs": 5231,
+      "wake": {
+        "engine": "sherpa-onnx-kws",
+        "state": "listening",
+        "enabled": true,
+        "suppressed": false,
+        "feeding": true,
+        "holding": false,
+        "wakeStartCount": 1,
+        "wakeFeedCount": 1,
+        "framesSeen": 1,
+        "threshold": 0.15,
+        "keywordsCount": 18,
+        "variantSet": "base",
+        "profileUpdatedAt": ""
+      }
+    },
+    {
+      "name": "veil-expanded",
+      "atMs": 6326,
+      "expandRes": {
+        "expanded": true
+      },
+      "inner": [
+        520,
+        700
+      ]
+    },
+    {
+      "name": "settings-opened-gear",
+      "atMs": 7668,
+      "ms": 604,
+      "diag": {
+        "view": "main",
+        "focusInside": true
+      },
+      "dom": {
+        "viewSections": [
+          "wake",
+          "tts"
+        ],
+        "threshold": "0.15",
+        "keywords": "18 个发音",
+        "rounds": "尚未开始",
+        "calBtn": "开始校准",
+        "engine": "专用声学唤醒 · 本地 KWS",
+        "engineState": "引擎已就绪",
+        "ttsMode": "auto",
+        "ttsVoice": "zh-CN-XiaoxiaoNeural",
+        "edgeOptions": 14,
+        "rate": 0.93,
+        "pitch": 0,
+        "volume": 1,
+        "dirtyHidden": true,
+        "appClass": true,
+        "active": "settings-close",
+        "panel": {
+          "left": 38.00018310546875,
+          "right": 483.9998779296875,
+          "top": 190.000732421875,
+          "bottom": 676.0003356933594
+        },
+        "bodySW": 435,
+        "bodyCW": 435
+      }
+    },
+    {
+      "name": "tts-draft",
+      "atMs": 8762,
+      "tts": {
+        "mode": "local",
+        "edgeVoice": "zh-CN-XiaoxiaoNeural",
+        "localVoice": "Microsoft Huihui Desktop",
+        "rate": 1.08,
+        "pitchHz": 4,
+        "volume": 0.8
+      },
+      "saved": {
+        "mode": "auto",
+        "edgeVoice": "zh-CN-XiaoxiaoNeural",
+        "localVoice": "Microsoft Huihui Desktop",
+        "rate": 0.93,
+        "pitchHz": 0,
+        "volume": 1
+      },
+      "hasZira": true
+    },
+    {
+      "name": "preview-playing",
+      "atMs": 13367,
+      "call": {
+        "phase": "preview",
+        "volume": 0.8,
+        "byteLength": 236416,
+        "isView": true,
+        "tag": "Uint8Array",
+        "at": 1798436231980,
+        "result": true,
+        "gain": 0.800000011920929,
+        "durationMs": 4924,
+        "visualAfter": "speaking",
+        "previewActive": false
+      },
+      "ui": {
+        "btn": "停止试听",
+        "pressed": "true",
+        "state": "正在试听当前设置…（点击「停止试听」可结束）"
+      },
+      "diag": {
+        "loading": false,
+        "active": true,
+        "starting": false,
+        "error": ""
+      }
+    },
+    {
+      "name": "tts-saved",
+      "atMs": 14328,
+      "saved": {
+        "ui": {
+          "mode": "local",
+          "edgeVoice": "zh-CN-XiaoxiaoNeural",
+          "localVoice": "Microsoft Huihui Desktop",
+          "rate": 1.08,
+          "pitchHz": 4,
+          "volume": 0.8
+        },
+        "backend": {
+          "mode": "local",
+          "edgeVoice": "zh-CN-XiaoxiaoNeural",
+          "localVoice": "Microsoft Huihui Desktop",
+          "rate": 1.08,
+          "pitchHz": 4,
+          "volume": 0.8
+        },
+        "stateFile": {
+          "mode": "local",
+          "edgeVoice": "zh-CN-XiaoxiaoNeural",
+          "localVoice": "Microsoft Huihui Desktop",
+          "rate": 1.08,
+          "pitchHz": 4,
+          "volume": 0.8
+        },
+        "voiceDiag": {
+          "mode": "local",
+          "volume": 0.8
+        }
+      },
+      "feedback": "已保存"
+    },
+    {
+      "name": "kws-resumed-after-settings",
+      "atMs": 14748,
+      "resumed": {
+        "engine": "sherpa-onnx-kws",
+        "state": "listening",
+        "enabled": true,
+        "suppressed": false,
+        "feeding": true,
+        "holding": false,
+        "wakeStartCount": 2,
+        "wakeFeedCount": 14,
+        "framesSeen": 75,
+        "threshold": 0.15,
+        "keywordsCount": 18,
+        "variantSet": "base",
+        "profileUpdatedAt": ""
+      },
+      "voice": {
+        "ttsMode": "local",
+        "ttsVolume": 0.8,
+        "wakeEngineMode": "kws",
+        "settingsOpen": false
+      }
+    },
+    {
+      "name": "settings-opened-main-event",
+      "atMs": 24348,
+      "windows": 1,
+      "mode": "local",
+      "wake": {
+        "engine": "sherpa-onnx-kws",
+        "state": "listening",
+        "enabled": true,
+        "suppressed": true,
+        "feeding": false,
+        "holding": true,
+        "wakeStartCount": 3,
+        "wakeFeedCount": 17,
+        "framesSeen": 146,
+        "threshold": 0.15,
+        "keywordsCount": 18,
+        "variantSet": "base",
+        "profileUpdatedAt": ""
+      }
+    },
+    {
+      "name": "recorder-hook-installed",
+      "atMs": 24485,
+      "positiveBytes": 399230,
+      "negativeBytes": 328000,
+      "positiveMs": 12476,
+      "negativeMs": 10250
+    },
+    {
+      "name": "calibration-result",
+      "atMs": 44620,
+      "ms": 16803,
+      "totalMs": 19388,
+      "message": "校准完成：命中 5/5，误唤醒 0；已应用阈值 0.15（第 1 轮）",
+      "threshold": "0.15",
+      "keywords": "18 个 · 标准 18 个发音",
+      "hits": "5 / 5",
+      "reward": "+10.00",
+      "latency": "186 ms"
+    },
+    {
+      "name": "wake-card-refreshed",
+      "atMs": 45479,
+      "threshold": "0.15",
+      "rounds": "第 1 轮",
+      "stats": "命中 5/5 · 误唤醒 0 · 评价分 +10.00 · 平均 186 ms",
+      "button": "重新读 Siri"
+    },
+    {
+      "name": "kws-resumed-calibrated",
+      "atMs": 46227,
+      "wake": {
+        "engine": "sherpa-onnx-kws",
+        "state": "listening",
+        "enabled": true,
+        "suppressed": false,
+        "feeding": true,
+        "holding": false,
+        "wakeStartCount": 4,
+        "wakeFeedCount": 17,
+        "framesSeen": 316,
+        "threshold": 0.15,
+        "keywordsCount": 18,
+        "variantSet": "base",
+        "profileUpdatedAt": "2026-12-28T05:37:42.823Z"
+      },
+      "backendUpdatedAt": "2026-12-28T05:37:42.823Z",
+      "resumeMs": 8
+    }
+  ],
+  "baselineSettings": {
+    "version": "2.4.0",
+    "tts": {
+      "mode": "auto",
+      "edgeVoice": "zh-CN-XiaoxiaoNeural",
+      "localVoice": "Microsoft Huihui Desktop",
+      "rate": 0.93,
+      "pitchHz": 0,
+      "volume": 1
+    },
+    "wake": {
+      "threshold": 0.15,
+      "rounds": 0,
+      "variantSet": "base",
+      "updatedAt": null
+    },
+    "edgeVoices": 14,
+    "localVoices": [
+      "Microsoft David Desktop",
+      "Microsoft Zira Desktop",
+      "Microsoft Huihui Desktop"
+    ],
+    "wakeState": "ready",
+    "wakeReady": true
+  },
+  "savedTts": {
+    "ui": {
+      "mode": "local",
+      "edgeVoice": "zh-CN-XiaoxiaoNeural",
+      "localVoice": "Microsoft Huihui Desktop",
+      "rate": 1.08,
+      "pitchHz": 4,
+      "volume": 0.8
+    },
+    "backend": {
+      "mode": "local",
+      "edgeVoice": "zh-CN-XiaoxiaoNeural",
+      "localVoice": "Microsoft Huihui Desktop",
+      "rate": 1.08,
+      "pitchHz": 4,
+      "volume": 0.8
+    },
+    "stateFile": {
+      "mode": "local",
+      "edgeVoice": "zh-CN-XiaoxiaoNeural",
+      "localVoice": "Microsoft Huihui Desktop",
+      "rate": 1.08,
+      "pitchHz": 4,
+      "volume": 0.8
+    },
+    "voiceDiag": {
+      "mode": "local",
+      "volume": 0.8
+    }
+  },
+  "kws": {
+    "baseline": {
+      "engine": "sherpa-onnx-kws",
+      "state": "listening",
+      "enabled": true,
+      "suppressed": false,
+      "feeding": true,
+      "holding": false,
+      "wakeStartCount": 1,
+      "wakeFeedCount": 1,
+      "framesSeen": 1,
+      "threshold": 0.15,
+      "keywordsCount": 18,
+      "variantSet": "base",
+      "profileUpdatedAt": ""
+    },
+    "paused": {
+      "engine": "sherpa-onnx-kws",
+      "state": "listening",
+      "enabled": true,
+      "suppressed": true,
+      "feeding": false,
+      "holding": true,
+      "wakeStartCount": 1,
+      "wakeFeedCount": 13,
+      "framesSeen": 22,
+      "threshold": 0.15,
+      "keywordsCount": 18,
+      "variantSet": "base",
+      "profileUpdatedAt": ""
+    },
+    "afterSave": {
+      "engine": "sherpa-onnx-kws",
+      "state": "listening",
+      "enabled": true,
+      "suppressed": true,
+      "feeding": false,
+      "holding": true,
+      "wakeStartCount": 1,
+      "wakeFeedCount": 13,
+      "framesSeen": 74,
+      "threshold": 0.15,
+      "keywordsCount": 18,
+      "variantSet": "base",
+      "profileUpdatedAt": ""
+    },
+    "beforeEsc": {
+      "engine": "sherpa-onnx-kws",
+      "state": "listening",
+      "enabled": true,
+      "suppressed": true,
+      "feeding": false,
+      "holding": true,
+      "wakeStartCount": 1,
+      "wakeFeedCount": 13,
+      "framesSeen": 74,
+      "threshold": 0.15,
+      "keywordsCount": 18,
+      "variantSet": "base",
+      "profileUpdatedAt": ""
+    },
+    "resumed": {
+      "engine": "sherpa-onnx-kws",
+      "state": "listening",
+      "enabled": true,
+      "suppressed": false,
+      "feeding": true,
+      "holding": false,
+      "wakeStartCount": 2,
+      "wakeFeedCount": 14,
+      "framesSeen": 75,
+      "threshold": 0.15,
+      "keywordsCount": 18,
+      "variantSet": "base",
+      "profileUpdatedAt": ""
+    },
+    "final": {
+      "engine": "sherpa-onnx-kws",
+      "state": "listening",
+      "enabled": true,
+      "suppressed": false,
+      "feeding": true,
+      "holding": false,
+      "wakeStartCount": 4,
+      "wakeFeedCount": 17,
+      "framesSeen": 316,
+      "threshold": 0.15,
+      "keywordsCount": 18,
+      "variantSet": "base",
+      "profileUpdatedAt": "2026-12-28T05:37:42.823Z"
+    }
+  },
+  "normalNarration": {
+    "call": {
+      "phase": "normal",
+      "volume": 0.8,
+      "byteLength": 188212,
+      "isView": true,
+      "tag": "Uint8Array",
+      "at": 1798436238688,
+      "result": true,
+      "gain": 0.800000011920929,
+      "durationMs": 3920,
+      "visualAfter": "speaking",
+      "previewActive": false
+    },
+    "answers": [
+      "中午好，现在是 13 点 37 分。"
+    ],
+    "visual": "speaking",
+    "voice": {
+      "ttsMode": "local",
+      "ttsVolume": 0.8
+    }
+  },
+  "kwsAfterNormal": {
+    "engine": "sherpa-onnx-kws",
+    "state": "listening",
+    "enabled": true,
+    "suppressed": false,
+    "feeding": true,
+    "holding": false,
+    "wakeStartCount": 3,
+    "wakeFeedCount": 17,
+    "framesSeen": 144,
+    "threshold": 0.15,
+    "keywordsCount": 18,
+    "variantSet": "base",
+    "profileUpdatedAt": ""
+  },
+  "calibration": {
+    "message": "校准完成：命中 5/5，误唤醒 0；已应用阈值 0.15（第 1 轮）",
+    "threshold": "0.15",
+    "keywords": "18 个 · 标准 18 个发音",
+    "rounds": "第 1 轮",
+    "hits": "5 / 5",
+    "falseAlarms": "0",
+    "reward": "+10.00",
+    "latency": "186 ms",
+    "wake": {
+      "engine": "sherpa-onnx-kws",
+      "model": "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20",
+      "threshold": 0.15,
+      "variantSet": "base",
+      "variantLabel": "标准 18 个发音",
+      "keywordsCount": 18,
+      "updatedAt": "2026-12-28T05:37:42.823Z",
+      "rounds": 1,
+      "stats": {
+        "positivesDetected": 5,
+        "positivesTotal": 5,
+        "negativesFalse": 0,
+        "negativesTotal": 4,
+        "reward": 10,
+        "avgLatencyMs": 186
+      },
+      "ready": true,
+      "state": "ready"
+    },
+    "calibration": {
+      "phase": "result",
+      "busy": false,
+      "positiveMs": 12476,
+      "negativeMs": 10250,
+      "rounds": 1,
+      "error": ""
+    },
+    "voiceWakeProfile": {
+      "threshold": 0.15,
+      "variantSet": "base",
+      "variantLabel": "标准 18 个发音",
+      "keywordsCount": 18,
+      "rounds": 1,
+      "updatedAt": "2026-12-28T05:37:42.823Z"
+    },
+    "backendProfile": {
+      "threshold": 0.15,
+      "variantSet": "base",
+      "variantLabel": "标准 18 个发音",
+      "keywordsCount": 18,
+      "rounds": 1,
+      "updatedAt": "2026-12-28T05:37:42.823Z",
+      "stats": {
+        "positivesDetected": 5,
+        "positivesTotal": 5,
+        "negativesFalse": 0,
+        "negativesTotal": 4,
+        "reward": 10,
+        "avgLatencyMs": 186
+      }
+    },
+    "stateFileProfile": {
+      "rounds": 1,
+      "threshold": 0.15,
+      "variantSet": "base",
+      "updatedAt": "2026-12-28T05:37:42.823Z"
+    }
+  },
+  "finishedAt": "2026-12-28T05:37:45.401Z",
+  "durationMs": 46230,
+  "summary": {
+    "total": 24,
+    "passed": 24,
+    "failed": 0
+  }
+}

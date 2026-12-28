@@ -182,3 +182,95 @@ CSS 不依赖 `calc(时间 × var())` 的乘法兼容性：`app.js` 的 `MOTION_
 * `.preview/proofs-2.2/06-expanded-greeting.png`、`07-conversation.png` 等已可见新「很慢 1.9×」胶囊；`08-birth-sequence.png` 依据默认 1.9×（约 8s）重拍，10 帧含新时长下的飞行拖尾与落定涟漪。
 * `.preview/motion-test.mjs`：**51/51**；既有 57 项回归在固定 normal 后 **57/57**；无 console/pageerror。详细数值见 `API.md §9.6` 与 `.preview/proofs-2.2/motion-selftest-results.json`。
 * 只读诊断 `window.__siriMotionDiag()` 暴露 preset/scale/presets/selectValue/dataset/orbScale/全部 `--m-*` 计算值/lastInk 与固定样例墨入时长，供 Lead 的真机 E2E（`tests/e2e/motion.mjs`）与后续回归使用。
+
+---
+
+## 9. Siri 2.4 · 设置界面：把唤醒校准与朗读驱动交给用户
+
+**动机**：用户提出两件真实痛点——唤醒还不够贴合自己的发音，需要能「重新读 Siri」；以及朗读声音机械（在线 Edge 失败后回退到本机慧慧），需要能自己选神经音色/本机语音、调语速音调音量。2.4 不重做 Siri 的对话体验，只在心语幕里长出一间安静、清楚、可自助的设置室；同时把结构留好，后面新增设置只需加一个分区。
+
+### 9.1 设计意图
+
+* **「校准」不是黑盒魔法**：后端做的是在本机按能量切出正例/负例语音段，逐组试听不同阈值与发音集，按「命中加分、误唤醒扣分」选最佳并保存 profile。UI 明确写「本机自动逐组试听评估」「不是神经网络在线训练」「录音只在本机处理、不上传、也不保存原音频」。既能说清楚「像奖励评估的自动训练」，也不夸大。
+* **两个用户任务，两个分区**：语音唤醒（一次性/偶尔再校准）在前，朗读驱动（常调）在后。两区共用一张滚动面板，不做多层 Tab，不用再开窗口。
+* **延续 Siri 的素雅**：深靛玻璃底、发丝般的细边线、浅紫白主按钮、极细的 track 与低对比 hint；动效只用轻的淡入/上浮、旋转星轨与呼吸点，不堆彩色卡片、不抢灵珠。设置层是渲染在所有内容之上的一层雾面玻璃，**灵珠仍在上面安静地亮着**，没有被替换成普通设置窗口。
+
+### 9.2 布局与层级
+
+* 设置层放在 veil 内：`.settings-layer`（`position:absolute; inset:14px 12px 12px 14px; z-index:40`；`inset` 相对 veil 不是整窗）。veil 展开时约 472×512（520×700 窗口、veil top 176/bottom 12/left/right 24），所以面板实测为 `x38..484, y190..676`（446×486），**完全覆盖 veil 原有内容**（thread + dock + 品牌头），又不超出窗口；灵珠的舞台在上方仍露出，不会和设置面板争夺空间。全高是相对 veil 内容区，非整窗无边框。
+* 面板 `#settings-panel` 是纵向 flex：固定 `.settings-head`（标题 + 右上角 30px 圆形 ×）+ `.settings-body`（`overflow-y:auto`、细滚动条、`min-height:0`）。body 实际内容高度（唤醒 + 朗读）约 967px，client 高约 408px，靠滚动而非压缩表单。520 宽度下没有横向滚动（实测 `bodySW=bodyCW=444`，`settings-main` 不超）。
+* 打开/关闭用 opacity + 轻微 `translateY(9px)`/`scale(.986)` 过渡；关闭后 `inert` + `aria-hidden=true` 并清空 body。`prefers-reduced-motion` 下这些动画与星轨/脉冲/热点动画全部停止。
+* 小屏（`@media (max-width:380px)`）：层内缩到 `9px 7px 7px 9px`，面板 `x33..289, y185..621`（256×456 于 320×640），圆角 21px，头部/正文 padding 收紧，wake 指标与 field-row 改为单列（标签在上、控件全宽），结果 grid 2 列。实测 320 宽：整页 `scrollWidth=320`，`settings-body scrollWidth=clientWidth=254`，可见后代元素无任何越出面板左右边界的项；body 从顶部滚到底部（995px）都可滚动且无横向溢出。
+
+### 9.3 入口与底栏
+
+* 齿轮 `#btn-settings` 复用「幽灵按钮」气质：27×27、无边框、低对比，只在 hover 时浮出淡蓝底；图标是自绘的细线齿轮 `symbol#i-gear`（内圆 + 八齿轮廓，线宽 1.3–1.45，和 `i-tempo`/`i-sound` 同一笔触）。`title`/`aria-label` 都写「Siri 设置」，`aria-haspopup="dialog"`、`aria-controls="settings-layer"`，键盘可 Tab 聚焦并打开。
+* 位置在「朗读」与「收起」之间：朗读是内容行为、齿轮是全局设置、收起是窗口行为，从内容到设置再到窗口的顺序比把齿轮塞在角落更易理解。520px 下 6 个控件（sonar、motion 胶囊、新对话、朗读、齿轮、收起）仍同一行，间距 ≥1px、行右沿 ≤468.5；既有 `motion-test.mjs` 的布局/最坏录音文案/按钮可用性断言全部继续通过。
+* **<380px 的响应式取舍**：320px 的 veil 正文只有约 214–241px，无法再摆下 64px 声纹 + 文案 + 下拉 + 4 个带字按钮。因此在窄屏隐藏装饰性 sonar 条、保留 motion 胶囊并把 4 个操作按钮压成 28×27 的纯图标（`aria-label`/`title` 仍在，朗读的 `aria-pressed` 与图标切换照常）。实测 dock row 241px，控件依次 93/28/28/28/28，间距舒展、全部在 veil 内；这是为第 6 个控件做的有意取舍，不是遗漏。桌面 520px 不缩放不隐藏。
+* 点击齿轮打开失败（无设置模块）不会抛错；`aria-expanded` 等原有灵珠语义保持。
+
+### 9.4 语音唤醒：状态卡 + 三步向导
+
+**状态卡**（`#wake-status-card`）把「现在是什么」放在「去改」之前：
+
+1. 顶部左侧是引擎名「专用声学唤醒 · 本地 KWS」与小号等宽模型名；右侧是带呼吸点的「引擎已就绪 / 正在准备 / 暂未就绪」小胶囊。
+2. 三格指标：**当前阈值**（等宽数字，0.15 默认）；**关键词**（`18 个发音` + 变体名，如「标准 18 个发音」「18 个发音 + sir 前缀」）；**校准轮次**（`尚未开始` 或 `第 N 轮` + 最近校准时间）。
+3. 一行低对比评估记录：已校准时「命中 5/5 · 误唤醒 0 · 评价分 +10.00 · 平均 186 ms」；未校准时是一句引导而非空白表格。
+4. 主按钮（`开始校准` / `重新读 Siri`）与旁边的浅灰说明「校准期间会暂时停止声学监听；完成后关闭设置即可用新配置重新聆听。」
+
+**向导**沿用同一 `#calibration-wizard` 节点就地切换，避免弹窗叠弹窗：
+
+* Step 1 `positive-ready`：标题「先让 Siri 听听你的声音」，正文强调用平常语气读 5 遍、每遍停约 1 秒；三条小提示（约 14 秒最长 15 秒 / 停顿 / 只在本机内存不保存原音频）；主按钮「开始读 Siri」。顶部 `1 读正例 —— 2 读普通的话 —— 3 自动评估` 的细线步骤条，当前步亮、已完成步打勾。有「← 返回设置」。
+* 录音态：大标题换成「请自然地说 5 遍「Siri」」；细进度条（紫青渐变，随 fraction 填充）；下方红点 + 「还可以读约 N 秒」+「音量」标签，以及一条紫青渐变的实时能量条（`cal-meter__fill`，静音时半透明降低存在）；一个大号「读完了」按钮（点击提前结束，保留已录部分），没有任何其他按钮可重复提交。负例同理，标题「请说两句普通的话」、约 9 秒、示例「今天天气怎么样？」「打开记事本」。
+* Step 2 `negative-ready`：用一句摘要「已录好正例 约 12.5 秒」承接上一步，说明正例已够、接下来要学「什么不是唤醒词」，并提醒尽量不说 Siri；主按钮「开始读普通句子」。正例在进入下一步前不需要保存到别处，只在内存里等负例。
+* Step 3 `analyzing`：内容居中，星轨只转不闪，标题「正在本机逐组试听…」；正文解释切段、逐组测试不同阈值与发音集、命中加分/误唤醒扣分、「大概需要 20–40 秒，请稍等，不要着急」；下方 `#cal-analyze-hint` 每 0.5s 更新已用秒数；一排五个呼吸点表示还活着。**没有提交/取消按钮**；关闭按钮仍可用（关闭会取消录音、后台分析自然完成但忽略过期 UI；见 API）。忙碌期间 `state.calibrationActive=true`，与 settingsOpen 一起保证 KWS 不抢麦。
+* `result`：先展示后端原文（如「校准完成：命中 5/5，误唤醒 0；已应用阈值 0.15（第 1 轮）」），再用 3 列结果格呈现「新阈值 / 关键词 / 校准轮次 / 命中 / 误唤醒 / 评价分 / 平均响应」。低对比提示「现在可以正常喊 Siri 了。点击「完成」回到设置；关闭设置后会用新配置重新开始聆听。」；「再读一次」（ghost）与「完成」（primary，初始焦点）并列。**完成只回设置主视图并刷新状态卡，不自动关面板**——用户还能接着调朗读驱动；关面板时才恢复监听。
+* `error`：不把用户吓到丢设置；`role=alert` 直接显示后端中文原因（如「这次没有识别到「Siri」，旧设置保持不变。请用平时的方式再读一遍。」），副文案明确旧设置未动；只给「再读一次」「返回设置」。旧唤醒卡数字在返回后原样保留。
+* 交互细节：录音/分析时 `cal.busy=true` 拒绝重复开始；关闭时 `settingsUI.close()` 取消真实麦克风并清空正负例 PCM；过早关闭后即使后端最终保存成功，过期结果不渲染，但 app 会用 `wakeDetector.reset()` 让下一次流读到新 profile。mock 与真机共享同一状态机；仅 recorder 在 mock/测试中被替换。
+
+### 9.5 朗读驱动：把「声音太拉」变成可理解的选择
+
+朗读区的信息层级是「引擎 → 音色 → 三个旋钮 → 试听/保存/恢复」：
+
+* **朗读方式**（原生 select）：自动 / 仅在线神经 / 本机语音，下方 `#tts-mode-hint` 实时说明差别——「在线神经音色优先；失败时回退本机语音」/「只用在线神经音色；失败不朗读，不会降级成机器人声」/「离线可用；音色取决于 Windows 已安装的语音」。最后一句直接回答了「为什么早上声音变机械」：自动模式在线失败会回退，想要稳定神经音色可选仅在线，想离线明确选本机。
+* **音色**（原生 select，label 随模式变「神经音色 / 本机音色」）：只列出当前引擎可用项——在线 14 个带「晓晓 · 温暖自然 / 云希 · 清朗少年 …」描述；本机 3 个直接给 Windows 语音名（实际 2.4.0 为 David/Zira/Huihui），下面 `#tts-voice-hint` 显示名称 · locale · 性别 · 来源。切换 mode 不会丢另一个模式的已选音色（草稿里同时保留 `edgeVoice` 与 `localVoice`）；本机列表为空时 select 禁用并说明。界面只渲染后端给的列表，不猜、不写死音色表。
+* **三个滑杆**都是原生 range，保留方向键/Home/End 语义并写 `aria-valuetext`：语速 0.70–1.30× 步进 0.01（显示 `1.08×`）；音调 -20..+20 Hz 步进 1（显示 `+4 Hz`，正数带 +）；音量 50%–150% 步进 5%（显示 `80%`）。每个值用右侧等宽 output 对齐，下方一行低对比说明。`mode=local` 时**音调滑杆禁用**并写「本机语音不支持音调调节（由 Windows 语音决定）」，但它之前的值仍留在草稿中，切回在线会恢复。
+* 改任何东西：`已修改未保存` 小胶囊出现在朗读标题右侧；正在播放的试听立刻停掉；inline 旧错误与保存反馈清掉；不自动保存。只有内容与 `savedTts` 不同才显示 dirty，所以把滑杆拖回原值胶囊会消失。
+* **试听**是 ghost 次按钮，初始「试听」；点击后先停止普通朗读，再按草稿合成；合成期间禁用并显示「准备试听…」/状态行「正在准备试听…」；出声后变「停止试听」、`aria-pressed=true`、状态行「正在试听当前设置…（点击「停止试听」可结束）」；再点或改任何控件/关闭都会立刻停止。音色选项与音量实时影响结果（真机实测本地试听 236416 bytes、解码 4.9s、GainNode=0.8）。试听不要求先保存，也不受 `autoSpeak` 关闭影响。
+* **保存设置**是这组唯一的浅紫主按钮：保存成功显示「已保存」并清 dirty，焦点留在保存按钮上便于键盘用户确认；失败在 `#tts-feedback` 显示中文错误（`is-error`、role=alert），草稿与未保存标记原样保留，已保存状态/普通朗读不变。保存不会自动关闭设置。
+* **恢复默认**是文字按钮：只把 `defaults.tts` 回填草稿（自动/晓晓/慧慧/.93×/0Hz/100%），显示「已填入默认值，尚未保存。」并标 dirty；不直接改后端、不偷偷保存。
+* 普通朗读（回答）里 app 用已保存的 `state.tts.volume` 传 `voice.playAudio(...,{volume})`；e2e 实测关闭设置后问「现在几点了？」，本地技能回答通过真实本地 TTS 播放（185600 bytes，解码 3.866s，GainNode=0.8），随后 KWS 恢复。
+
+### 9.6 反馈、焦点与可访问性
+
+* 模态：`role="dialog" aria-modal="true"`，标题 `aria-labelledby="settings-title"`；打开时背景的头部/对话/底栏/灵珠全部 `inert`，Tab 只在面板内循环（面板 keydown 处理首尾），Esc 在 window 最前处理且只关设置。焦点依次落在 × → 加载失败的重试 → 向导各步主按钮 → 保存/完成按钮；关闭后回到齿轮。面板外点击关闭（`#settings-layer` 自身为命中目标）。
+* 重要细节：灵珠舞台是 240×240 的固定命中区，其下缘会与设置头右上角重叠；若不做处理，× 的点击会被 `#orb-stage` 拦截（预览测试实际抓到过）。2.4 在设置打开时对 `#orb-stage` 设 `inert` 并加 `.app.is-settings-open .orb-stage{pointer-events:none}`，关闭即恢复。
+* 状态通知用 `aria-live`/role：加载中 `role=status`、加载失败/校准失败/保存失败 `role=alert`、试听状态与已保存反馈 `role=status`；toast 仍由应用原有 live 区播报。所有按钮可键盘触发；图标按钮有 `aria-label`，`svg` 装饰性 `aria-hidden`。原生 select 保留读屏的选项/当前值语义。
+* 文案克制、不用惊叹号轰炸：错误说清「旧设置保持不变」，成功提示「现在可以正常喊 Siri 了」，但不宣称模型被在线训练、不展示未经验证的「AI 评分」。后端错误原样保留可诊断性，cleaner 只去掉 `Error invoking remote method` 前缀。
+* `prefers-reduced-motion`：星轨/呼吸点/骨架等高亮不再动画；设置层过渡压到 0.01ms。颜色对比以浅紫白主文字/次要 74%/弱提示 52% 分层，重要数值为纯白粗体，帮助文本从不承载唯一关键信息。
+
+### 9.7 可扩展性：下一项设置怎么加
+
+`SettingsUI` 把「壳」和「分区」分开：壳负责加载/错误/重试、滚动、焦点与 Tab、Esc/遮罩关闭、打开/关闭的 hooks；内置 `wake` 与 `tts` 只是 `registerSection({id,title,order,render})` 注册的两个分区。未来新增设置（例如快捷键、自动化权限）只需：
+
+1. 后端扩展 `getSettings` / 新 IPC（或复用 `setTtsSettings` 风格的小保存接口）。
+2. 在 `settings-ui.js`（或新 `services/settings-*.js`）`registerSection({id:'shortcuts', title:'快捷键', order:30, render:() => ...})`，HTML 可复用 `.settings-section / .settings-card / .settings-btn / .field-row / dirty-pill` 与 CSS 变量；自定义按钮用 `data-settings-action` 并在 `_onBodyClick` 添一个 case（或自己委托监听 `#settings-body`）。
+3. 需要的话在 `hooks` 里加一个保存回调，由 `app.js` 持有跨模块状态（如 TTS 的 `state.tts`）；模态打开/关闭/KWS 暂停恢复无需再写。
+
+加载态、错误态、焦点、滚动条、响应式断点、`prefers-reduced-motion` 自动继承。麦克风录音是独立的 `window.SiriMicRecorder` 服务，真实/模拟实现同一接口，未来别的录音型功能也能直接用。
+
+### 9.8 Proof 与验证
+
+* **预览自测**：`.preview/settings-test.mjs` **31/31**，结果 `.preview/captures/settings-test-results.json`；截图 `settings-520-main.png`、`settings-520-tts.png`、`settings-520-tts-preview.png`（停止试听/保存设置/恢复默认 + 当前试听状态，或 80% 音量首屏）、`settings-520-cal-positive.png`、`settings-520-cal-analyzing.png`、`settings-520-cal-result.png`、`settings-520-cal-result-2.png`、`settings-520-cal-error.png`、`settings-320-main.png`、`settings-320-tts.png`、`settings-320-cal-positive.png`。覆盖打开/加载/Esc/遮罩、dirty/试听/停止/失败/保存/失败/恢复默认、两轮校准/失败重试/再读一次、录音中 Esc、关闭清理、事件打开（展开与折叠两条）、320 布局、0 pageerror/console error。
+* **真实录音器**：`.preview/mic-recorder-test.mjs` **8/8**，结果 `.preview/captures/mic-recorder-test-results.json`；Chrome `--use-fake-device-for-media-stream` 下真实 `getUserMedia → AudioContext(16k) → ScriptProcessor` 产出 16k PCM16（1024ms/32768 bytes），自动停、提前 `stop()`、`cancel()` 的 AbortError、权限拒绝中文错误、track 全部结束、`MockMicRecorder` 零 getUserMedia 调用均通过。
+* **既有回归**：`test.mjs` **57/57**、`motion-test.mjs` **51/51**、`motion-bridge-test.mjs` **11/11**；说明加齿轮后的 6 控件 520 底栏与两个断点没有破坏 2.0–2.3 的界面/动效契约。另 `wake` 单测 27/27、`kws-state-e2e` 与 `kws-bargein-e2e` 均通过。
+* **真实 Electron 联调**：`tests/e2e/settings.mjs` **24/24**，结果/截图保存在 `.preview/captures/electron-settings-e2e-voice-settings/`（原始输出来自 `.tmp/settings-e2e-voice-settings/`）。实测要点：真 KWS 打开设置即 `suppressed=true, feeding=false, holding=true` 且 `wakeFeedCount` 冻结（framesSeen 仍增）；关闭后约 19ms 内重新 feeding、`wakeStartCount` +1；真 SAPI 本地试听 236416 bytes/4942ms、GainNode .8；保存后 UI、`getSettings`、`state.json` 三处一致；关闭后本地时间问答真实朗读（185600 bytes/3866ms、GainNode .8）并恢复 KWS；真实校准 analyzing **32.2s**、总 35.4s、返回 5/5、阈值 .15、base、18 关键词、reward 10、平均 186ms，保存后关闭设置的**新 wakeStart 的 `profileUpdatedAt` 等于后端 `updatedAt`**；全程 0 pageerror/console error。截图 `electron-01-settings-main.png` … `electron-10-after-calibration-resumed.png`（含真机 analyzing/result 和校准后唤醒卡）。
+* 真机 E2E 为了不依赖真人和真麦克风，校准用 `window.__siriSettingsTestHooks.createRecorder` 注入由现有 SAPI 夹具拼成的两段 PCM（与后端 `tests/settings/kws-calibrate.test.mjs` 同配方）；真实麦克风由上面的 Chrome fake-mic 套件单独覆盖；真机未实际点击系统 tray 图标，但验证了真实 main→renderer `openSettings` 事件路径与齿轮路径。
+
+### 9.9 已知取舍
+
+* 设置面板是在 veil 里的覆盖层，不新开窗口；Escape 优先关设置，因此不会一次按键同时关掉设置又收起面板。要收起面板，关设置后再 Esc/点收起。这是为了不让用户「按一下 Esc 两件事都发生」的刻意选择。
+* 「完成」不自动关设置（便于继续调朗读），KWS 会一直暂停到用户真正关闭设置——状态卡下方与结果页提示都明确说「关闭设置后会恢复声学监听」。若用户以为完成即恢复，可按 ×/Esc，或以后由产品决定改成一键完成并关闭。
+* 关闭时若正在 analyzing，后端仍会把校准结果落盘，但 UI 不弹回过期界面；下一次打开设置会从 `getSettings` 看到新的轮次。测试覆盖了这条 stale 路径的 profile 同步；真机 E2E 验证的是正常完成→关闭路径。
+* 窄屏隐藏 sonar 与按钮文字、并对本机模式禁用音调滑杆，是为可读/可点做的取舍；所有状态仍通过 aria/读屏和图标保留。桌面 520 不丢失任何信息。
+* 真实在线 Edge 试听没有纳入真机 E2E 的硬断言（网络可用性会导致不稳定）；本地 SAPI 试听与普通朗读均已真机验证，在线列表/选择/保存与 mock 的三种 mode 全测，在线合成/回退逻辑由 lead 后端测试覆盖。首次本地 SAPI 合成较慢（约 5–6 秒），期间试听按钮禁用并显示「准备试听…」，不是卡死；本地音色的音调调节不受支持。

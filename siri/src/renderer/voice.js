@@ -443,7 +443,7 @@ class VoiceIO {
   }
 
   /** 播放主进程 synthesizeSpeech 返回的音频。返回 true=已开始；false=被后来的请求取消。 */
-  async playAudio(bytes) {
+  async playAudio(bytes, { volume = 1 } = {}) {
     this.stopSpeech();
     const token = ++this._speakSeq;
     const ctx = this._ctx();
@@ -457,10 +457,14 @@ class VoiceIO {
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 512;
     analyser.smoothingTimeConstant = 0.7;
+    const gainNode = ctx.createGain();
+    const requested = Number(volume);
+    gainNode.gain.value = Number.isFinite(requested) ? Math.max(0.1, Math.min(2, requested)) : 1;
     src.connect(analyser);
-    analyser.connect(ctx.destination);
+    analyser.connect(gainNode);
+    gainNode.connect(ctx.destination);
     this.play = {
-      token, src, analyser,
+      token, src, analyser, gainNode,
       buf: new Float32Array(analyser.fftSize),
       startedAt: performance.now(),
       durationMs: Math.round(buffer.duration * 1000),
@@ -497,7 +501,7 @@ class VoiceIO {
     if (play) {
       try { play.src.onended = null; } catch { /* ignore */ }
       try { play.src.stop(); } catch { /* ignore */ }
-      try { play.src.disconnect(); play.analyser.disconnect(); } catch { /* ignore */ }
+      try { play.src.disconnect(); play.analyser.disconnect(); play.gainNode?.disconnect(); } catch { /* ignore */ }
     }
     this.speechLevel = 0;
     if (was) {

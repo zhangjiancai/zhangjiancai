@@ -10,6 +10,7 @@ const { VoiceIO } = window.SiriVoice;
 const { createMockBridge } = window.SiriMock;
 const SiriWake = window.SiriWake || null;
 const SiriWakeKws = window.SiriWakeKws || null;
+const SiriSettingsUI = window.SiriSettingsUI || null;
 
 /* ==========================================================================
  * 0. 基础工具
@@ -24,7 +25,9 @@ const bridge = window.siri || createMockBridge();
 const els = {
   app: $('#app'),
   veil: $('#veil'),
+  head: $('.veil__head'),
   thread: $('#thread'),
+  dock: $('.dock'),
   orbStage: $('#orb-stage'),
   orbCanvas: $('#orb-canvas'),
   input: $('#input'),
@@ -36,6 +39,7 @@ const els = {
   speakIcon: $('#speak-icon'),
   speakLabel: $('#speak-label'),
   newBtn: $('#btn-new'),
+  settingsBtn: $('#btn-settings'),
   collapseBtn: $('#btn-collapse'),
   motionSelect: $('#motion-select'),
   motionControl: $('#motion-control'),
@@ -172,6 +176,12 @@ const state = {
   pendingWake: null,
   wakeState: 'off',
   wakeFallbackReason: '',
+  settingsOpen: false,
+  calibrationActive: false,
+  settingsWanted: false,
+  wakeSettings: null,
+  ttsRevision: 0,
+  tts: { mode: 'auto', edgeVoice: 'zh-CN-XiaoxiaoNeural', localVoice: 'Microsoft Huihui Desktop', rate: 0.93, pitchHz: 0, volume: 1.0 },
   wakeWords: null,
   wakeGreetings: null,
   motion: {
@@ -219,6 +229,7 @@ engine.birth();
 
 let voice = null;
 let wakeDetector = null;
+let settingsUI = null;
 // Active wake engine + small amount of non-sensitive diagnostics for fallback/tests.
 // KWS is the production path; legacy ASR wake.js remains only as an automatic fallback
 // (or when tests opt in with window.__siriForceLegacyWake = true).
@@ -241,12 +252,42 @@ function onSpeechStart() {
 function onSpeechEnd() {
   state.speaking = false;
   syncVisual();
+  try { settingsUI?.notifySpeechEnd?.(); } catch { /* ignore */ }
 }
 function onAutoStop(reason) {
   if (state.recording) finishListening(reason);
 }
 
 voice = new VoiceIO({ onSpeechStart, onSpeechEnd, onAutoStop });
+
+// Siri 2.4 · settings overlay. All backend access stays in the bridge contract;
+// the app only owns modal/focus/KWS lifecycle and mirrors the saved TTS scalars.
+if (SiriSettingsUI && typeof SiriSettingsUI.createSettingsUI === 'function') {
+  settingsUI = SiriSettingsUI.createSettingsUI({
+    bridge,
+    voice,
+    mock: MOCK_MODE,
+    hooks: {
+      onRequestClose: () => closeSettings(),
+      onSavedTts: (tts) => applySavedTts(tts),
+      onSettingsLoaded: (s) => {
+        if (s && s.tts) applySavedTts(s.tts)
+        if (s && s.wake) state.wakeSettings = { ...s.wake }
+      },
+      onProfileApplied: (profile, meta = {}) => applyWakeProfileToApp(profile, meta),
+      onCalibrationActiveChange: (active) => {
+        const next = !!active
+        if (state.calibrationActive === next) return
+        state.calibrationActive = next
+        syncVisual()
+      },
+      stopNarration: () => stopSpeaking({ notifyMain: true }),
+      toast: (msg, ms) => showToast(msg, ms),
+      announce: (msg) => announce(msg),
+    },
+  })
+  window.__siriSettingsDiag = () => settingsUI.diag()
+}
 
 /* ==========================================================================
  * 1.5 Siri 2.0：语音唤醒、空闲自动隐藏、慢节奏辅助
@@ -311,7 +352,8 @@ function isBusyForWake() {
   // a wake action is pending, so our own TTS/ink cannot re-trigger KWS.
   return !!(
     state.recording || state.transcribing || state.speaking || state.speakPending ||
-    state.revealing || state.pendingWake || state.wakeActionTimer
+    state.revealing || state.pendingWake || state.wakeActionTimer ||
+    state.settingsOpen || state.calibrationActive
   )
 }
 
@@ -491,7 +533,8 @@ function isBusyForAutoHide() {
   return !!(
     state.hidden || state.hidingOrb || state.launching || state.closing || state.expanding || state.pendingWake ||
     state.recording || state.transcribing || state.speaking || state.speakPending || state.revealing || state.ponderingEl ||
-    state.brain === 'warming' || state.brain === 'thinking' || state.brain === 'answering'
+    state.brain === 'warming' || state.brain === 'thinking' || state.brain === 'answering' ||
+    state.settingsOpen || state.calibrationActive
   )
 }
 
@@ -622,7 +665,7 @@ function playWakeChime() {
 }
 
 function finishPendingWake(pending) {
-  if (state.pendingWake !== pending || !state.expanded || state.launching) return
+  if (state.pendingWake !== pending || !state.expanded || state.launching || state.settingsOpen || state.settingsWanted) return
   state.wakeActionTimer = 0
   state.pendingWake = null
   state.wakeListenDispatchedAt = performance.now()
@@ -636,7 +679,7 @@ function finishPendingWake(pending) {
 
 function performPendingWake() {
   const pending = state.pendingWake
-  if (!pending || !state.expanded || state.launching) return
+  if (!pending || !state.expanded || state.launching || state.settingsOpen || state.settingsWanted) return
   clearTimeout(state.wakeActionTimer)
   state.wakeActionTimer = 0
   // Commands are already transcribed and must not start capture. A bare wake waits
@@ -655,7 +698,7 @@ function armWakePendingGuard(pending, ms = WAKE_PENDING_GUARD_MS) {
   state.wakeTimer = setTimeout(() => {
     state.wakeTimer = 0
     if (state.pendingWake !== pending) return
-    if (state.launching || state.expanding) {
+    if (state.launching || state.expanding || state.settingsOpen || state.settingsWanted) {
       armWakePendingGuard(pending, 1000)
       return
     }
@@ -692,6 +735,7 @@ function handleWake(evt) {
 }
 
 function handleHidden() {
+  if (state.settingsOpen || settingsUI?.isOpen) closeSettings({ restoreFocus: false, resumePending: false })
   clearIdleTimers()
   state.hidden = true
   state.hidingOrb = false
@@ -1306,6 +1350,99 @@ function removeTransientTurns() {
 /* ==========================================================================
  * 5. 交互：展开 / 收起 / 新对话 / 朗读
  * ========================================================================== */
+function applySavedTts(tts) {
+  if (!tts || typeof tts !== 'object') return
+  const cur = state.tts || {}
+  const next = { ...cur }
+  if (typeof tts.mode === 'string' && ['auto', 'edge', 'local'].includes(tts.mode)) next.mode = tts.mode
+  if (typeof tts.edgeVoice === 'string' && tts.edgeVoice) next.edgeVoice = tts.edgeVoice
+  if (typeof tts.localVoice === 'string') next.localVoice = tts.localVoice
+  const rate = Number(tts.rate)
+  if (Number.isFinite(rate)) next.rate = clamp(rate, 0.70, 1.30)
+  const pitch = Number(tts.pitchHz)
+  if (Number.isFinite(pitch)) next.pitchHz = Math.round(clamp(pitch, -20, 20))
+  const volume = Number(tts.volume)
+  if (Number.isFinite(volume)) next.volume = clamp(volume, 0.5, 1.5)
+  state.tts = next
+  state.ttsRevision = (state.ttsRevision || 0) + 1
+}
+
+// The calibration backend applies its profile immediately. When the wizard is
+// still open, closing the overlay starts a fresh KWS stream with that profile. If
+// the user closed while analysis was still running, refresh the already listening
+// detector as soon as the late result arrives so the next utterance uses it.
+function applyWakeProfileToApp(profile, meta = {}) {
+  if (!profile || typeof profile !== 'object') return
+  const prev = state.wakeSettings || {}
+  const next = { ...prev }
+  if (Number.isFinite(Number(profile.threshold))) next.threshold = Number(profile.threshold)
+  if (typeof profile.variantSet === 'string') next.variantSet = profile.variantSet
+  if (typeof profile.variantLabel === 'string') next.variantLabel = profile.variantLabel
+  if (Number.isFinite(Number(profile.keywordsCount))) next.keywordsCount = Number(profile.keywordsCount)
+  if (profile.updatedAt) next.updatedAt = profile.updatedAt
+  if (Number.isFinite(Number(profile.rounds))) next.rounds = Number(profile.rounds)
+  if (profile.stats && typeof profile.stats === 'object') next.stats = { ...profile.stats }
+  state.wakeSettings = next
+  if (meta && meta.stale && !state.settingsOpen && wakeRuntime.mode === 'kws' && wakeDetector && state.wakeEnabled) {
+    try { wakeDetector.reset?.() } catch (error) { console.warn('[siri] wake profile refresh failed', error) }
+  }
+}
+
+function openSettings() {
+  if (!settingsUI) return
+  clearIdleTimers()
+  if (!state.expanded) {
+    state.settingsWanted = true
+    if (!state.expanding) void requestExpand()
+    return
+  }
+  if (state.settingsOpen && settingsUI.isOpen) return
+  state.settingsWanted = false
+  if (state.recording) cancelListening()
+  state.settingsOpen = true
+  els.app.classList.add('is-settings-open')
+  els.veil.classList.add('is-settings-open')
+  els.orbStage.inert = true
+  for (const el of [els.head, els.thread, els.dock]) { if (el) el.inert = true }
+  if (state.speaking || state.speakPending || voice.speaking) stopSpeaking({ notifyMain: true })
+  if (state.pendingWake) {
+    clearTimeout(state.wakeActionTimer)
+    state.wakeActionTimer = 0
+  }
+  syncVisual()
+  try { settingsUI.open() } catch (error) { console.warn('[siri] settings open failed', error) }
+  announce('已打开 Siri 设置。')
+}
+
+function closeSettings({ restoreFocus = true, resumePending = true } = {}) {
+  if (!state.settingsOpen && !(settingsUI && settingsUI.isOpen)) { state.settingsWanted = false; return }
+  try { settingsUI?.close?.() } catch (error) { console.warn('[siri] settings close failed', error) }
+  state.settingsOpen = false
+  state.calibrationActive = false
+  state.settingsWanted = false
+  els.app.classList.remove('is-settings-open')
+  els.veil.classList.remove('is-settings-open')
+  els.orbStage.inert = false
+  for (const el of [els.head, els.thread, els.dock]) { if (el) el.inert = false }
+  // KWS reloads its saved calibration profile on this fresh wakeStart.
+  syncVisual()
+  if (restoreFocus && state.expanded) { try { els.settingsBtn?.focus({ preventScroll: true }) } catch { /* ignore */ } }
+  announce('已关闭 Siri 设置。')
+  if (resumePending && state.pendingWake && state.expanded) performPendingWake()
+}
+
+async function refreshInitialSettings() {
+  try {
+    const rev = state.ttsRevision || 0
+    const data = await bridge.call('getSettings', null)
+    if (!data || typeof data !== 'object') return
+    if ((state.ttsRevision || 0) === rev && data.tts) applySavedTts(data.tts)
+    if (data.wake && typeof data.wake === 'object') state.wakeSettings = { ...data.wake }
+  } catch (error) {
+    console.warn('[siri] initial settings unavailable', error)
+  }
+}
+
 function openVeil() {
   state.expanded = true;
   state.expanding = false;
@@ -1320,14 +1457,19 @@ function openVeil() {
   resizeSonar();
   updateHitRegions();
   syncVisual();
+  const wantsSettings = !!state.settingsWanted;
+  if (wantsSettings) {
+    state.settingsWanted = false;
+    setTimeout(() => { if (state.expanded && !state.settingsOpen) openSettings(); }, 0);
+  }
   setTimeout(() => {
     if (!state.expanded) return;
     scrollBottom(true);
-    if (!state.transcribing) {
+    if (!state.transcribing && !state.settingsOpen && !state.settingsWanted) {
       try { els.input.focus({ preventScroll: true }); } catch { /* ignore */ }
     }
   }, Math.round(480 * motionUiScale()));
-  if (state.pendingWake) performPendingWake();
+  if (!wantsSettings && state.pendingWake) performPendingWake();
 }
 
 async function requestExpand() {
@@ -1342,11 +1484,13 @@ async function requestExpand() {
     }, Math.round(760 * motionUiScale()));
   } catch (error) {
     state.expanding = false;
+    state.settingsWanted = false;
     showToast('心语幕暂时没能展开，再点一次灵珠试试。');
   }
 }
 
 function finalizeCollapse() {
+  if (state.settingsOpen || settingsUI?.isOpen) closeSettings({ restoreFocus: false, resumePending: false });
   clearIdleTimers();
   state.pendingWake = null;
   clearTimeout(state.wakeActionTimer);
@@ -1370,6 +1514,7 @@ function finalizeCollapse() {
 
 async function requestCollapse(reason = 'user') {
   if (!state.expanded || state.closing) return;
+  if (state.settingsOpen || settingsUI?.isOpen) closeSettings({ restoreFocus: false, resumePending: false });
   clearIdleTimers();
   state.pendingWake = null;
   clearTimeout(state.wakeActionTimer);
@@ -1435,7 +1580,8 @@ async function maybeSpeak(text, id) {
       syncVisual();
       return;
     }
-    await voice.playAudio(res.audio);
+    const volume = Number.isFinite(Number(state.tts && state.tts.volume)) ? clamp(Number(state.tts.volume), 0.5, 1.5) : 1;
+    await voice.playAudio(res.audio, { volume });
     // 播放开始/结束由 onSpeechStart / onSpeechEnd 回调驱动
   } catch (error) {
     if (seq !== state.speakSeq) return;
@@ -1851,6 +1997,7 @@ function handleConfig(evt) {
     state.wakeEnabled = cfg.wakeEnabled;
     applyWakeEnabled();
   }
+  if (cfg.tts && typeof cfg.tts === 'object') applySavedTts(cfg.tts);
   syncVisual();
   if (state.autoHideEnabled && !state.hidden && !state.hidingOrb) scheduleIdleTimers();
 }
@@ -1943,6 +2090,7 @@ function onBridgeEvent(evt) {
     case 'pointer': handleMainPointer(evt); break;
     case 'drag': applyMainDrag(!!evt.active); break;
     case 'config': handleConfig(evt); break;
+    case 'openSettings': openSettings(); break;
     case 'stopSpeech': handleMainStopSpeech(); break;
     case 'brainReady': state.brainReady = true; updateLinkLabel(); syncVisual(); break;
     case 'sttReady': state.sttReady = true; updateLinkLabel(); syncVisual(); break;
@@ -2116,11 +2264,16 @@ function renderSeeded(turns) {
 function installDemoHooks() {
   if (!MOCK_MODE) return;
   const mock = bridge.__mock;
+  window.__mock = mock;
   window.__siriDemo = {
     bridge,
+    mock,
     engine,
     voice,
+    settingsUI,
     state,
+    openSettings() { openSettings(); },
+    closeSettings(options) { closeSettings(options); },
     async expand() {
       await requestExpand();
       const start = performance.now();
@@ -2173,10 +2326,13 @@ function installDemoHooks() {
         transcribing: state.transcribing, revealing: state.revealing, brainReady: state.brainReady, sttReady: state.sttReady,
         turns: state.turns.map((t) => ({ role: t.role, length: (t.text || '').length })),
         hitRegions: computeHitRegions(), mockHitRegions: bridge.__hitRegions || [],
-        placeholder: els.input.placeholder, status: els.statusLabel.textContent, sonar: els.sonarLabel.textContent,
-        micDisabled: els.micBtn.disabled, sendDisabled: els.sendBtn.disabled, inkCount: els.thread.querySelectorAll('.ink').length,
-        motion: state.motion.preset, motionScale: state.motion.scale,
-      };
+    placeholder: els.input.placeholder, status: els.statusLabel.textContent, sonar: els.sonarLabel.textContent,
+    micDisabled: els.micBtn.disabled, sendDisabled: els.sendBtn.disabled, inkCount: els.thread.querySelectorAll('.ink').length,
+    motion: state.motion.preset, motionScale: state.motion.scale,
+    settingsOpen: state.settingsOpen, calibrationActive: state.calibrationActive,
+    settingsView: settingsUI ? settingsUI.view : 'unavailable', settingsWanted: state.settingsWanted,
+    tts: { ...state.tts },
+    };
     },
     async wait(ms) { await delay(ms); },
   };
@@ -2201,6 +2357,11 @@ function onInputKeydown(e) {
 }
 
 function onGlobalKeydown(e) {
+  if (e.key === 'Escape' && state.settingsOpen) {
+    e.preventDefault();
+    closeSettings();
+    return;
+  }
   if (e.key === 'Escape') {
     if (state.recording) { finishListening('escape'); e.preventDefault(); return; }
     if (state.expanded) { requestCollapse('escape'); e.preventDefault(); }
@@ -2247,6 +2408,7 @@ function wireDom() {
   });
   els.micBtn.addEventListener('click', toggleMic);
   els.newBtn.addEventListener('click', newConversation);
+  els.settingsBtn?.addEventListener('click', () => openSettings());
   els.collapseBtn.addEventListener('click', () => requestCollapse('button'));
   els.speakBtn.addEventListener('click', () => setAutoSpeak(!state.autoSpeak));
   if (els.motionSelect) {
@@ -2350,6 +2512,10 @@ async function boot() {
   syncVisual();
   applyWakeEnabled();
   try { await bridge.call('rendererReady'); } catch (error) { console.warn('[siri] rendererReady failed', error); }
+  // Saved TTS scalars (notably volume for ordinary narration) and wake state are
+  // needed even before Settings is opened. This runs after rendererReady so it can
+  // never delay the panel becoming interactive; failure is silently non-fatal.
+  void refreshInitialSettings();
 }
 
 // Siri 2.2 · read-only motion diagnostics（E2E / 支持日志）：不修改任何状态，不暴露对话内容。
@@ -2470,9 +2636,22 @@ window.__siriVoiceDiag = () => {
     wakeForceLegacy: !!wakeRuntime.forceLegacy,
     wakeAckAt: wakeRuntime.lastWakeAckAt || 0,
     wakeAck: wakeRuntime.lastWakeAck || null,
-    wake: wakeInfo,
-    wakeTiming: legacyInfo,
-  }
+  wake: wakeInfo,
+  wakeTiming: legacyInfo,
+  settingsOpen: !!state.settingsOpen,
+  calibrationActive: !!state.calibrationActive,
+  settingsWanted: !!state.settingsWanted,
+  ttsMode: state.tts.mode,
+  ttsVolume: state.tts.volume,
+  wakeProfile: state.wakeSettings ? {
+    threshold: state.wakeSettings.threshold,
+    variantSet: state.wakeSettings.variantSet,
+    variantLabel: state.wakeSettings.variantLabel,
+    keywordsCount: state.wakeSettings.keywordsCount,
+    rounds: state.wakeSettings.rounds,
+    updatedAt: state.wakeSettings.updatedAt || null,
+  } : null,
+}
 }
 
 /* ---- 开始 ---- */

@@ -1,8 +1,46 @@
-# Siri 2.3.1 · 验收截图与证据
+# Siri 2.4.0 · 验收截图与证据
 
-本目录的 `*-results.json` / `*-evidence.json` 是各测试脚本写出的原始机器结果；透明 Electron 窗口的 PNG 是实际窗口帧合成到深色渐变底以便浏览，没有修改 UI 内容。当前版本为 **Siri 2.3.1**：本轮已用 2.3.1 的原始结果覆盖 `e2e-wake-results.json`、`kws-state-results.json`、`e2e-packaged-results.json`、`e2e-packaged-kws-results.json`、`dock-live-results.json`、`dock-proof-results.json` 与对应截图；2.3.0 初版数据保留在下方历史小节与统一仓库提交 `91b1950`。原始人声录音**不入库**。
+本目录的 `*-results.json` / `*-evidence.json` 是各测试脚本写出的原始机器结果；透明 Electron 窗口的 PNG 是实际窗口帧合成到深色渐变底以便浏览，没有修改 UI 内容。当前版本为 **Siri 2.4.0**：本轮新增 `settings-*`、`e2e-settings-*`、`e2e-packaged-settings-results.json`、`e2e-packaged-*-2.4-results.json`、`regress-2.4-*.json` 等 2.4 证据，并更新 `dock-live-results.json`、`dock-proof-results.json`、`dock-siri-running.png`、`dock-siri-service.png` 为 2.4 数据。2.3.1 与更早的原始结果保留在下方历史小节；原始人声录音**不入档**。
 
-## Siri 2.3.1 · 真实用户声音校准 + 思考中可打断（当前）
+## Siri 2.4.0 · 设置中心（当前：唤醒自动校准 / 朗读驱动）
+
+用户要求把“自动训练唤醒语音（像强化学习那样）/ 重新读 Siri”和“朗读驱动可设置、当前声音太拉”做成**设置界面**，并先把框架定好。2.4.0 在 Siri 心语幕内新增可扩展的 **Siri 设置** 层（底栏齿轮 `#btn-settings` + 托盘「Siri 设置…」，事件 `openSettings`），首批两个分区：语音唤醒自动校准、朗读驱动。默认 KWS 阈值仍 0.15 / 18 个原发音；2.3.1 的真实声音校准、思考中可打断（TTS/reveal 仍抑制）和旧 ASR 兜底都保留。原始人声只在本机内存处理，不入档。
+
+**设置界面证明（Mock 渲染器无头 Chrome，520×700@1.5 + 320px 窄屏）**
+- `settings-01-main.png`：设置层主视图（Siri 设置 / 语音唤醒状态卡：0.15、18 个发音、尚未开始；「开始校准」；说明“不是神经网络在线训练；录音只在本机处理、不上传、也不保存原音频”）。
+- `settings-02-tts.png`：朗读驱动区（仅在线神经 / 云希·清朗少年 / 1.08× / +6Hz / 80%；三档模式说明、动态音色列表、语速/音调/音量滑杆）。
+- `settings-03-tts-preview.png` 试听态；`settings-04-cal-positive.png` 读 Siri 过程（进度/能量条/读完了）；`settings-05-cal-analyzing.png` 正在本机逐组试听（20–40 秒）；`settings-06-cal-result.png` 第一轮 5/5、0 误唤醒、阈值 0.15、评价分 +10；`settings-07-cal-result-round2.png` 第二轮；`settings-08-cal-error.png` 失败态（保留旧设置、可重试）；`settings-09-narrow-320.png` 320px 紧凑布局。
+- `settings-test-results.json` **31/31**（0 pageerror/console error）；`mic-recorder-test-results.json` **8/8**（Chrome 假麦克风真实 getUserMedia→16k PCM16 约 1024ms/32768 bytes、提前 stop、cancel 清理、权限拒绝中文提示、MockMicRecorder 不调用 getUserMedia）。旧预览 `test.mjs` 57/57、`motion-test.mjs` 51/51、`motion-bridge-test.mjs` 11/11 重跑通过（结果覆盖 `renderer-regression-results.json`、`motion-selftest-results.json`、`motion-bridge-test-results.json`）。
+
+**设置真机 Electron E2E（真实 main/services + 真实 KWS + 真实校准后端，独立 state）**
+- `e2e-settings-results.json` **24/24**（lead 重跑约 47s；voice-dev 原始运行 75–95s 在 `.preview/captures/electron-settings-e2e-voice-settings/` 也 24/24）。`e2e-settings-01.png` 设置层（真实主进程）；`02` 试听（本地慧慧）；`03` 保存；`04` 关闭设置后普通时间问答用保存的本地驱动/音量真实朗读；`05` 主进程 `openSettings` 事件打开；`06` 校准正例录音（注入 5×Siri 12.476s）；`07` 分析中；`08` 校准结果（5/5、0 误唤醒、阈值 0.15、第 1 轮）；`09` 刷新后的唤醒卡；`10` 关闭后 KWS 恢复。
+- 实测时间（lead24 运行）：`getSettings` 7ms（语音枚举已缓存；首次约 2.7s 在独立探针）；齿轮→设置层 604ms；设置打开后 KWS `suppressed=true/feeding=false/holding=true`，450ms 内 `wakeFeedCount` 13→13、`framesSeen` 仍增长；关闭设置→恢复 4ms（wakeStartCount 递增）；试听本地慧慧合成 4093ms、236,416 bytes / 解码 4924ms、`VoiceIO.playAudio` GainNode 0.8，草稿不保存；保存后 UI、`getSettings.tts`、`state.json.tts` 三方一致 `{mode:'local',edgeVoice:'zh-CN-XiaoxiaoNeural',localVoice:'Microsoft Huihui Desktop',rate:1.08,pitchHz:4,volume:0.8}`；关闭后普通「现在几点了？」问答真实本地朗读 185,600 bytes / 约 4.7s，随后 KWS 恢复；`openSettings` 事件重开设置并再次暂停 KWS；真实校准向导 analyzing **16.803s**（总 19.388s；高负载另一次 32.173s，总 35.375s）→ 5/5 命中、0 误唤醒、阈值 0.15、base 18、reward +10、平均延迟 186ms、rounds 1；`getSettings.wake` 与 `state.json.kwsProfile` 一致（updatedAt `2026-12-28T05:27:49.345Z` 等）；关闭设置后 8ms 内 KWS 新 `wakeStart` 的 `profileUpdatedAt == updatedAt`；0 pageerror / 0 console error。
+- 真机校准用测试注入的录音器 hook（5×Siri + 3 句普通句 PCM）驱动真实后端；真实麦克风录音器由 `mic-recorder-test` 覆盖（Chrome 假麦克风）。Lead 没有替用户在线上点真人校准。
+
+**后端单测与 TTS 探针**
+- `tests/settings/tts-settings.test.mjs` **8/8**、`tests/settings/kws-calibrate.test.mjs` **5/5**（约 29s 合计）：合成 5 次 `siri-hi-sapi`（间隔 1s）+ 3 段普通句 → 能量切 5 段 / ≥3 段；base×阈值 .10/.12/.15/.18/.20 均 5/5、0 误唤醒、reward 10，平局按“更接近默认阈值”选 **0.15**；返回 profile（base/18/5/5/0/reward 10/avg 186ms）；`wakeStart(profile)` 应用与 profileUpdatedAt；切 prefix_sir/.20 重建 19 关键词；静音/缺普通句/空/超长/错误采样率中文拒绝且 KWS 仍健康。worker 冷加载默认仍 0.15/18，7/7 固定样本测试通过；旧唤醒/VAD/detector 27/27 仍过。
+- TTS 后端探针：本机 SAPI 枚举 3 个（David 英文男 / Zira 英文女 / Huihui 中文女，约 2.7s）；本机慧慧离线合成成功（258,306 bytes WAV）；在线 `edge` 云希 +2Hz/0.95 合成成功（25,200 bytes、2.9s）。`setTtsSettings` 校验失败中文报错（8 项单测覆盖）；`auto` 失败回退、`edge` 不回退、`local` 离线。04:44 线上慧慧回退问题由这些选项解决：想避免机械声可选仅在线神经/换音色；默认 auto 仍会回退。
+
+**2.4.0 回归（受影响 E2E 全部重跑，0 pageerror）**
+- `regress-2.4-wake.json`：默认 KWS ok（阈值 0.15；capture→关键词 2097ms、距夹具「Siri.」+368ms、ack 38ms、chime 490ms、guard 202ms、onWake→开麦 718ms；「现在几点了？」本地 time 作答）。
+- `regress-2.4-active-normal.json` / `regress-2.4-active-soft.json`：normal/soft ok（+323ms/+325ms；guard 213/206ms；soft 仍准确）。
+- `regress-2.4-wake-launch-e2e.json`（injected→landed 9715ms、expand→capture 106ms）、`regress-2.4-wake-launch-main.json`：ok。
+- `regress-2.4-kws-state.json`（wake off/on 重建、pending/TTS 抑制；547ms 重启用）、`regress-2.4-kws-bargein.json`（思考中 feed +10；裸唤醒打断取消原问；TTS speaking 时 feed 59→59 冻结；之后恢复）：ok。
+- `regress-2.4-autohide.json`（面板 3372ms、总空闲 6747ms 后隐藏、唤醒恢复）、`regress-2.4-full.json`（77.7s）、`regress-2.4-motion.json`（29.1s）、`regress-2.4-memory.json`（80.2s，relaunch/冷重启同会话）：全部 ok。2.3.1 的 legacy/fallback、agent-action、skills-live 源码路径未改，沿用上轮通过记录。
+
+**2.4.0 打包版（378.3 MB）**
+- `Siri.exe` 版本 **2.4.0**（`isPackaged:true`）；包内含 `resources/app/src/main/core/settings.cjs`、`src/voice/list-sapi-voices.ps1`、`src/renderer/services/settings-ui.js`、`mic-recorder.js` 与 `models/kws`。
+- `e2e-packaged-kws-2.4-results.json` **ok**：启动到 listening **1752ms**、捕获开启→关键词 **2095ms**（距「Siri.」+366ms）、ack 40ms、chime 490ms、guard 205ms（实际 209ms）、onWake→开麦 718ms、阈值 0.15/18、`kws.log` ready、「现在几点了？」本地 time 作答、0 错误；截图 `packaged-kws-2.4-01-wake-listening.png`、`packaged-kws-2.4-02-wake-answer.png`。
+- `e2e-packaged-2.4-results.json`：基础 `packaged.mjs` **ok**（DSH 答上海 + 语音答北京、0 错误）。
+- `e2e-packaged-settings-results.json` **ok**（8 项断言；截图 `packaged-settings-2.4.png`）：打包版齿轮打开设置；打包 main `getSettings` 返回 2.4.0、14 Edge + 3 真实枚举本机声音、默认 wake .15/18/base；`setTtsSettings` edge/云希/1.05×/+2Hz/110% 落盘并回读一致；Esc 只关设置、veil 保持展开、KWS 恢复 feeding；0 错误。
+- 旧 state 升级：线上 2.3.1 state 首次用 2.4.0 启动自动补齐 `tts={mode:'auto',edgeVoice:'zh-CN-XiaoxiaoNeural',localVoice:'Microsoft Huihui Desktop',rate:0.93,pitchHz:0,volume:1}` 与 `kwsProfile:null`，保留原 session/motionPreset slow/wakeEnabled true。
+
+**DOCK 线上 2.4（仅重启 DSH-Personal-Portal）**
+- DOCK 测试 **29/29**；health **2.0.0**、dashboard **10/10/28**；Chrome 无头生产入口 0 pageerror / 0 console error；Siri 卡已显示 `Siri 设置` / `自动校准` / `朗读驱动` 与旧关键词，截图 `dock-siri-running.png` / `dock-siri-service.png` 已重拍；`dock-proof-results.json`、`dock-live-results.json` 为 2.4.0 数据。
+- `power.set off` → Siri.exe 0 / task Disabled；`on` → task Running、Siri.exe **5 个**、静默 autostart +1；`=== Siri 2.4.0 starting`（05:46:59.249Z）→ **KWS ready**（threshold 0.15 / keywords 18 / **loadMs 2995**，`kws.log` 1791 bytes）→ brain 就绪握手 **10010ms**；`siri.launch` 单实例，`launch flight begins→landed` `delay:70 + duration:6080`（05:47:12.608Z→05:47:18.764Z，landed +1）；state 保留 session `session-c7c25f2…`、motionPreset slow、wakeEnabled true。
+- 边界：默认输出仍为 Remote Audio，远程桌面客户端未开声音回放时换音色也听不到（系统音频路由与设置无关）；默认 auto 在 Edge 失败时仍回退慧慧，要避免机械声选仅在线神经/换神经音色，但需联网；本机语音音调不可调；校准是本地奖励评估搜索，不是神经网络强化学习/声纹识别，少量样本不保证普遍准确率；用户线上真人校准/实际听感仍待本人体检反馈。
+
+## Siri 2.3.1 · 真实用户声音校准 + 思考中可打断（历史，2.4 继承其基线）
 
 2026-12-28 凌晨用户反馈“我现在喊 Siri，它不响”，并主动读了 5 遍「Siri」给 Siri 校准。实测与改动如下（全部为单用户、单段录音 + 固定夹具，不是普遍准确率保证）：
 

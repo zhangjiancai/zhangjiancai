@@ -1,0 +1,53 @@
+{
+  "ok": true,
+  "startedAt": "2026-12-28T05:45:09.737Z",
+  "steps": [
+    {
+      "name": "settings-loaded",
+      "atMs": 7334,
+      "version": "2.4.0",
+      "edgeVoices": 14,
+      "localVoices": [
+        "Microsoft David Desktop",
+        "Microsoft Zira Desktop",
+        "Microsoft Huihui Desktop"
+      ],
+      "threshold": 0.15,
+      "keywords": 18
+    },
+    {
+      "name": "tts-saved",
+      "atMs": 7707,
+      "mode": "edge",
+      "edgeVoice": "zh-CN-YunxiNeural",
+      "rate": 1.05,
+      "pitchHz": 2,
+      "volume": 1.1,
+      "stateMode": "edge"
+    },
+    {
+      "name": "wake-resumed",
+      "atMs": 7724,
+      "threshold": 0.15,
+      "keywords": 18,
+      "feeding": true
+    }
+  ],
+  "pageErrors": [],
+  "assertions": {
+    "packagedIsSiri240": true,
+    "settingsOverlayOpensFromGear": true,
+    "realGetSettingsFromPackagedMain": true,
+    "wakeCardDefaults": true,
+    "ttsDraftSavedAndPersisted": true,
+    "escClosesOnlySettings": true,
+    "kwsResumedAfterSettings": true,
+    "noPageErrors": true
+  },
+  "packaged": {
+    "isPackaged": true,
+    "appPath": "D:\\zjc20\\Documents\\computer\\siri\\dist\\Siri-win32-x64\\resources\\app",
+    "version": "2.4.0"
+  },
+  "finishedAt": "2026-12-28T05:45:17.462Z"
+}

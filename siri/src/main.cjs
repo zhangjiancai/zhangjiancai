@@ -23,6 +23,10 @@ const {
 const { createLogger } = require('./main/core/logger.cjs')
 const { JsonStore } = require('./main/core/store.cjs')
 const { ServiceContainer } = require('./main/core/service-container.cjs')
+const {
+  DEFAULT_KWS_THRESHOLD, KWS_VARIANT_SETS, normalizeKwsProfile, defaultKwsProfile,
+  DEFAULT_TTS_SETTINGS, normalizeTtsSettings, publicTtsSettings, publicTtsDefaults,
+} = require('./main/core/settings.cjs')
 const { WindowService } = require('./main/services/window.service.cjs')
 const { BrainService } = require('./main/services/brain.service.cjs')
 const { SttService } = require('./main/services/stt.service.cjs')
@@ -138,6 +142,7 @@ let doneTimers = new Set()
 let automationService = null
 let lastWakeError = null
 let pendingWakeDuringLaunch = null
+let pendingOpenSettings = false
 
 function info() {
   const w = winSrv?.describe() || { expanded: false, hidden: false, launching: false }
@@ -149,6 +154,9 @@ function info() {
     stt: !!sttSvc?.ready,
     kws: !!kwsSvc?.ready,
     kwsModel: kwsSvc?.info?.model || null,
+    kwsThreshold: (normalizeKwsProfile(state?.kwsProfile) || defaultKwsProfile()).threshold,
+    kwsVariantSet: (normalizeKwsProfile(state?.kwsProfile) || defaultKwsProfile()).variantSet,
+    kwsCalibratedAt: normalizeKwsProfile(state?.kwsProfile)?.updatedAt || null,
     brainState: brainSvc?.ready ? 'ready' : brainSvc?.starting ? 'warming' : 'offline',
     sttState: sttSvc?.ready ? 'ready' : sttSvc?.starting ? 'warming' : 'offline',
     kwsState: kwsSvc?.ready ? 'ready' : kwsSvc?.starting ? 'warming' : 'offline',
@@ -168,10 +176,106 @@ function publicConfig() {
     wakeEnabled: !!state.wakeEnabled,
     autoHideEnabled: !!state.autoHideEnabled,
     voiceName: state.voiceName || config.voice.defaultVoice,
+    tts: savedTtsSettings(),
     timing: { ...config.timing },
     motion: motionView(config),
     wake: { words: [...config.wake.words], greetings: [...config.wake.greetings] },
   }
+}
+
+/** Saved TTS driver settings, normalized against the current defaults. */
+function savedTtsSettings() {
+  return normalizeTtsSettings(state?.tts, {
+    fallback: { ...DEFAULT_TTS_SETTINGS, edgeVoice: state?.voiceName || config?.voice?.defaultVoice || DEFAULT_TTS_SETTINGS.edgeVoice },
+    strict: false,
+  })
+}
+
+/** Saved wake calibration profile (or the built-in default when never calibrated). */
+function savedKwsProfile() {
+  return normalizeKwsProfile(state?.kwsProfile) || defaultKwsProfile()
+}
+
+function wakeSettingsPublic() {
+  const profile = savedKwsProfile()
+  const info = kwsSvc?.info || {}
+  return {
+    engine: info.engine || 'sherpa-onnx-kws',
+    model: info.model || 'sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20',
+    threshold: profile.threshold,
+    variantSet: profile.variantSet,
+    variantLabel: profile.variantLabel,
+    keywordsCount: profile.keywordsCount,
+    updatedAt: profile.updatedAt,
+    rounds: profile.rounds,
+    stats: profile.stats,
+    defaultThreshold: DEFAULT_KWS_THRESHOLD,
+    ready: !!kwsSvc?.ready,
+    state: kwsSvc?.ready ? 'ready' : kwsSvc?.starting ? 'warming' : 'offline',
+    variantSets: KWS_VARIANT_SETS.map(({ id, label, keywordsCount }) => ({ id, label, keywordsCount })),
+    history: Array.isArray(state.kwsProfileHistory) ? state.kwsProfileHistory.slice(-5) : [],
+  }
+}
+
+async function getSettingsPayload() {
+  const localVoices = speechSvc ? await speechSvc.listLocalVoices() : []
+  return {
+    version: app.getVersion(),
+    wake: wakeSettingsPublic(),
+    tts: publicTtsSettings(savedTtsSettings(), { localVoices }),
+    defaults: { tts: publicTtsDefaults() },
+  }
+}
+
+async function setTtsSettings(payload) {
+  const localVoices = speechSvc ? await speechSvc.listLocalVoices() : []
+  const next = normalizeTtsSettings(payload, { fallback: savedTtsSettings(), strict: true, localVoices })
+  state.tts = next
+  state.voiceName = next.edgeVoice // keep the pre-2.4 field meaningful for older tools
+  store.save(state)
+  logInfo('tts settings saved', next)
+  emitConfig()
+  return { ok: true, tts: publicTtsSettings(next, { localVoices }) }
+}
+
+async function previewTtsSettings(payload) {
+  const localVoices = speechSvc ? await speechSvc.listLocalVoices() : []
+  const draft = normalizeTtsSettings(payload?.settings, { fallback: savedTtsSettings(), strict: true, localVoices })
+  const text = String(payload?.text || '你好，我是 Siri。这是现在的朗读声音。').trim().slice(0, 200)
+  if (!text) throw new Error('没有可以试听的内容。')
+  return await speechSvc.synthesize({ text, force: true, preview: true }, { autoSpeak: true, ttsSettings: draft })
+}
+
+async function calibrateWakeProfile(payload) {
+  const result = await kwsSvc.calibrate(payload)
+  if (!result || result.ok !== true || !result.profile) throw new Error(result?.message || '校准没有成功，旧设置保持不变。')
+  const previous = normalizeKwsProfile(state.kwsProfile)
+  const rounds = (previous?.rounds || 0) + 1
+  const now = new Date().toISOString()
+  const profile = normalizeKwsProfile({
+    threshold: result.profile.threshold,
+    variantSet: result.profile.variantSet,
+    updatedAt: now,
+    rounds,
+    stats: result.profile.stats,
+  })
+  if (!profile || !Number.isFinite(profile.threshold) || !KWS_VARIANT_SETS.some(v => v.id === profile.variantSet)) {
+    throw new Error('校准结果格式无效，旧设置保持不变。')
+  }
+  state.kwsProfile = profile
+  const historyEntry = {
+    round: rounds, updatedAt: now, threshold: profile.threshold, variantSet: profile.variantSet,
+    ...(profile.stats || {}),
+  }
+  state.kwsProfileHistory = [...(Array.isArray(state.kwsProfileHistory) ? state.kwsProfileHistory : []), historyEntry].slice(-10)
+  store.save(state)
+  logInfo('KWS calibrated', {
+    rounds, threshold: profile.threshold, variantSet: profile.variantSet, stats: profile.stats,
+    analyzedMs: result.evaluation?.analyzedMs,
+  })
+  const stats = profile.stats
+  const message = result.message || `校准完成：命中 ${stats?.positivesDetected ?? 0}/${stats?.positivesTotal ?? 0}，误唤醒 0；已应用阈值 ${profile.threshold}（第 ${rounds} 轮）`
+  return { ok: true, applied: true, profile: { ...profile }, message, evaluation: result.evaluation || null }
 }
 
 function emit(payload) { winSrv?.send(payload) }
@@ -367,6 +471,15 @@ function toggleFromSystem() {
   else expandFromSystem('hotkey', { source: 'hotkey' })
 }
 
+/** Tray "Siri 设置…": show the veil (after any launch flight) and ask the renderer to open settings. */
+function openSettingsFromTray() {
+  if (!winSrv) return
+  if (winSrv.isLaunching()) { pendingOpenSettings = true; return }
+  winSrv.showOrb()
+  winSrv.expandPanel('settings')
+  winSrv.send({ kind: 'openSettings' })
+}
+
 function handleWakeDetected(payload) {
   if (!state.wakeEnabled) return { ignored: true, reason: 'wake-disabled' }
   let command = String(payload?.command || '').trim().slice(0, 1500)
@@ -449,6 +562,7 @@ function rebuildTrayMenu() {
     { label: '从开始菜单重新浮现', click: () => relaunchFromStart() },
     { type: 'separator' },
     { label: '新的对话', click: () => { const r = expandFromSystem('tray-new', { source: 'tray' }); if (r.expanded) newSession(); else newSession() } },
+    { label: 'Siri 设置…', click: () => { try { openSettingsFromTray() } catch (error) { logInfo('open settings failed:', error?.message || error) } } },
     { label: '自动朗读回答', type: 'checkbox', checked: !!state.autoSpeak, click: item => setAutoSpeak(item.checked) },
     { label: '语音唤醒「Siri」', type: 'checkbox', checked: !!state.wakeEnabled, click: item => setWakeEnabled(item.checked) },
     { label: '空闲自动隐藏', type: 'checkbox', checked: !!state.autoHideEnabled, click: item => setAutoHideEnabled(item.checked) },
@@ -559,11 +673,19 @@ async function handleCall(type, payload) {
     case 'transcribe':
       return await sttSvc.transcribe(payload)
     case 'wakeStart':
-      return await kwsSvc.wakeStart()
+      return await kwsSvc.wakeStart(savedKwsProfile())
     case 'wakeFeed':
       return await kwsSvc.wakeFeed(payload)
     case 'speak':
-      return await speechSvc.synthesize(payload, { autoSpeak: state.autoSpeak, voiceName: state.voiceName })
+      return await speechSvc.synthesize(payload, { autoSpeak: state.autoSpeak, ttsSettings: savedTtsSettings() })
+    case 'getSettings':
+      return await getSettingsPayload()
+    case 'setTtsSettings':
+      return await setTtsSettings(payload)
+    case 'ttsPreview':
+      return await previewTtsSettings(payload)
+    case 'kwsCalibrate':
+      return await calibrateWakeProfile(payload)
     case 'stopSpeech':
       stopSpeech(payload?.reason || 'user')
       return { ok: true }
@@ -697,6 +819,13 @@ async function boot() {
     state.sessionId = null
   }
   if (!state.voiceName) state.voiceName = config.voice.defaultVoice
+  state.tts = normalizeTtsSettings(state.tts, {
+    fallback: { ...DEFAULT_TTS_SETTINGS, edgeVoice: state.voiceName || config.voice.defaultVoice },
+    strict: false,
+  })
+  state.voiceName = state.tts.edgeVoice
+  state.kwsProfile = normalizeKwsProfile(state.kwsProfile)
+  if (!Array.isArray(state.kwsProfileHistory)) state.kwsProfileHistory = []
   if (typeof state.wakeEnabled !== 'boolean') state.wakeEnabled = config.wake.enabledByDefault
   if (typeof state.autoHideEnabled !== 'boolean') state.autoHideEnabled = true
   if (process.env.SIRI_WAKE_ENABLED === '0' || process.env.SIRI_WAKE_ENABLED === 'false') state.wakeEnabled = false
@@ -721,6 +850,12 @@ async function boot() {
   })
   winSrv.on('state', () => {
     rebuildTrayMenu()
+    if (pendingOpenSettings && !winSrv.isLaunching()) {
+      pendingOpenSettings = false
+      setImmediate(() => {
+        try { openSettingsFromTray() } catch (error) { logInfo('open queued settings failed:', error?.message || error) }
+      })
+    }
     if (pendingWakeDuringLaunch && !winSrv.isLaunching()) {
       const queued = pendingWakeDuringLaunch
       pendingWakeDuringLaunch = null

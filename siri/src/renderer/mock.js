@@ -65,6 +65,74 @@ const MOTION_BASE_TIMING = {
 };
 const MOTION_TIMING_KEYS = ['flightMs', 'flightDelayMs', 'relaunchBirthDelayMs', 'relaunchFlightMs', 'windowShrinkDelayMs', 'orbFadeMs'];
 
+// Siri 2.4 · mock settings contract (mirrors the real main IPC payloads).
+const MOCK_TTS_DEFAULT = Object.freeze({
+  mode: 'auto', edgeVoice: 'zh-CN-XiaoxiaoNeural', localVoice: 'Microsoft Huihui Desktop',
+  rate: 0.93, pitchHz: 0, volume: 1.0,
+});
+const MOCK_TTS_MODES = [
+  { id: 'auto', label: '自动', hint: '在线神经音色优先；失败时回退本机语音' },
+  { id: 'edge', label: '仅在线神经', hint: '只用在线神经音色；失败不朗读，不会降级成机器人声' },
+  { id: 'local', label: '本机语音', hint: '离线可用；音色取决于 Windows 已安装语音' },
+];
+const MOCK_EDGE_VOICES = [
+  { id: 'zh-CN-XiaoxiaoNeural', label: '晓晓 · 温暖自然', locale: 'zh-CN', gender: '女', hint: '在线神经音色' },
+  { id: 'zh-CN-XiaoyiNeural', label: '晓伊 · 活泼清亮', locale: 'zh-CN', gender: '女', hint: '在线神经音色' },
+  { id: 'zh-CN-YunjianNeural', label: '云健 · 沉稳有力', locale: 'zh-CN', gender: '男', hint: '在线神经音色' },
+  { id: 'zh-CN-YunxiNeural', label: '云希 · 清朗少年', locale: 'zh-CN', gender: '男', hint: '在线神经音色' },
+  { id: 'zh-CN-YunyangNeural', label: '云扬 · 专业播音', locale: 'zh-CN', gender: '男', hint: '在线神经音色' },
+  { id: 'zh-CN-YunxiaNeural', label: '云夏 · 天真童声', locale: 'zh-CN', gender: '男', hint: '在线神经音色' },
+  { id: 'zh-CN-liaoning-XiaobeiNeural', label: '晓北 · 东北口音', locale: 'zh-CN', gender: '女', hint: '在线神经音色' },
+  { id: 'zh-CN-shaanxi-XiaoniNeural', label: '晓妮 · 陕西口音', locale: 'zh-CN', gender: '女', hint: '在线神经音色' },
+  { id: 'zh-TW-HsiaoChenNeural', label: '晓臻 · 台湾温柔', locale: 'zh-TW', gender: '女', hint: '在线神经音色' },
+  { id: 'zh-TW-HsiaoYuNeural', label: '晓雨 · 台湾清甜', locale: 'zh-TW', gender: '女', hint: '在线神经音色' },
+  { id: 'zh-TW-YunJheNeural', label: '云哲 · 台湾沉稳', locale: 'zh-TW', gender: '男', hint: '在线神经音色' },
+  { id: 'zh-HK-HiuMaanNeural', label: '晓曼 · 粤语温柔', locale: 'zh-HK', gender: '女', hint: '在线神经音色' },
+  { id: 'zh-HK-HiuGaaiNeural', label: '晓佳 · 粤语清亮', locale: 'zh-HK', gender: '女', hint: '在线神经音色' },
+  { id: 'zh-HK-WanLungNeural', label: '云龙 · 粤语男声', locale: 'zh-HK', gender: '男', hint: '在线神经音色' },
+];
+const MOCK_LOCAL_VOICES = [
+  { id: 'Microsoft Huihui Desktop', label: '慧慧 · 本机', locale: 'zh-CN', gender: '女', hint: 'Windows 中文语音' },
+  { id: 'Microsoft Zira Desktop', label: 'Zira · 本机', locale: 'en-US', gender: '女', hint: 'Windows 英语语音' },
+  { id: 'Microsoft David Desktop', label: 'David · 本机', locale: 'en-US', gender: '男', hint: 'Windows 英语语音' },
+];
+const MOCK_WAKE_VARIANTS = [
+  { id: 'base', label: '标准 18 个发音', keywordsCount: 18 },
+  { id: 'prefix_sir', label: '18 个发音 + sir 前缀', keywordsCount: 18 },
+];
+
+/** A gently decaying 16 kHz mono PCM16 WAV so mock preview exercises the real WebAudio path. */
+function buildMockPreviewWav({ durationSec = 0.95, baseHz = 330 } = {}) {
+  const sampleRate = 16000;
+  const total = Math.floor(sampleRate * durationSec);
+  const buffer = new ArrayBuffer(44 + total * 2);
+  const view = new DataView(buffer);
+  const text = (offset, value) => { for (let i = 0; i < value.length; i++) view.setUint8(offset + i, value.charCodeAt(i)); };
+  text(0, 'RIFF'); view.setUint32(4, 36 + total * 2, true); text(8, 'WAVE');
+  text(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true); view.setUint32(28, sampleRate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+  text(36, 'data'); view.setUint32(40, total * 2, true);
+  const samples = new Int16Array(buffer, 44, total);
+  for (let i = 0; i < total; i++) {
+    const t = i / sampleRate;
+    const envelope = Math.min(1, i / (sampleRate * 0.035)) * Math.exp(-2.2 * t);
+    const vibrato = Math.sin(2 * Math.PI * 4.2 * t) * 7;
+    const sample = 0.23 * envelope * (Math.sin(2 * Math.PI * (baseHz + vibrato) * t) + 0.28 * Math.sin(2 * Math.PI * (baseHz * 2.01) * t));
+    samples[i] = Math.max(-1, Math.min(1, sample)) * 0x7fff;
+  }
+  return new Uint8Array(buffer);
+}
+
+function mockPcmBytes(value) {
+  if (value == null) return 0;
+  if (typeof value === 'string') {
+    try { return atob(value).length; } catch { return 0; }
+  }
+  if (ArrayBuffer.isView(value)) return value.byteLength;
+  if (value instanceof ArrayBuffer) return value.byteLength;
+  return 0;
+}
+
 function createMockBridge() {
   const listeners = new Set();
   const timers = new Set();
@@ -75,6 +143,18 @@ function createMockBridge() {
   let activeAsk = null;
   let nextTranscript = 0;
   let closed = false;
+  // --- Siri 2.4 settings state ---
+  let ttsSettings = { ...MOCK_TTS_DEFAULT };
+  let wakeProfile = {
+    threshold: 0.15, variantSet: 'base', variantLabel: '标准 18 个发音', keywordsCount: 18,
+    updatedAt: null, rounds: 0, stats: null,
+  };
+  let wakeHistory = [];
+  let settingsDelay = 90;
+  let calibrateDelay = 1400;
+  let previewDelay = 55;
+  let previewSeq = 0;
+  const failNextMap = new Map();
 
   const emit = (evt) => {
     for (const fn of [...listeners]) {
@@ -87,6 +167,50 @@ function createMockBridge() {
     return id;
   };
   const clearTimers = () => { for (const id of timers) clearTimeout(id); timers.clear(); };
+
+  const ttsView = () => ({
+    ...ttsSettings,
+    modes: MOCK_TTS_MODES.map((m) => ({ ...m })),
+    voices: {
+      edge: MOCK_EDGE_VOICES.map((v) => ({ ...v })),
+      local: MOCK_LOCAL_VOICES.map((v) => ({ ...v })),
+    },
+  });
+  const wakeView = () => ({
+    engine: 'sherpa-onnx-kws',
+    model: 'sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20',
+    ...wakeProfile,
+    defaultThreshold: 0.15,
+    ready: true,
+    state: 'ready',
+    variantSets: MOCK_WAKE_VARIANTS.map((v) => ({ ...v })),
+    history: wakeHistory.map((h) => ({ ...h })),
+  });
+  const normalizeMockTts = (raw) => {
+    const d = raw && typeof raw === 'object' ? raw : {};
+    const mode = d.mode;
+    if (!MOCK_TTS_MODES.some((m) => m.id === mode)) throw new Error('朗读驱动只能是自动、仅在线神经或本机语音。');
+    const edgeVoice = typeof d.edgeVoice === 'string' ? d.edgeVoice : '';
+    const localVoice = typeof d.localVoice === 'string' ? d.localVoice : '';
+    if (mode !== 'local' && !MOCK_EDGE_VOICES.some((v) => v.id === edgeVoice)) {
+      throw new Error('所选在线音色不可用，请换一个音色再试。');
+    }
+    if (mode === 'local' && !MOCK_LOCAL_VOICES.some((v) => v.id === localVoice)) {
+      throw new Error('所选本机语音未安装，请换一个本机语音或改用在线音色。');
+    }
+    const rate = Number(d.rate);
+    if (!Number.isFinite(rate) || rate < 0.70 || rate > 1.30) throw new Error('语速需要在 0.7× 到 1.3× 之间。');
+    const pitchHz = Number(d.pitchHz);
+    if (!Number.isFinite(pitchHz) || pitchHz < -20 || pitchHz > 20) throw new Error('音调需要在 -20Hz 到 20Hz 之间。');
+    const volume = Number(d.volume);
+    if (!Number.isFinite(volume) || volume < 0.5 || volume > 1.5) throw new Error('朗读音量需要在 0.5× 到 1.5× 之间。');
+    return {
+      mode,
+      edgeVoice: edgeVoice || MOCK_TTS_DEFAULT.edgeVoice,
+      localVoice: localVoice || MOCK_TTS_DEFAULT.localVoice,
+      rate: Math.round(rate * 100) / 100, pitchHz: Math.round(pitchHz), volume: Math.round(volume * 100) / 100,
+    };
+  };
 
   const info = () => ({
     app: 'Siri', version: '1.0.0-mock', platform: 'win32',
@@ -131,7 +255,81 @@ function createMockBridge() {
     send(type, payload) { this.call(type, payload).catch((error) => console.warn('[mock] send failed', type, error?.message)); },
     async call(type, payload = {}) {
       payload = payload || {};
+      if (failNextMap.has(type)) {
+        const message = failNextMap.get(type);
+        failNextMap.delete(type);
+        await delay(15);
+        throw new Error(message);
+      }
       switch (type) {
+        case 'getSettings':
+          await delay(settingsDelay);
+          return { version: '2.4.0-mock', wake: wakeView(), tts: ttsView(), defaults: { tts: { ...MOCK_TTS_DEFAULT } } };
+        case 'setTtsSettings': {
+          const next = normalizeMockTts(payload);
+          await delay(45);
+          ttsSettings = next;
+          // Mirrors main: save persists first, then emits config.tts asynchronously.
+          later(() => emit({ kind: 'config', config: { tts: ttsView() } }), 8);
+          return { ok: true, tts: ttsView() };
+        }
+        case 'ttsPreview': {
+          const next = normalizeMockTts(payload.settings || ttsSettings);
+          await delay(previewDelay);
+          const local = next.mode === 'local';
+          const voice = local ? next.localVoice : next.edgeVoice;
+          const audio = buildMockPreviewWav({ durationSec: 1.05, baseHz: local ? 245 : 330 });
+          return {
+            id: 'mock-preview-' + (++previewSeq), audio, format: 'wav',
+            engine: local ? 'mock-sapi' : 'mock-edge-neural', voice,
+          };
+        }
+        case 'kwsCalibrate': {
+          const posBytes = mockPcmBytes(payload.positivePcm);
+          const negBytes = mockPcmBytes(payload.negativePcm);
+          if (!posBytes) throw new Error('没有收到「Siri」校准录音，请再读一次。');
+          if (!negBytes) throw new Error('没有收到普通句子的校准录音，请再读一次。');
+          if (Number(payload.sampleRate) !== 16000) throw new Error('校准录音需要使用 16000Hz 采样率。');
+          if (posBytes < 1600) throw new Error('「Siri」的录音太短了，请再读一次。');
+          if (negBytes < 1600) throw new Error('普通句子的录音太短了，请再读一次。');
+          await delay(calibrateDelay);
+          const round = wakeProfile.rounds + 1;
+          const usePrefix = round >= 2;
+          const selectedVariant = usePrefix ? 'prefix_sir' : 'base';
+          const variant = MOCK_WAKE_VARIANTS.find((v) => v.id === selectedVariant);
+          const threshold = usePrefix ? 0.12 : 0.15;
+          const stats = usePrefix
+            ? { positivesDetected: 5, positivesTotal: 5, negativesFalse: 0, negativesTotal: 2, reward: 10, avgLatencyMs: 58 }
+            : { positivesDetected: 4, positivesTotal: 5, negativesFalse: 0, negativesTotal: 2, reward: 8, avgLatencyMs: 62 };
+          const updatedAt = new Date().toISOString();
+          wakeProfile = {
+            threshold, variantSet: selectedVariant, variantLabel: variant.label, keywordsCount: variant.keywordsCount,
+            updatedAt, rounds: round, stats,
+          };
+          wakeHistory = [{ round, threshold, variantSet: selectedVariant, variantLabel: variant.label, updatedAt, stats: { ...stats } }, ...wakeHistory].slice(0, 5);
+          const candidates = [];
+          for (const variantSet of (usePrefix ? ['base', 'prefix_sir'] : ['base'])) {
+            for (const candidateThreshold of [0.10, 0.12, 0.15, 0.18, 0.20]) {
+              const selected = variantSet === selectedVariant && candidateThreshold === threshold;
+              const covered = selected ? stats.positivesDetected : (candidateThreshold <= 0.12 ? 5 : candidateThreshold <= 0.15 ? 4 : candidateThreshold <= 0.18 ? 3 : 2);
+              candidates.push({
+                variantSet, threshold: candidateThreshold, coveredPositives: covered, positivesTotal: 5,
+                falseAlarms: 0, extraHits: 0, reward: selected ? stats.reward : Math.max(0, covered * 2 - 2),
+                avgLatencyMs: stats.avgLatencyMs + (selected ? 0 : 4), selected,
+              });
+            }
+          }
+          const best = candidates.find((c) => c.selected);
+          const message = usePrefix
+            ? `校准完成：命中 ${stats.positivesDetected}/${stats.positivesTotal}，误唤醒 0；已应用阈值 ${threshold}（第 ${round} 轮 · sir 前缀）`
+            : `校准完成：命中 ${stats.positivesDetected}/${stats.positivesTotal}，误唤醒 0；已应用阈值 ${threshold}（第 ${round} 轮）`;
+          const evaluation = {
+            positives: { segments: Array.from({ length: 5 }, (_, i) => ({ startMs: 400 + i * 2050, endMs: 1900 + i * 2050, activeMs: 1250, rms: 0.12, peak: 0.34 })) },
+            negatives: { segments: [{ startMs: 300, endMs: 2400, activeMs: 1700, rms: 0.1, peak: 0.27 }, { startMs: 2900, endMs: 5200, activeMs: 1900, rms: 0.11, peak: 0.3 }] },
+            candidates, best, testedVariantSets: usePrefix ? ['base', 'prefix_sir'] : ['base'], analyzedMs: calibrateDelay,
+          };
+          return { ok: true, applied: true, profile: { ...wakeProfile, stats: { ...stats } }, message, evaluation };
+        }
         case 'bootstrap':
           return api.getBootstrap();
         case 'rendererReady': {
@@ -280,6 +478,14 @@ function createMockBridge() {
     async injectStatus(state, detail = null, id = null) {
       emit({ kind: 'status', id, state, detail });
     },
+    failNext(type, message = '模拟失败，请稍后再试。') {
+      failNextMap.set(String(type), String(message || '模拟失败，请稍后再试。'));
+    },
+    setSettingsDelay(ms) { settingsDelay = Math.max(0, Number(ms) || 0); },
+    setCalibrateDelay(ms) { calibrateDelay = Math.max(0, Number(ms) || 0); },
+    setPreviewDelay(ms) { previewDelay = Math.max(0, Number(ms) || 0); },
+    getTtsSettings() { return { ...ttsSettings }; },
+    getWakeProfile() { return { ...wakeProfile, stats: wakeProfile.stats ? { ...wakeProfile.stats } : null }; },
     closing() { closed = true; clearTimers(); },
   };
 
