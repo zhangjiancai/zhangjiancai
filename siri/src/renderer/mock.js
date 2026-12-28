@@ -101,6 +101,45 @@ const MOCK_WAKE_VARIANTS = [
   { id: 'prefix_sir', label: '18 个发音 + sir 前缀', keywordsCount: 18 },
 ];
 
+// Siri 2.5 · personal wake learning + fixed phrase action mock defaults.
+const MOCK_LEARN_SCENARIOS = [
+  { id: 'normal', label: '平常叫一声', hint: '安静时，用平时说话的音量叫一声「Siri」。' },
+  { id: 'soft', label: '小声叫', hint: '压低声音，像夜里轻轻叫它一声。' },
+  { id: 'far', label: '隔远一点', hint: '离开电脑一两步，或转头朝远处叫「Siri」。' },
+  { id: 'fast', label: '着急时叫', hint: '语速快一点、连着叫一声「Siri」。' },
+  { id: 'slow', label: '慢一点叫', hint: '放松、拖长一点地叫「Siri」。' },
+  { id: 'tired', label: '刚睡醒叫', hint: '用慵懒、含糊一点的声音叫「Siri」。' },
+  { id: 'bright', label: '提高音调', hint: '开心一点、提高音调叫一声「Siri」。' },
+  { id: 'noisy', label: '有背景声时叫', hint: '开着音乐或电视（或旁边有人说话）时，再叫「Siri」。' },
+  { id: 'walking', label: '走动着叫', hint: '边走边叫，或身体晃动时叫「Siri」。' },
+];
+const MOCK_PHRASE_DEFAULT_ACTIONS = [
+  {
+    id: 'hide', label: '退下 · 隐藏助手', reply: '好的，我先退下。',
+    description: '说这句话时，Siri 会先应一声，再把面板和光珠整个藏起来。之后叫 Siri、点托盘或渡口 DOCK 都能召回。',
+    defaults: ['退下', '没事了', '先退下吧', '你退下吧'],
+  },
+  {
+    id: 'openSettings', label: '打开 Siri 设置', reply: '好的，设置打开了。',
+    description: '应一声后直接打开设置界面，方便调整唤醒、朗读和短语。',
+    defaults: ['打开 Siri 设置', '打开设置界面'],
+  },
+  {
+    id: 'newConversation', label: '开始新对话', reply: '好，我们重新开始。',
+    description: '把当前这段对话收起来，从一句新的问候重新开始。',
+    defaults: ['开始新对话', '新对话'],
+  },
+];
+
+function mockPhraseKey(value) {
+  return String(value == null ? '' : value).normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '');
+}
+function mockPhraseMatchKey(value) {
+  // Whole-sentence matching also ignores common Chinese sentence-final modal
+  // particles (吧/啦/呀/啊/嘛/哦/呗), while duplicate storage stays compact-only.
+  return mockPhraseKey(value).replace(/[吧啦呀啊嘛哦呗]+$/u, '');
+}
+
 /** A gently decaying 16 kHz mono PCM16 WAV so mock preview exercises the real WebAudio path. */
 function buildMockPreviewWav({ durationSec = 0.95, baseHz = 330 } = {}) {
   const sampleRate = 16000;
@@ -143,6 +182,7 @@ function createMockBridge() {
   let activeAsk = null;
   let nextTranscript = 0;
   let closed = false;
+  let hidden = false;
   // --- Siri 2.4 settings state ---
   let ttsSettings = { ...MOCK_TTS_DEFAULT };
   let wakeProfile = {
@@ -154,7 +194,19 @@ function createMockBridge() {
   let calibrateDelay = 1400;
   let previewDelay = 55;
   let previewSeq = 0;
+  let learnDelay = 320;
+  let phraseDelay = 60;
   const failNextMap = new Map();
+  // --- Siri 2.5 settings state ---
+  let phraseValues = Object.fromEntries(MOCK_PHRASE_DEFAULT_ACTIONS.map((action) => [action.id, [...action.defaults]]));
+  let learnedSamples = [];
+  let learnSeq = 0;
+  let personalAutoCollect = true;
+  let personalUpdatedAt = null;
+  let personalGateThreshold = null;
+  let personalIntraMin = null;
+  let personalIntraMedian = null;
+  let personalNegativeMax = null;
 
   const emit = (evt) => {
     for (const fn of [...listeners]) {
@@ -180,12 +232,88 @@ function createMockBridge() {
     engine: 'sherpa-onnx-kws',
     model: 'sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20',
     ...wakeProfile,
+    profileThreshold: wakeProfile.threshold,
+    threshold: wakeProfile.threshold,
+    effectiveThreshold: personalView().active ? Math.min(wakeProfile.threshold, 0.10) : wakeProfile.threshold,
     defaultThreshold: 0.15,
     ready: true,
     state: 'ready',
     variantSets: MOCK_WAKE_VARIANTS.map((v) => ({ ...v })),
     history: wakeHistory.map((h) => ({ ...h })),
+    personal: personalView(),
+    scenarios: MOCK_LEARN_SCENARIOS.map((s) => ({ ...s })),
   });
+  const phraseView = () => {
+    const actions = MOCK_PHRASE_DEFAULT_ACTIONS.map((action) => {
+      const phrases = [...(phraseValues[action.id] || [])];
+      return {
+        id: action.id, label: action.label, description: action.description, reply: action.reply,
+        defaults: [...action.defaults], phrases,
+      };
+    });
+    return { values: Object.fromEntries(actions.map((a) => [a.id, [...a.phrases]])), actions };
+  };
+  function personalView() {
+    const positiveSamples = learnedSamples.filter((s) => s.kind === 'positive');
+    const negativeSamples = learnedSamples.filter((s) => s.kind === 'negative');
+    const scenariosCovered = [...new Set(positiveSamples.filter((s) => s.source === 'scene').map((s) => s.scenario))];
+    const positiveCount = positiveSamples.length;
+    const negativeCount = negativeSamples.length;
+    const active = positiveCount >= 3 && scenariosCovered.length >= 2;
+    return {
+      active, positives: positiveCount, negatives: negativeCount,
+      coveredCount: scenariosCovered.length, scenariosCovered,
+      samples: learnedSamples.map((s) => ({ ...s })),
+      gateThreshold: active ? (personalGateThreshold || 0.62) : null,
+      candidateThreshold: 0.10,
+      minPositives: 3, minScenarios: 2,
+      intraMin: active ? (personalIntraMin || 0.76) : null,
+      intraMedian: active ? (personalIntraMedian || 0.84) : null,
+      negativeMax: active && negativeCount > 0 ? (personalNegativeMax || 0.44) : null,
+      autoCollect: personalAutoCollect,
+      updatedAt: personalUpdatedAt,
+    };
+  }
+  function validateMockPhrases(rawValues) {
+    const src = rawValues && typeof rawValues === 'object' ? rawValues : {};
+    const next = {};
+    const seen = new Map();
+    let total = 0;
+    for (const action of MOCK_PHRASE_DEFAULT_ACTIONS) {
+      if (!Array.isArray(src[action.id])) throw new Error(`「${action.label}」的短语列表格式不正确。`);
+      const list = src[action.id];
+      if (list.length > 24) throw new Error(`「${action.label}」最多只能添加 24 条短语。`);
+      const phrases = [];
+      for (const raw of list) {
+        const text = String(raw == null ? '' : raw).trim();
+        const len = Array.from(text).length;
+        if (!len) throw new Error('短语不能为空。');
+        if (len > 24) throw new Error('每条短语最多 24 个字。');
+        const key = mockPhraseKey(text);
+        if (!key) throw new Error('短语里至少要有可识别的文字。');
+        const prev = seen.get(key);
+        if (prev) {
+          if (prev.actionId === action.id) throw new Error(`「${action.label}」里有重复的短语：${text}`);
+          throw new Error(`短语「${text}」同时出现在「${prev.label}」和「${action.label}」里，请只保留一个。`);
+        }
+        if (total + phrases.length >= 60) throw new Error('全部动作合计最多添加 60 条短语，请先删减一些。');
+        seen.set(key, { actionId: action.id, label: action.label });
+        phrases.push(text);
+      }
+      next[action.id] = phrases;
+      total += phrases.length;
+    }
+    return next;
+  }
+  function matchMockPhrase(text) {
+    const key = mockPhraseMatchKey(text);
+    if (!key) return null;
+    const view = phraseView();
+    for (const action of view.actions) {
+      if (action.phrases.some((phrase) => mockPhraseMatchKey(phrase) === key)) return action;
+    }
+    return null;
+  }
   const normalizeMockTts = (raw) => {
     const d = raw && typeof raw === 'object' ? raw : {};
     const mode = d.mode;
@@ -264,7 +392,60 @@ function createMockBridge() {
       switch (type) {
         case 'getSettings':
           await delay(settingsDelay);
-          return { version: '2.4.0-mock', wake: wakeView(), tts: ttsView(), defaults: { tts: { ...MOCK_TTS_DEFAULT } } };
+          return { version: '2.5.0-mock', wake: wakeView(), tts: ttsView(), phrases: phraseView(), defaults: { tts: { ...MOCK_TTS_DEFAULT } } };
+        case 'setPhraseActions': {
+          const rawValues = payload && payload.values && typeof payload.values === 'object' ? payload.values : payload;
+          const next = validateMockPhrases(rawValues);
+          await delay(phraseDelay);
+          phraseValues = next;
+          return { ok: true, phrases: phraseView() };
+        }
+        case 'kwsLearnSample': {
+          const kind = payload.kind === 'negative' ? 'negative' : (payload.kind === 'positive' ? 'positive' : '');
+          if (!kind) throw new Error('样本类型只能是正例或反例。');
+          const scenario = kind === 'negative' ? 'negative' : String(payload.scenario || '');
+          const scenarioMeta = kind === 'negative' ? null : MOCK_LEARN_SCENARIOS.find((s) => s.id === scenario);
+          if (kind === 'positive' && !scenarioMeta) throw new Error('未知的学习场景。');
+          const bytes = mockPcmBytes(payload.pcm);
+          if (!bytes) throw new Error('没有收到录音，请再试一次。');
+          if (Number(payload.sampleRate) !== 16000) throw new Error('录音需要使用 16000Hz 采样率。');
+          const durationMs = Math.round(bytes / 32);
+          if (durationMs < 450) throw new Error(kind === 'negative' ? '录音太短了，再说一句普通的话试试。' : '录音太短了，再叫一声「Siri」试试。');
+          if (durationMs > 6000) throw new Error('这一句太长了，叫一声「Siri」就好的。');
+          const before = personalView();
+          await delay(learnDelay);
+          const label = kind === 'negative' ? '不是叫它的话' : scenarioMeta.label;
+          const sample = {
+            id: 'mock-learn-' + (++learnSeq), kind, scenario,
+            scenarioLabel: label, createdAt: new Date().toISOString(), ms: durationMs,
+            frames: Math.max(1, Math.round(durationMs / 10)), source: kind === 'negative' ? 'negative' : 'scene',
+          };
+          learnedSamples.push(sample);
+          personalUpdatedAt = sample.createdAt;
+          const personal = personalView();
+          let message;
+          if (kind === 'negative') message = `已记下这条反例（共 ${personal.negatives} 句），帮 Siri 分辨什么时候不是你在叫它。`;
+          else if (personal.active && !before.active) message = `已学会你的叫法：${personal.positives} 句样本，覆盖 ${personal.coveredCount} 种情况。之后会按你的叫法守听；还可以继续录更多情况。`;
+          else if (personal.active) message = `已记住这句「${label}」。现在有 ${personal.positives} 句样本、覆盖 ${personal.coveredCount} 种情况——可以继续录，样本越多越懂你。`;
+          else message = `已记住这句「${label}」。已学 ${personal.positives}/${personal.minPositives} 句，覆盖 ${personal.coveredCount}/${personal.minScenarios} 种情况。`;
+          return { ok: true, applied: true, sample: { ...sample }, personal, message };
+        }
+        case 'kwsSetPersonalOptions': {
+          if (typeof payload.autoCollect !== 'boolean') throw new Error('日常继续学习选项格式不正确。');
+          await delay(80);
+          personalAutoCollect = payload.autoCollect;
+          return { ok: true, personal: personalView() };
+        }
+        case 'kwsResetPersonal': {
+          await delay(120);
+          learnedSamples = [];
+          personalGateThreshold = null;
+          personalIntraMin = null;
+          personalIntraMedian = null;
+          personalNegativeMax = null;
+          personalUpdatedAt = new Date().toISOString();
+          return { ok: true, applied: true, wake: wakeView() };
+        }
         case 'setTtsSettings': {
           const next = normalizeMockTts(payload);
           await delay(45);
@@ -337,12 +518,25 @@ function createMockBridge() {
           return { ok: true };
         }
         case 'expand': {
+          hidden = false;
           if (!expanded) {
             expanded = true;
             later(() => emit({ kind: 'expand', reason: payload.reason || 'mock' }), 16);
             later(() => emit({ kind: 'pointer', x: -999, y: -999, inside: false, overOrb: false }), 18);
           }
           return { expanded: true };
+        }
+        case 'hideOrb': {
+          const force = !!payload.force;
+          if (expanded && !force) return { ok: false, reason: 'expanded' };
+          if (expanded) expanded = false;
+          if (!hidden) {
+            hidden = true;
+            // Real main emits hidden after its fade; mock keeps the same event contract
+            // but skips the event if the orb was already recalled meanwhile.
+            later(() => { if (hidden) emit({ kind: 'hidden', reason: payload.reason || 'mock', forced: force }); }, force ? 140 : 900);
+          }
+          return { ok: true };
         }
         case 'collapse': {
           if (!expanded) return { expanded: false };
@@ -369,6 +563,21 @@ function createMockBridge() {
           const id = 'mock-' + (++seq);
           if (activeAsk) clearTimers();
           activeAsk = id;
+          const phrase = matchMockPhrase(text);
+          if (phrase) {
+            later(() => { if (activeAsk === id) emit({ kind: 'status', id, state: 'thinking', detail: null }); }, 60);
+            later(() => {
+              if (activeAsk !== id) return;
+              emit({ kind: 'status', id, state: 'answering', detail: null });
+              emit({
+                kind: 'answer', id, text: phrase.reply, sessionId: 'mock-session', ms: 260, local: true,
+                action: phrase.id, actionId: phrase.id, skillId: 'phrases',
+              });
+              activeAsk = null;
+              later(() => emit({ kind: 'status', state: 'done' }), 1800);
+            }, 300);
+            return { id };
+          }
           const reply = cannedReply(text);
           later(() => { if (activeAsk === id) emit({ kind: 'status', id, state: 'thinking', detail: null }); }, 90);
           const think = 1050 + Math.min(650, text.length * 26);
@@ -454,7 +663,8 @@ function createMockBridge() {
     emit,
     info,
     get expanded() { return expanded; },
-    setExpanded(value) { expanded = !!value; },
+    get hidden() { return hidden; },
+    setExpanded(value) { expanded = !!value; if (expanded) hidden = false; },
     setAutoSpeak(value) { autoSpeak = !!value; },
     setMotionPreset(value) { if (MOTION_PRESETS.some((p) => p.key === value)) motionPresetKey = value; },
     get motionPreset() { return motionPresetKey; },
@@ -484,8 +694,12 @@ function createMockBridge() {
     setSettingsDelay(ms) { settingsDelay = Math.max(0, Number(ms) || 0); },
     setCalibrateDelay(ms) { calibrateDelay = Math.max(0, Number(ms) || 0); },
     setPreviewDelay(ms) { previewDelay = Math.max(0, Number(ms) || 0); },
+    setLearnDelay(ms) { learnDelay = Math.max(0, Number(ms) || 0); },
+    setPhraseDelay(ms) { phraseDelay = Math.max(0, Number(ms) || 0); },
     getTtsSettings() { return { ...ttsSettings }; },
     getWakeProfile() { return { ...wakeProfile, stats: wakeProfile.stats ? { ...wakeProfile.stats } : null }; },
+    getPhrases() { return phraseView(); },
+    getPersonal() { return personalView(); },
     closing() { closed = true; clearTimers(); },
   };
 

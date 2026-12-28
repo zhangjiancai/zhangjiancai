@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Siri 2.4 — dedicated local acoustic wake-word worker + on-device calibration.
+ * Siri 2.5 — dedicated local acoustic wake-word worker + personalized learning.
  *
  * Runs sherpa-onnx KeywordSpotter in its own Node process because the native
  * sherpa-onnx-node binding cannot host KeywordSpotter and OfflineRecognizer in
@@ -11,9 +11,11 @@
  *   <- {"type":"ready","engine":"sherpa-onnx-kws","model":"...","kws":true,...}
  *   -> {"id":"...","type":"wakeStart","profile"?:{threshold,variantSet,updatedAt}}
  *   -> {"id":"...","type":"wakeFeed","pcm16base64":"...","sampleRate":16000}
- *   <- {"id":"...","type":"result","keyword":"siri"|"","tokens":[...],"ms":...}
+ *   <- {"id":"...","type":"result","keyword":"siri"|"","tokens":[...],"ms":...,"personal"?:{...}}
  *   -> {"id":"...","type":"calibrate","positivesBase64":"...","negativesBase64":"..."}
  *   <- {"id":"...","type":"result","ok":true,"applied":true,"profile":{...},"evaluation":{...}}
+ *   -> {"id":"...","type":"extractSample","pcm16base64":"...","sampleRate":16000,"kind":"positive"|"negative"}
+ *   <- {"id":"...","type":"result","ok":true,"sample":{encoding,frames,dims,ms,data}}
  *   <- {"id":"...","type":"error","code":"...","message":"..."}
  *
  * Calibration is an on-device reward-based search (NOT neural RL): the user's
@@ -21,6 +23,14 @@
  * every candidate keyword set / threshold is scored (covered positives * 2 -
  * false alarms * 4 - extra hits), and only configurations with zero false
  * alarms can be selected. Raw calibration audio is never written to disk.
+ *
+ * Siri 2.5 personalization: when the saved profile carries an active personal
+ * model, the generic KWS first lowers its candidate threshold (0.10) for higher
+ * recall, then a local MFCC + DTW verifier (wake-personal.cjs) must recognise the
+ * utterance as one of the user's own enrolled ways of calling "Siri". Enrolment
+ * audio is reduced to compact acoustic features in `extractSample`; raw PCM is
+ * never persisted. `wakeFeed` additionally returns a candidate feature template
+ * (when auto-collect is on) for main to append after a genuine follow-up command.
  *
  * Models live in <app>/models/kws/ (bundled offline, ~5.5 MB); all can be
  * overridden with SIRI_KWS_DIR / SIRI_KWS_ENCODER / SIRI_KWS_DECODER /
@@ -35,6 +45,7 @@ import { performance } from 'node:perf_hooks';
 import { createInterface } from 'node:readline';
 
 const APP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const personalLib = createRequire(import.meta.url)('./wake-personal.cjs');
 const SAMPLE_RATE = 16000;
 const DEFAULT_THRESHOLD = 0.15;
 const DEFAULT_DSH_CHECKOUT = 'C:\\Users\\zjc20\\deepseek-harness';
@@ -45,6 +56,12 @@ const VARIANT_SETS = [
   { id: 'base', label: '标准 18 个发音', extra: [] },
   { id: 'prefix_sir', label: '18 个发音 + sir 前缀', extra: ['S IH1 R @siri'] },
 ];
+const PERSONAL_RING_SAMPLES = SAMPLE_RATE * 3.0;
+const personalRing = new Float32Array(PERSONAL_RING_SAMPLES);
+let personalRingWrite = 0;
+let personalRingCount = 0;
+let runtimePersonal = null;
+let lastPersonalDecision = null;
 
 function positiveInt(raw, fallback, min, max) {
   const value = Number(raw);
@@ -126,10 +143,23 @@ function profileFrom(raw) {
     variantSet: variant.id,
     variantLabel: variant.label,
     updatedAt: typeof src.updatedAt === 'string' ? src.updatedAt : null,
+    personal: personalLib.normalizePersonal(src.personal),
   };
 }
-function profileSignature(profile) {
-  return `${profile.variantSet}|${Number(profile.threshold).toFixed(4)}`;
+function personalInfo(personal) {
+  return {
+    personalActive: !!personal,
+    personalSamples: personal ? personal.positives : 0,
+    personalGateThreshold: personal ? personal.gateThreshold : null,
+    personalCandidateThreshold: personal ? personalLib.CANDIDATE_THRESHOLD : null,
+    personalAutoCollect: personal ? personal.autoCollect : false,
+  };
+}
+function effectiveThreshold(profile, personal) {
+  return personal ? Math.min(profile.threshold, personalLib.CANDIDATE_THRESHOLD) : profile.threshold;
+}
+function profileSignature(profile, personal) {
+  return `${profile.variantSet}|${Number(effectiveThreshold(profile, personal)).toFixed(4)}|${personal ? 'p1' : 'p0'}`;
 }
 function ensureTempRoot() {
   if (!tempRoot) tempRoot = mkdtempSync(path.join(os.tmpdir(), 'siri-kws-'));
@@ -157,9 +187,10 @@ function keywordsFileFor(variantId) {
 function countKeywords(file) {
   return readFileSync(file, 'utf8').split(/\r?\n/).filter(line => line.trim() && !line.trim().startsWith('#')).length;
 }
-function createSpotter(profile) {
+function createSpotter(profile, personal = null) {
   const started = performance.now();
   const keywordsFile = keywordsFileFor(profile.variantSet);
+  const threshold = effectiveThreshold(profile, personal);
   const sp = new sherpa.KeywordSpotter({
     featConfig: { sampleRate: SAMPLE_RATE, featureDim: 80 },
     modelConfig: {
@@ -171,7 +202,7 @@ function createSpotter(profile) {
     },
     keywordsFile,
     keywordsScore: score,
-    keywordsThreshold: profile.threshold,
+    keywordsThreshold: threshold,
     maxActivePaths,
     numTrailingBlanks: 1,
   });
@@ -183,7 +214,8 @@ function createSpotter(profile) {
       precision: 'int8',
       chunkMs: 80,
       threads: 1,
-      threshold: profile.threshold,
+      threshold,
+      profileThreshold: profile.threshold,
       defaultThreshold,
       score,
       maxActivePaths,
@@ -192,6 +224,7 @@ function createSpotter(profile) {
       variantSet: profile.variantSet,
       variantLabel: profile.variantLabel,
       profileUpdatedAt: profile.updatedAt,
+      ...personalInfo(personal),
       loadMs: Math.round(performance.now() - started),
       kws: true,
     },
@@ -225,34 +258,99 @@ function initialize() {
   score = numberInRange(process.env.SIRI_KWS_SCORE, 2.0, 0.1, 10);
   maxActivePaths = positiveInt(process.env.SIRI_KWS_MAX_PATHS, 4, 1, 16);
   const initialProfile = profileFrom(null);
-  const built = createSpotter(initialProfile);
+  const built = createSpotter(initialProfile, null);
   spotter = built.spotter;
   config = { ...built.config, startupMs: Math.round(performance.now() - startedAt), kws: true };
-  activeSignature = profileSignature(initialProfile);
+  activeSignature = profileSignature(initialProfile, null);
   stream = null;
 }
 
 function wakeStart(request = {}) {
   if (!sherpa) throw protocolError('KWS_UNAVAILABLE', '声学唤醒模型还未就绪。');
   const profile = profileFrom(request?.profile);
-  const signature = profileSignature(profile);
+  const personal = personalLib.prepareRuntimePersonal(profile.personal);
+  const signature = profileSignature(profile, personal);
+  runtimePersonal = personal;
+  lastPersonalDecision = null;
   if (!spotter || activeSignature !== signature) {
     const started = performance.now();
-    const built = createSpotter(profile);
+    const built = createSpotter(profile, personal);
     spotter = built.spotter;
     config = { ...built.config, rebuildMs: Math.round(performance.now() - started), kws: true };
     activeSignature = signature;
     stream = null;
   } else if (config) {
-    config = { ...config, profileUpdatedAt: profile.updatedAt };
+    config = {
+      ...config,
+      threshold: effectiveThreshold(profile, personal),
+      profileThreshold: profile.threshold,
+      ...personalInfo(personal),
+      profileUpdatedAt: profile.updatedAt,
+    };
   }
   stream = spotter.createStream();
+  personalRingWrite = 0;
+  personalRingCount = 0;
   return { ...config };
+}
+
+function appendPersonalRing(samples) {
+  for (let i = 0; i < samples.length; i++) {
+    personalRing[personalRingWrite] = samples[i];
+    personalRingWrite = (personalRingWrite + 1) % PERSONAL_RING_SAMPLES;
+    if (personalRingCount < PERSONAL_RING_SAMPLES) personalRingCount += 1;
+  }
+}
+function orderedPersonalRing() {
+  if (personalRingCount <= 0) return new Float32Array(0);
+  if (personalRingCount < PERSONAL_RING_SAMPLES) return personalRing.slice(0, personalRingCount);
+  const out = new Float32Array(PERSONAL_RING_SAMPLES);
+  const tail = PERSONAL_RING_SAMPLES - personalRingWrite;
+  out.set(personalRing.subarray(personalRingWrite), 0);
+  out.set(personalRing.subarray(0, personalRingWrite), tail);
+  return out;
+}
+
+/** Second-stage personal gate on the audio ring around a KWS candidate. */
+function verifyWithPersonal(personal, samples) {
+  const started = performance.now();
+  let extracted = null;
+  try { extracted = personalLib.featuresFromSamples(samples, { pick: 'last' }); } catch { extracted = null; }
+  if (!extracted) {
+    // Never lose a real wake because feature extraction failed; the generic KWS
+    // already fired, so degrade to accepting the candidate and flag it.
+    return {
+      active: true, evaluated: true, accepted: true, fallback: true, reason: 'feature-unavailable',
+      threshold: personal.gateThreshold, latencyMs: Math.round((performance.now() - started) * 10) / 10,
+    };
+  }
+  const cand = { features: extracted.features, frames: extracted.frames, dims: extracted.dims };
+  let best = { score: 0, scenario: null, label: null };
+  for (const tpl of personal.templates) {
+    const s = personalLib.similarity(tpl, cand);
+    if (s > best.score) best = { score: s, scenario: tpl.scenario, label: tpl.scenarioLabel };
+  }
+  const score = Math.round(best.score * 1000) / 1000;
+  const accepted = best.score >= personal.gateThreshold;
+  const decision = {
+    active: true, evaluated: true, accepted, score,
+    bestScenario: best.scenario, bestScenarioLabel: best.label,
+    threshold: personal.gateThreshold, candidateMs: extracted.ms,
+    latencyMs: Math.round((performance.now() - started) * 10) / 10,
+  };
+  if (accepted && personal.autoCollect) {
+    decision.template = {
+      encoding: personalLib.MODEL, frames: extracted.frames, dims: personalLib.DIMS,
+      ms: extracted.ms, data: personalLib.encodeFeatures(extracted.features),
+    };
+  }
+  return decision;
 }
 
 function wakeFeed(request) {
   if (!spotter) throw protocolError('KWS_UNAVAILABLE', '声学唤醒模型还未就绪。');
   const started = performance.now();
+  lastPersonalDecision = null;
   const sampleRate = request.sampleRate === undefined ? SAMPLE_RATE : Number(request.sampleRate);
   if (sampleRate !== SAMPLE_RATE) throw protocolError('UNSUPPORTED_SAMPLE_RATE', 'Acoustic wake accepts 16 kHz PCM16 only.');
   const bytes = decodeBase64Pcm(request.pcm16base64);
@@ -262,13 +360,14 @@ function wakeFeed(request) {
   const count = bytes.length / 2;
   const samples = new Float32Array(count);
   for (let i = 0; i < count; i++) samples[i] = bytes.readInt16LE(i * 2) / 32768;
+  appendPersonalRing(samples);
   stream.acceptWaveform({ sampleRate: SAMPLE_RATE, samples });
   let detected = null;
   while (spotter.isReady(stream)) {
     spotter.decode(stream);
     const result = spotter.getResult(stream);
     if (result && result.keyword) {
-      detected = {
+      const candidate = {
         keyword: String(result.keyword),
         tokens: Array.isArray(result.tokens) ? result.tokens : [],
         timestamps: Array.isArray(result.timestamps) ? result.timestamps : [],
@@ -277,6 +376,13 @@ function wakeFeed(request) {
       // Reset immediately so a queued frame or a later wakeStart cannot repeat
       // the same detection; the renderer suppresses the mic after onWake.
       spotter.reset(stream);
+      if (runtimePersonal) {
+        const decision = verifyWithPersonal(runtimePersonal, orderedPersonalRing());
+        lastPersonalDecision = decision;
+        if (!decision.accepted) continue;
+        candidate.personal = decision;
+      }
+      detected = candidate;
       break;
     }
   }
@@ -287,7 +393,34 @@ function wakeFeed(request) {
     startTime: detected?.startTime ?? null,
     audioMs: Math.round((count / SAMPLE_RATE) * 1000),
     ms: Math.round((performance.now() - started) * 100) / 100,
+    personal: detected?.personal || lastPersonalDecision || null,
   };
+}
+
+/** Siri 2.5: extract a compact local acoustic template from one enrolment clip. */
+function extractSample(request) {
+  const kind = request?.kind === 'negative' ? 'negative' : 'positive';
+  const sampleRate = request.sampleRate === undefined ? SAMPLE_RATE : Number(request.sampleRate);
+  if (sampleRate !== SAMPLE_RATE) throw protocolError('UNSUPPORTED_SAMPLE_RATE', '学习录音必须是 16 kHz 单声道 PCM。');
+  const bytes = decodeBase64Pcm(request.pcm16base64);
+  if (bytes.length % 2 !== 0) throw protocolError('INVALID_AUDIO', '学习录音不是完整的 16 位 PCM。');
+  if (bytes.length < SAMPLE_RATE * 2 * 0.45) {
+    throw protocolError('WAKE_SAMPLE_TOO_SHORT', kind === 'negative' ? '这条反例太短了，再录一次吧。' : '这句太短了。自然叫一声「Siri」，再试一次。');
+  }
+  if (bytes.length > SAMPLE_RATE * 2 * 8) throw protocolError('WAKE_SAMPLE_TOO_LARGE', '这句录音太长了，每一句请控制在 8 秒以内。');
+  let template = null;
+  try { template = personalLib.extractTemplate(bytes, { pick: 'longest' }); } catch { template = null; }
+  if (!template) {
+    throw protocolError('WAKE_SAMPLE_NO_SPEECH', kind === 'negative'
+      ? '没有听到说话声。随意说一句，或让别人／别的设备说一声，再录一次吧。'
+      : '没有听到你叫「Siri」的声音。靠近麦克风，用平时的方式叫一声，再录一次。');
+  }
+  if (template.frames > 260) {
+    throw protocolError('WAKE_SAMPLE_TOO_LONG', kind === 'negative'
+      ? '这一句太长了。反例也只需一句短话，再录一次吧。'
+      : '这一句太长了。只用平时的方式叫一声「Siri」，不用念一整段话。');
+  }
+  return { ok: true, sample: template };
 }
 
 // ---------------------------------------------------------------------------
@@ -522,6 +655,7 @@ function respondToLine(line) {
     if (request.type === 'wakeStart') emit({ id, type: 'result', ...wakeStart(request) });
     else if (request.type === 'wakeFeed') emit({ id, type: 'result', ...wakeFeed(request) });
     else if (request.type === 'calibrate') emit({ id, type: 'result', ...calibrate(request) });
+    else if (request.type === 'extractSample') emit({ id, type: 'result', ...extractSample(request) });
     else if (request.type === 'ping') emit({ id, type: 'pong', engine: 'sherpa-onnx-kws', kws: true, ms: Math.round(performance.now() - startedAt) });
     else if (request.type === 'shutdown') {
       emit({ id, type: 'bye' });

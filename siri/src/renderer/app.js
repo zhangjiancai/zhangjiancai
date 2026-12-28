@@ -174,6 +174,7 @@ const state = {
   hidingOrb: false,
   launching: MOCK_MODE ? false : true,
   pendingWake: null,
+  pendingDismiss: null,
   wakeState: 'off',
   wakeFallbackReason: '',
   settingsOpen: false,
@@ -242,6 +243,7 @@ const wakeRuntime = {
   lastSignalAt: 0,
   lastWakeAckAt: 0,
   lastWakeAck: null,
+  lastPersonalTemplateAt: 0,
 };
 
 function onSpeechStart() {
@@ -249,10 +251,28 @@ function onSpeechStart() {
   state.speakPending = false;
   syncVisual();
 }
+const speechEndWaiters = new Set();
+function waitForSpeechEnd(maxWaitMs = 0) {
+  return new Promise((resolve) => {
+    let settled = false;
+    let timer = 0;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      speechEndWaiters.delete(done);
+      resolve();
+    };
+    speechEndWaiters.add(done);
+    if (!voice || !voice.speaking) done();
+    else if (maxWaitMs > 0) timer = setTimeout(done, maxWaitMs);
+  });
+}
 function onSpeechEnd() {
   state.speaking = false;
   syncVisual();
   try { settingsUI?.notifySpeechEnd?.(); } catch { /* ignore */ }
+  for (const done of [...speechEndWaiters]) { try { done() } catch { /* ignore */ } }
 }
 function onAutoStop(reason) {
   if (state.recording) finishListening(reason);
@@ -275,6 +295,7 @@ if (SiriSettingsUI && typeof SiriSettingsUI.createSettingsUI === 'function') {
         if (s && s.wake) state.wakeSettings = { ...s.wake }
       },
       onProfileApplied: (profile, meta = {}) => applyWakeProfileToApp(profile, meta),
+      onWakePersonalChange: (wake, meta = {}) => applyWakePersonalToApp(wake, meta),
       onCalibrationActiveChange: (active) => {
         const next = !!active
         if (state.calibrationActive === next) return
@@ -353,7 +374,7 @@ function isBusyForWake() {
   return !!(
     state.recording || state.transcribing || state.speaking || state.speakPending ||
     state.revealing || state.pendingWake || state.wakeActionTimer ||
-    state.settingsOpen || state.calibrationActive
+    state.settingsOpen || state.calibrationActive || state.pendingDismiss
   )
 }
 
@@ -375,6 +396,10 @@ function dispatchWakeSignal(det, evt, mode) {
   const payload = isKws
     ? { command: '', transcript: String((evt && (evt.keyword || evt.transcript)) || ''), matchedKeyword: String((evt && evt.keyword) || '') }
     : { command: (evt && evt.command) || '', transcript: (evt && evt.transcript) || '' }
+  if (isKws && evt && evt.personalTemplate != null) {
+    payload.personalTemplate = evt.personalTemplate
+    wakeRuntime.lastPersonalTemplateAt = performance.now()
+  }
   try {
     const pending = bridge.call('wakeDetected', payload)
     if (pending && typeof pending.then === 'function') {
@@ -534,7 +559,7 @@ function isBusyForAutoHide() {
     state.hidden || state.hidingOrb || state.launching || state.closing || state.expanding || state.pendingWake ||
     state.recording || state.transcribing || state.speaking || state.speakPending || state.revealing || state.ponderingEl ||
     state.brain === 'warming' || state.brain === 'thinking' || state.brain === 'answering' ||
-    state.settingsOpen || state.calibrationActive
+    state.settingsOpen || state.calibrationActive || state.pendingDismiss
   )
 }
 
@@ -558,7 +583,7 @@ function onIdleTimeout() {
 }
 
 async function hideOrbNow(reason = 'auto') {
-  if (state.hidden || state.hidingOrb || !state.autoHideEnabled) return
+  if (state.hidden || state.hidingOrb || !state.autoHideEnabled || state.pendingDismiss) return
   clearIdleTimers()
   state.hidingOrb = true
   if (MOCK_MODE) {
@@ -580,6 +605,148 @@ async function hideOrbNow(reason = 'auto') {
   } catch (error) {
     state.hidingOrb = false
     console.warn('[siri] hideOrb failed', error)
+  }
+}
+
+/* ------------------------- Siri 2.5 · 固定短语动作：先应声再退下 ------------------------- */
+const DISMISS_AFTER_SPEECH_MS = 140;
+const DISMISS_WITHOUT_SPEECH_MS = 650;
+let dismissTokenSeq = 0;
+
+function cancelPendingDismiss() {
+  const pending = state.pendingDismiss;
+  if (!pending) return false;
+  if (pending.timer) { clearTimeout(pending.timer); pending.timer = 0; }
+  state.pendingDismiss = null;
+  return true;
+}
+
+function scheduleDismissCheck(token, delayMs) {
+  const pending = state.pendingDismiss;
+  if (!pending || pending.token !== token) return;
+  if (pending.timer) { clearTimeout(pending.timer); pending.timer = 0; }
+  pending.phase = 'dwell';
+  pending.timer = setTimeout(() => {
+    const current = state.pendingDismiss;
+    if (!current || current.token !== token) return;
+    current.timer = 0;
+    if (state.settingsOpen || state.settingsWanted) {
+      state.pendingDismiss = null;
+      syncVisual();
+      return;
+    }
+    void dismissAssistant('command', token);
+  }, Math.max(0, Number(delayMs) || 0));
+}
+
+/**
+ * Queue the "hide" phrase action until the reply has actually been spoken.
+ * maybeSpeak resolves only after VoiceIO's speech-end / simulation-end (or after
+ * a skip/failure/autoSpeak-off); only then do we arm the final short dwell.
+ */
+function armPendingDismiss(evt, speechPromise) {
+  cancelPendingDismiss();
+  const pending = {
+    token: ++dismissTokenSeq,
+    actionId: String((evt && (evt.actionId || evt.action)) || 'hide'),
+    answerId: evt && evt.id ? String(evt.id) : '',
+    createdAt: Date.now(),
+    phase: 'waiting',
+    timer: 0,
+  };
+  state.pendingDismiss = pending;
+  const token = pending.token;
+  Promise.resolve(speechPromise).then((outcome) => {
+    const current = state.pendingDismiss;
+    if (!current || current.token !== token) return;
+    const status = (outcome && outcome.status) || 'unknown';
+    const hadVoice = status === 'played' || status === 'simulated';
+    scheduleDismissCheck(token, hadVoice ? DISMISS_AFTER_SPEECH_MS : DISMISS_WITHOUT_SPEECH_MS);
+  }, () => {
+    const current = state.pendingDismiss;
+    if (!current || current.token !== token) return;
+    scheduleDismissCheck(token, DISMISS_WITHOUT_SPEECH_MS);
+  });
+  syncVisual();
+}
+
+async function dismissAssistant(reason = 'command', token = null) {
+  if (token != null) {
+    const pending = state.pendingDismiss;
+    if (!pending || pending.token !== token) return;
+    if (pending.timer) { clearTimeout(pending.timer); pending.timer = 0; }
+    state.pendingDismiss = null;
+  } else {
+    cancelPendingDismiss();
+  }
+  if (state.settingsOpen || state.settingsWanted || state.hidden) { syncVisual(); return; }
+  const wasExpanded = !!state.expanded;
+  clearIdleTimers();
+  clearTimeout(state.wakeActionTimer); state.wakeActionTimer = 0;
+  clearTimeout(state.wakeTimer); state.wakeTimer = 0;
+  clearTimeout(state.expandFallback);
+  state.pendingWake = null;
+  state.closing = false;
+  state.expanding = false;
+  state.hoverOrb = false;
+  // Settle any still-running ink reveal so it cannot keep KWS suppressed while hidden.
+  state.revealSeq += 1;
+  clearTimeout(state.revealTimer); state.revealTimer = 0;
+  const currentTurn = els.thread.querySelector('.turn--siri.is-current');
+  if (currentTurn && !currentTurn.classList.contains('turn--pondering')) {
+    currentTurn.classList.add('turn--complete');
+    currentTurn.querySelectorAll('.ink').forEach((sp) => sp.classList.add('ink--plain'));
+  }
+  state.revealing = false;
+  state.revealTurnEl = null;
+  state.brain = 'idle';
+  state.speakSeq += 1;
+  state.speakPending = false;
+  try { if (voice.speaking) voice.stopSpeech(); } catch { /* ignore */ }
+  state.speaking = false;
+  if (state.recording) { state.recording = false; try { voice.cancelCapture?.(); } catch { /* ignore */ } }
+  state.transcribing = false;
+  if (state.forcedVisual) applyForcedVisual(null);
+  // Local state mirrors main's force-hide so the overlay disappears immediately;
+  // the window-level fade/hide is owned by main. A later hidden event is idempotent.
+  state.expanded = false;
+  state.hidden = true;
+  state.hidingOrb = false;
+  els.app.classList.remove('is-expanded', 'is-listening');
+  els.app.classList.add('is-hidden');
+  els.veil.inert = true;
+  els.veil.setAttribute('aria-hidden', 'true');
+  els.orbStage.setAttribute('aria-expanded', 'false');
+  els.orbStage.setAttribute('aria-label', 'Siri：点按展开对话');
+  updateHitRegions();
+  syncVisual();
+  engine.stop();
+  try {
+    const res = await bridge.call('hideOrb', { reason: reason || 'command', force: true });
+    if (res && res.ok === false) throw new Error(res.reason || 'hideOrb rejected');
+  } catch (error) {
+    console.warn('[siri] command hide failed', error);
+    // Roll back only if no newer interaction/recall happened while awaiting main.
+    if (state.hidden && !state.pendingDismiss && !state.settingsOpen && !state.settingsWanted) {
+      state.hidden = false;
+      state.hidingOrb = false;
+      els.app.classList.remove('is-hidden');
+      if (wasExpanded) {
+        state.expanded = true;
+        els.app.classList.add('is-expanded');
+        els.veil.inert = false;
+        els.veil.setAttribute('aria-hidden', 'false');
+        els.orbStage.setAttribute('aria-expanded', 'true');
+        els.orbStage.setAttribute('aria-label', 'Siri：收拢心语幕');
+      }
+      engine.setReducedMotion(reducedQuery.matches);
+      engine.start();
+      engine.setState(computeVisual());
+      updateHitRegions();
+      syncVisual();
+      if (wasExpanded) scheduleIdleTimers();
+      showToast('这次没能顺利退下，我还在。', 2600);
+    }
   }
 }
 
@@ -708,6 +875,7 @@ function armWakePendingGuard(pending, ms = WAKE_PENDING_GUARD_MS) {
 }
 
 function handleWake(evt) {
+  cancelPendingDismiss();
   clearIdleTimers()
   const fromHidden = !!(evt && evt.fromHidden) || state.hidden || state.hidingOrb
   if (fromHidden) {
@@ -735,6 +903,7 @@ function handleWake(evt) {
 }
 
 function handleHidden() {
+  cancelPendingDismiss();
   if (state.settingsOpen || settingsUI?.isOpen) closeSettings({ restoreFocus: false, resumePending: false })
   clearIdleTimers()
   state.hidden = true
@@ -1388,8 +1557,31 @@ function applyWakeProfileToApp(profile, meta = {}) {
   }
 }
 
-function openSettings() {
+// Siri 2.5: mirror the public personalization summary/scenarios into app state.
+// Used after learning/autoCollect/reset. A stale late result (settings was closed
+// while kwsLearnSample was still saving) refreshes an already-listening KWS stream.
+function applyWakePersonalToApp(wake, meta = {}) {
+  if (!wake || typeof wake !== 'object') return
+  const prev = state.wakeSettings || {}
+  const next = { ...prev, ...wake }
+  if (wake.personal && typeof wake.personal === 'object') {
+    next.personal = {
+      ...wake.personal,
+      scenariosCovered: Array.isArray(wake.personal.scenariosCovered) ? wake.personal.scenariosCovered.slice() : [],
+      samples: Array.isArray(wake.personal.samples) ? wake.personal.samples.map((s) => (s && typeof s === 'object' ? { ...s } : s)) : [],
+    }
+  }
+  if (Array.isArray(wake.scenarios)) next.scenarios = wake.scenarios.map((s) => (s && typeof s === 'object' ? { ...s } : s))
+  if (wake.stats && typeof wake.stats === 'object') next.stats = { ...wake.stats }
+  state.wakeSettings = next
+  if (meta && meta.stale && !state.settingsOpen && wakeRuntime.mode === 'kws' && wakeDetector && state.wakeEnabled) {
+    try { wakeDetector.reset?.() } catch (error) { console.warn('[siri] wake personal refresh failed', error) }
+  }
+}
+
+function openSettings({ preserveSpeech = false } = {}) {
   if (!settingsUI) return
+  cancelPendingDismiss()
   clearIdleTimers()
   if (!state.expanded) {
     state.settingsWanted = true
@@ -1404,7 +1596,7 @@ function openSettings() {
   els.veil.classList.add('is-settings-open')
   els.orbStage.inert = true
   for (const el of [els.head, els.thread, els.dock]) { if (el) el.inert = true }
-  if (state.speaking || state.speakPending || voice.speaking) stopSpeaking({ notifyMain: true })
+  if (!preserveSpeech && (state.speaking || state.speakPending || voice.speaking)) stopSpeaking({ notifyMain: true })
   if (state.pendingWake) {
     clearTimeout(state.wakeActionTimer)
     state.wakeActionTimer = 0
@@ -1444,6 +1636,17 @@ async function refreshInitialSettings() {
 }
 
 function openVeil() {
+  if (state.hidden || state.hidingOrb) {
+    // A tray/DOCK/openSettings recall can expand while the orb is still locally
+    // hidden after a "退下" phrase; reveal it before opening the veil.
+    state.hidden = false;
+    state.hidingOrb = false;
+    els.app.classList.remove('is-hidden');
+    engine.setReducedMotion(reducedQuery.matches);
+    engine.start();
+    engine.setState(computeVisual());
+    engine.birth();
+  }
   state.expanded = true;
   state.expanding = false;
   state.closing = false;
@@ -1490,6 +1693,7 @@ async function requestExpand() {
 }
 
 function finalizeCollapse() {
+  cancelPendingDismiss();
   if (state.settingsOpen || settingsUI?.isOpen) closeSettings({ restoreFocus: false, resumePending: false });
   clearIdleTimers();
   state.pendingWake = null;
@@ -1514,6 +1718,7 @@ function finalizeCollapse() {
 
 async function requestCollapse(reason = 'user') {
   if (!state.expanded || state.closing) return;
+  cancelPendingDismiss();
   if (state.settingsOpen || settingsUI?.isOpen) closeSettings({ restoreFocus: false, resumePending: false });
   clearIdleTimers();
   state.pendingWake = null;
@@ -1557,6 +1762,7 @@ function stopSpeaking({ notifyMain = true } = {}) {
 }
 
 async function setAutoSpeak(enabled) {
+  cancelPendingDismiss();
   const next = !!enabled;
   if (state.autoSpeak === next) { updateSpeakButton(); return; }
   state.autoSpeak = next;
@@ -1568,31 +1774,49 @@ async function setAutoSpeak(enabled) {
 
 async function maybeSpeak(text, id) {
   const spoken = String(text || '').trim();
-  if (!spoken || !state.autoSpeak) return;
+  if (!spoken) return { status: 'empty' };
+  if (!state.autoSpeak) return { status: 'off', reason: 'autoSpeak-off' };
   const seq = ++state.speakSeq;
   state.speakPending = true;
   try {
     const res = await bridge.call('speak', { text: spoken, id });
-    if (seq !== state.speakSeq) return; // 被新的提问 / 静音 / 收起取消
+    if (seq !== state.speakSeq) return { status: 'cancelled' }; // 被新的提问 / 静音 / 收起取消
     state.speakPending = false;
     if (!res || res.skipped || !res.audio) {
-      if (MOCK_MODE && (!res || res.reason === 'mock-simulated')) voice.simulateSpeech(spoken);
+      if (MOCK_MODE && (!res || res.reason === 'mock-simulated')) {
+        const simMs = Number(voice.simulateSpeech(spoken)) || 0;
+        syncVisual();
+        // Mock speech is visual-only, but it must still finish (or be stopped)
+        // before a pending "退下" is allowed to hide the panel.
+        await waitForSpeechEnd(Math.max(3000, simMs + 4000));
+        if (seq !== state.speakSeq) return { status: 'stopped' };
+        return { status: 'simulated', durationMs: simMs };
+      }
       syncVisual();
-      return;
+      return { status: 'skipped', reason: (res && res.reason) || 'no-audio' };
     }
     const volume = Number.isFinite(Number(state.tts && state.tts.volume)) ? clamp(Number(state.tts.volume), 0.5, 1.5) : 1;
-    await voice.playAudio(res.audio, { volume });
-    // 播放开始/结束由 onSpeechStart / onSpeechEnd 回调驱动
+    const started = await voice.playAudio(res.audio, { volume });
+    if (seq !== state.speakSeq || started === false) return { status: 'cancelled' };
+    const durationMs = Number(voice.play && voice.play.durationMs) || 0;
+    // Wait for the actual playback end (or stopSpeech) so phrase actions like
+    // "退下" can hide only after the reply has been spoken. A generous timeout
+    // guards against a lost onended; normal completion is always driven by onSpeechEnd.
+    await waitForSpeechEnd(Math.max(4000, durationMs) + 5000);
+    if (seq !== state.speakSeq) return { status: 'stopped' };
+    return { status: 'played', durationMs };
   } catch (error) {
-    if (seq !== state.speakSeq) return;
+    if (seq !== state.speakSeq) return { status: 'cancelled' };
     state.speakPending = false;
     console.warn('[siri] speech failed', error);
     showToast('朗读暂时没能响起，文字都在这里。');
     syncVisual();
+    return { status: 'failed', error: cleanErrorMessage(error) };
   }
 }
 
 function hardResetConversation() {
+  cancelPendingDismiss();
   state.revealSeq += 1;
   clearTimeout(state.revealTimer);
   state.revealing = false;
@@ -1609,6 +1833,7 @@ function hardResetConversation() {
 }
 
 async function newConversation() {
+  cancelPendingDismiss();
   stopSpeaking({ notifyMain: true });
   if (state.recording) cancelListening();
   state.transcribing = false;
@@ -1627,6 +1852,7 @@ async function newConversation() {
  * 6. 提问 / 回答 / 错误
  * ========================================================================== */
 async function submitText(raw, { fromPrompt = false, retry = false } = {}) {
+  cancelPendingDismiss();
   const explicit = typeof raw === 'string';
   const text = (explicit ? raw : els.input.value).trim();
   if (!text) return;
@@ -1717,19 +1943,44 @@ function handleStatus(evt) {
   }
 }
 
+// Siri 2.5 phrase actions: main has already reset its DSH session before sending
+// action:'newConversation'. The renderer only clears its visible conversation and
+// displays this reply as the first turn; it must NOT send another newSession.
+function resetConversationViewForAction() {
+  cancelPendingDismiss();
+  stopSpeaking({ notifyMain: false });
+  if (state.recording) cancelListening();
+  state.transcribing = false;
+  if (state.forcedVisual) applyForcedVisual(null);
+  hardResetConversation();
+  announce('已开始新的对话');
+  scrollBottom(true);
+}
+
 function handleAnswer(evt) {
   const text = String(evt && evt.text != null ? evt.text : '').trim();
   if (!text) return;
+  // Only the top-level action is authoritative (legacy/nested data.action is ignored).
+  const action = evt && typeof evt.action === 'string' ? evt.action : null;
+  cancelPendingDismiss();
+  if (action === 'newConversation') resetConversationViewForAction();
   removePondering();
   state.brain = 'answering';
   state.lastError = null;
   appendAnswerTurn({ ...evt, text });
   syncVisual();
   engine.pulse(0.4, 0.35);
-  void maybeSpeak(text, evt.id);
+  const speechPromise = maybeSpeak(text, evt.id);
+  if (action === 'hide') {
+    armPendingDismiss(evt, speechPromise);
+    return;
+  }
+  void speechPromise;
+  if (action === 'openSettings') openSettings({ preserveSpeech: true });
 }
 
 function handleErrorEvent(evt) {
+  cancelPendingDismiss();
   removePondering();
   const message = String((evt && evt.message) || '刚才有一缕思绪没能接住。').trim();
   state.brain = 'error';
@@ -1765,6 +2016,7 @@ async function toggleMic() {
 
 async function startListening() {
   if (state.recording || state.transcribing) return;
+  cancelPendingDismiss();
   if (state.speaking || state.speakPending) stopSpeaking({ notifyMain: true });
   if (state.forcedVisual) applyForcedVisual(null);
   if (state.ponderingEl) {
@@ -2011,6 +2263,7 @@ function handleMainStopSpeech() {
 }
 
 function handleRelaunch() {
+  cancelPendingDismiss();
   clearIdleTimers();
   state.pendingWake = null;
   clearTimeout(state.wakeActionTimer);
@@ -2332,6 +2585,8 @@ function installDemoHooks() {
     settingsOpen: state.settingsOpen, calibrationActive: state.calibrationActive,
     settingsView: settingsUI ? settingsUI.view : 'unavailable', settingsWanted: state.settingsWanted,
     tts: { ...state.tts },
+    hidden: state.hidden, hidingOrb: state.hidingOrb,
+    pendingDismiss: state.pendingDismiss ? { actionId: state.pendingDismiss.actionId, phase: state.pendingDismiss.phase, answerId: state.pendingDismiss.answerId } : null,
     };
     },
     async wait(ms) { await delay(ms); },
@@ -2349,6 +2604,7 @@ function autosize() {
 }
 
 function onInputKeydown(e) {
+  cancelPendingDismiss();
   touchActivity();
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
     e.preventDefault();
@@ -2357,9 +2613,11 @@ function onInputKeydown(e) {
 }
 
 function onGlobalKeydown(e) {
+  cancelPendingDismiss();
   if (e.key === 'Escape' && state.settingsOpen) {
     e.preventDefault();
-    closeSettings();
+    if (settingsUI && settingsUI.isOpen && typeof settingsUI.requestClose === 'function') settingsUI.requestClose();
+    else closeSettings();
     return;
   }
   if (e.key === 'Escape') {
@@ -2375,6 +2633,9 @@ function onGlobalKeydown(e) {
 }
 
 function wireDom() {
+  // Any new pointer interaction cancels a queued "退下" dismiss (e.g. the user
+  // starts typing, touches the orb, opens settings, or clicks another control).
+  els.app.addEventListener('pointerdown', () => cancelPendingDismiss(), { capture: true, passive: true });
   els.orbStage.addEventListener('pointerdown', () => touchActivity());
   els.orbStage.addEventListener('pointerdown', onOrbDown);
   els.orbStage.addEventListener('pointermove', onOrbMove);
@@ -2396,11 +2657,12 @@ function wireDom() {
   els.orbStage.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
+      cancelPendingDismiss();
       handleOrbActivate();
     }
   });
 
-  els.input.addEventListener('input', () => { touchActivity(); autosize(); updateSendState(); });
+  els.input.addEventListener('input', () => { cancelPendingDismiss(); touchActivity(); autosize(); updateSendState(); });
   els.input.addEventListener('keydown', onInputKeydown);
   els.composer.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -2612,6 +2874,9 @@ window.__siriVoiceDiag = () => {
     launching: !!state.launching,
     recording: !!state.recording,
     transcribing: !!state.transcribing,
+    speaking: !!state.speaking,
+    speakingReal: !!(voice && voice.speaking),
+    speakPending: !!state.speakPending,
     capturing: !!(voice && voice.capturing),
     chimeCount: state.chimeCount || 0,
     chimeAudible: !!state.chimeAudible,
@@ -2645,12 +2910,20 @@ window.__siriVoiceDiag = () => {
   ttsVolume: state.tts.volume,
   wakeProfile: state.wakeSettings ? {
     threshold: state.wakeSettings.threshold,
+    profileThreshold: state.wakeSettings.profileThreshold,
     variantSet: state.wakeSettings.variantSet,
     variantLabel: state.wakeSettings.variantLabel,
     keywordsCount: state.wakeSettings.keywordsCount,
     rounds: state.wakeSettings.rounds,
     updatedAt: state.wakeSettings.updatedAt || null,
+    personalActive: !!(state.wakeSettings.personal && state.wakeSettings.personal.active),
+    personalPositives: state.wakeSettings.personal ? Number(state.wakeSettings.personal.positives) || 0 : 0,
+    personalCovered: state.wakeSettings.personal ? Number(state.wakeSettings.personal.coveredCount) || 0 : 0,
+    gateThreshold: state.wakeSettings.personal ? state.wakeSettings.personal.gateThreshold : null,
+    candidateThreshold: state.wakeSettings.personal ? state.wakeSettings.personal.candidateThreshold : null,
   } : null,
+  pendingDismiss: state.pendingDismiss ? { actionId: state.pendingDismiss.actionId, phase: state.pendingDismiss.phase } : null,
+  lastPersonalTemplateAt: wakeRuntime.lastPersonalTemplateAt || 0,
 }
 }
 

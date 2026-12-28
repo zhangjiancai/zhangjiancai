@@ -1,14 +1,29 @@
 'use strict'
 
 /**
- * Siri 2.4 settings schema (TTS driver + persisted wake calibration profile).
+ * Siri 2.5 settings schema (TTS driver + persisted wake calibration + personal wake learning).
  * Pure functions, no Electron dependencies, unit-testable from Node.
  */
+
+const wakePersonal = require('../../voice/wake-personal.cjs')
 
 const DEFAULT_KWS_THRESHOLD = 0.15
 const KWS_VARIANT_SETS = Object.freeze([
   Object.freeze({ id: 'base', label: '标准 18 个发音', keywordsCount: 18, extraCount: 0 }),
   Object.freeze({ id: 'prefix_sir', label: '18 个发音 + sir 前缀', keywordsCount: 19, extraCount: 1 }),
+])
+
+/** Siri 2.5 · 情景卡：请用户在这些真实情况下自然叫「Siri」，不规定读法。 */
+const WAKE_SCENARIOS = Object.freeze([
+  Object.freeze({ id: 'normal', label: '平常叫一声', hint: '安静时，用平时说话的音量叫一声「Siri」。' }),
+  Object.freeze({ id: 'soft', label: '小声叫', hint: '压低声音，像夜里轻轻叫它一声「Siri」。' }),
+  Object.freeze({ id: 'far', label: '隔远一点', hint: '离开电脑一两步，或者转头朝远处叫「Siri」。' }),
+  Object.freeze({ id: 'fast', label: '着急时叫', hint: '语速快一点、连着叫一声「Siri」。' }),
+  Object.freeze({ id: 'slow', label: '慢一点叫', hint: '放松、拖长一点地叫「Siri」。' }),
+  Object.freeze({ id: 'tired', label: '刚睡醒叫', hint: '用慵懒、含糊一点的声音叫「Siri」。' }),
+  Object.freeze({ id: 'bright', label: '提高音调', hint: '开心一点、提高音调叫一声「Siri」。' }),
+  Object.freeze({ id: 'noisy', label: '有背景声时叫', hint: '开着音乐或电视（或旁边有人说话）时，再叫「Siri」。' }),
+  Object.freeze({ id: 'walking', label: '走动着叫', hint: '边走边叫，或身体晃动时叫「Siri」。' }),
 ])
 
 /** Validate/sanitize the calibration profile saved in state.json. Returns null when unset/invalid. */
@@ -31,7 +46,7 @@ function normalizeKwsProfile(raw) {
     }
   }
   const rounds = Number.isInteger(Number(raw.rounds)) && Number(raw.rounds) >= 0 ? Math.round(Number(raw.rounds)) : 0
-  return {
+  const result = {
     threshold: Math.round(threshold * 1000) / 1000,
     variantSet: variant.id,
     variantLabel: variant.label,
@@ -40,6 +55,9 @@ function normalizeKwsProfile(raw) {
     rounds,
     stats,
   }
+  const personal = wakePersonal.normalizePersonal(raw.personal)
+  if (personal) result.personal = personal
+  return result
 }
 
 function defaultKwsProfile() {
@@ -196,7 +214,7 @@ function publicTtsDefaults() {
 }
 
 module.exports = {
-  DEFAULT_KWS_THRESHOLD, KWS_VARIANT_SETS, normalizeKwsProfile, defaultKwsProfile,
+  DEFAULT_KWS_THRESHOLD, KWS_VARIANT_SETS, WAKE_SCENARIOS, normalizeKwsProfile, defaultKwsProfile,
   TTS_MODES, EDGE_VOICES, DEFAULT_TTS_SETTINGS, TTS_LIMITS,
   normalizeTtsSettings, formatEdgePitch, publicTtsSettings, publicTtsDefaults,
 }

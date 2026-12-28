@@ -2,10 +2,15 @@
 
 /**
  * identity.skill.cjs — greetings, self-introduction, capability help,
- * affirmative capability questions, thanks and "退下" (dismiss).
+ * affirmative capability questions, thanks and goodnight.
  * Short, speakable Chinese; the persona is always Siri. Siri is ONE assistant
  * whose abilities come from DSH plus direct local actions — the copy never
  * frames them as two disconnected products.
+ *
+ * Fixed-phrase actions such as "退下 / 再见 / 拜拜" are NOT handled here any
+ * more: Siri 2.5 routes them through `src/main/automation/phrases.cjs` so the
+ * user can customize them and the main process can perform the safe action
+ * (hide the whole assistant) after the reply has been delivered.
  */
 
 const { commandCandidates } = require('./lib/text.cjs')
@@ -15,7 +20,6 @@ const NIGHT_RE = /^晚安(?:呀|啦|了)?$/u
 const WHO_RE = /^(?:你是谁|你是哪位|你叫什么(?:名字)?|介绍一下你自己|介绍一下你|你是干什么的|你是什么助手|你是什么|whoareyou|whatareyou)(?:呀|啊)?$/i
 const HELP_RE = /^(?:你能做什么|你会做什么|你能干什么|你会干什么|你会什么|你有什么功能|有什么功能|你能帮我做什么|你可以做什么|你能帮我干什么|怎么用|怎么使用|使用帮助|帮助|help|使用说明)(?:呀|啊)?$/i
 const THANKS_RE = /^(?:谢谢|谢谢你|谢啦|谢了|多谢|感谢|感谢你|thanks|thankyou|thx|辛苦了)(?:啦|呀|了)?$/i
-const DISMISS_RE = /^(?:退下|你先退下|你退下|先退下|退到一边|你可以退下了|你可以走了|你走吧|先这样|没事了|没有事了|你先休息吧|去休息吧|休息吧|下去吧|下吧|再见|拜拜|byebye|bye|先休息)(?:啦|了|吧)?$/i
 
 // "你能打开电脑上的程序吗" / "你可以帮我开程序吗" / "能不能打开应用吗":
 // affirmative capability questions about GENERIC programs/apps/computer tasks.
@@ -29,7 +33,6 @@ const REPLIES = Object.freeze({
   help: '我能通过 DSH 回答问题和查资料，也能直接帮你打开或关闭电脑上的应用、查时间、打开网站、搜索、锁屏，处理电脑上的事情。',
   capability: '能。我可以直接帮你打开或关闭电脑上的应用，也能通过 DSH 回答问题、查资料，处理电脑上的事情。',
   thanks: '不客气。能帮上忙就好。',
-  dismiss: '好的，我先退到一边。需要我的时候再叫我。',
 })
 
 function compactOf(text) {
@@ -52,7 +55,6 @@ function match(rawText) {
     if (WHO_RE.test(compact)) return { kind: 'who' }
     if (HELP_RE.test(compact)) return { kind: 'help' }
     if (THANKS_RE.test(compact)) return { kind: 'thanks' }
-    if (DISMISS_RE.test(compact)) return { kind: 'dismiss' }
   }
   return null
 }
@@ -61,9 +63,6 @@ function execute(ctx) {
   const kind = ctx.match && ctx.match.kind
   const answer = REPLIES[kind]
   if (!answer) return { handled: false }
-  if (kind === 'dismiss') {
-    return { answer, data: { kind, action: 'hide' } }
-  }
   return { answer, data: { kind } }
 }
 
@@ -71,7 +70,7 @@ module.exports = {
   id: 'identity',
   name: '身份与寒暄',
   priority: 90,
-  description: '问候、你是谁、你能做什么、能力询问、谢谢、退下。',
+  description: '问候、你是谁、你能做什么、能力询问、谢谢、晚安。',
   match,
   execute,
 }

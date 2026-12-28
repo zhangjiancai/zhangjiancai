@@ -1,8 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
 import { makeAutomation, assertCleanReply, assertCleanData, callNames, callsOf } from './_helpers.mjs'
 
-test('identity.skill handles greetings, self-intro, help, thanks, dismiss and goodnight', async (t) => {
+const require = createRequire(import.meta.url)
+const { matchPhraseAction } = require('../../src/main/automation/phrases.cjs')
+
+test('identity.skill handles greetings, self-intro, help, thanks and goodnight', async (t) => {
   const { automation, launcher, system } = makeAutomation(t)
 
   const greetings = ['你好', '嗨', '哈喽', 'Hello', 'Hi', '在吗', '在不在', 'Siri', 'Siri，你好', '嗨，Siri', '你好 Siri', '嗨Siri', '早上好']
@@ -52,21 +56,34 @@ test('identity.skill handles greetings, self-intro, help, thanks, dismiss and go
     assertCleanReply(assert, result.answer)
   }
 
-  for (const phrase of ['退下', '退下吧', '你先退下', '你可以走了', '先这样吧', '再见', '拜拜']) {
-    const result = await automation.handle(phrase)
-    assert.equal(result.handled, true, phrase)
-    assert.equal(result.skillId, 'identity')
-    assert.equal(result.data?.action, 'hide', `dismiss should signal hide: ${phrase}`)
-    assert.match(result.answer, /退到一边/)
-    assertCleanReply(assert, result.answer)
-  }
-
   const night = await automation.handle('晚安')
   assert.equal(night.skillId, 'identity')
   assert.match(night.answer, /晚安/)
   assertCleanReply(assert, night.answer)
 
   // No OS or launcher calls for pure conversation.
+  assert.deepEqual(callNames(launcher), [])
+  assert.deepEqual(system.calls, [])
+})
+
+test('dismiss phrases are no longer handled by identity — the phrases module owns them', async (t) => {
+  const { automation, launcher, system } = makeAutomation(t)
+  // These used to return {kind:'dismiss', action:'hide'} from identity. In Siri
+  // 2.5 the main process checks matchPhraseAction() BEFORE automation, so the
+  // automation router alone must no longer answer them locally (no stale
+  // identity dismissal / hide action).
+  const dismissPhrases = [
+    '退下', '退下吧', '你先退下', '你可以走了', '先这样吧', '再见', '拜拜',
+    '先休息吧', '退下了', '拜拜啦', '再见了',
+  ]
+  for (const phrase of dismissPhrases) {
+    const result = await automation.handle(phrase)
+    assert.equal(result.handled, false, `${phrase} must not be answered locally by automation`)
+    assert.notEqual(result.skillId, 'identity', phrase)
+    assert.equal(result.data?.action, undefined, phrase)
+    assert.equal(result.answer, undefined, phrase)
+    assert.equal(matchPhraseAction(phrase)?.actionId, 'hide', `${phrase} is a fixed-phrase hide action`)
+  }
   assert.deepEqual(callNames(launcher), [])
   assert.deepEqual(system.calls, [])
 })
@@ -136,7 +153,7 @@ test('identity.skill does not swallow knowledge questions or other skills', asyn
 
 test('all identity replies avoid emoji, markdown, internal paths and the old name', async (t) => {
   const { automation } = makeAutomation(t)
-  const phrases = ['你好', '你是谁', '你能做什么', '谢谢', '退下', '晚安']
+  const phrases = ['你好', '你是谁', '你能做什么', '你能打开电脑上的程序吗', '谢谢', '晚安']
   for (const phrase of phrases) {
     const result = await automation.handle(phrase)
     assert.equal(result.handled, true)

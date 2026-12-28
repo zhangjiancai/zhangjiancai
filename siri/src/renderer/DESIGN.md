@@ -187,6 +187,8 @@ CSS 不依赖 `calc(时间 × var())` 的乘法兼容性：`app.js` 的 `MOTION_
 
 ## 9. Siri 2.4 · 设置界面：把唤醒校准与朗读驱动交给用户
 
+> **Siri 2.5 说明**：§9.4 的固定读法向导与 §9.9 的旧取舍已被 2.5 的多场景学习界面取代；阅读当前唤醒设计请直接看 §10。朗读驱动（§9.5）、设置壳、焦点与可访问性仍沿用。
+
 **动机**：用户提出两件真实痛点——唤醒还不够贴合自己的发音，需要能「重新读 Siri」；以及朗读声音机械（在线 Edge 失败后回退到本机慧慧），需要能自己选神经音色/本机语音、调语速音调音量。2.4 不重做 Siri 的对话体验，只在心语幕里长出一间安静、清楚、可自助的设置室；同时把结构留好，后面新增设置只需加一个分区。
 
 ### 9.1 设计意图
@@ -259,7 +261,7 @@ CSS 不依赖 `calc(时间 × var())` 的乘法兼容性：`app.js` 的 `MOTION_
 
 加载态、错误态、焦点、滚动条、响应式断点、`prefers-reduced-motion` 自动继承。麦克风录音是独立的 `window.SiriMicRecorder` 服务，真实/模拟实现同一接口，未来别的录音型功能也能直接用。
 
-### 9.8 Proof 与验证
+### 9.8 Proof 与验证（Siri 2.4 历史记录；现行 2.5 proof 见 §10.8）
 
 * **预览自测**：`.preview/settings-test.mjs` **31/31**，结果 `.preview/captures/settings-test-results.json`；截图 `settings-520-main.png`、`settings-520-tts.png`、`settings-520-tts-preview.png`（停止试听/保存设置/恢复默认 + 当前试听状态，或 80% 音量首屏）、`settings-520-cal-positive.png`、`settings-520-cal-analyzing.png`、`settings-520-cal-result.png`、`settings-520-cal-result-2.png`、`settings-520-cal-error.png`、`settings-320-main.png`、`settings-320-tts.png`、`settings-320-cal-positive.png`。覆盖打开/加载/Esc/遮罩、dirty/试听/停止/失败/保存/失败/恢复默认、两轮校准/失败重试/再读一次、录音中 Esc、关闭清理、事件打开（展开与折叠两条）、320 布局、0 pageerror/console error。
 * **真实录音器**：`.preview/mic-recorder-test.mjs` **8/8**，结果 `.preview/captures/mic-recorder-test-results.json`；Chrome `--use-fake-device-for-media-stream` 下真实 `getUserMedia → AudioContext(16k) → ScriptProcessor` 产出 16k PCM16（1024ms/32768 bytes），自动停、提前 `stop()`、`cancel()` 的 AbortError、权限拒绝中文错误、track 全部结束、`MockMicRecorder` 零 getUserMedia 调用均通过。
@@ -274,3 +276,94 @@ CSS 不依赖 `calc(时间 × var())` 的乘法兼容性：`app.js` 的 `MOTION_
 * 关闭时若正在 analyzing，后端仍会把校准结果落盘，但 UI 不弹回过期界面；下一次打开设置会从 `getSettings` 看到新的轮次。测试覆盖了这条 stale 路径的 profile 同步；真机 E2E 验证的是正常完成→关闭路径。
 * 窄屏隐藏 sonar 与按钮文字、并对本机模式禁用音调滑杆，是为可读/可点做的取舍；所有状态仍通过 aria/读屏和图标保留。桌面 520 不丢失任何信息。
 * 真实在线 Edge 试听没有纳入真机 E2E 的硬断言（网络可用性会导致不稳定）；本地 SAPI 试听与普通朗读均已真机验证，在线列表/选择/保存与 mock 的三种 mode 全测，在线合成/回退逻辑由 lead 后端测试覆盖。首次本地 SAPI 合成较慢（约 5–6 秒），期间试听按钮禁用并显示「准备试听…」，不是卡死；本地音色的音调调节不受支持。
+
+---
+
+## 10. Siri 2.5 · 让 Siri 学「我」的叫法，让短语先应声再退下
+
+### 10.1 从「照着稿子读」到「在不同时候自然叫你」
+
+2.4 的固定读法校准虽然能搜阈值，但它要求用户像完成作业一样连读 5 遍 Siri 和两句普通话；用户本轮明确说，**唤醒学习要学他在不同情况下的叫法，不能再用固定脚本训练用户**。2.5 把整个可见向导删掉，改成 9 张贴近真实生活的场景卡：
+
+> 平常叫一声 / 小声叫 / 隔远一点 / 着急时叫 / 慢一点叫 / 刚睡醒叫 / 提高音调 / 有背景声时叫 / 走动着叫
+
+每张卡不是考试步骤，而是一句邀请（如「压低声音，像夜里轻轻叫它一声」）。用户挑最像此刻的那张，按平时的方式叫一声「Siri」，点「说完了」或等最长约 3.5 秒自动结束。没有固定停顿计数、没有倒计时压力、没有「必须读 5 遍」；同一张卡可以反复录。学过的场景卡变成带青绿呼吸点的已学会态，显示「已录 N 句」，按钮从「录这一句」变「再录一句」。
+
+界面把学习讲成一件**逐渐发生**的事：
+
+* 未激活：主标题是「再学一点，让 Siri 记住你的叫法」，状态行「再学一点：已学 0/3 句 · 已覆盖 0/2 种情况」，两条细进度条分别显示样本和场景覆盖；没有空表格式的「评估中」。如果已有 2 句但只有 1 种场景，会像真实后端返回的那样提示「再听 1 句、再覆盖 1 种情况」。门槛数字（3 句、2 种）从 `personal.minPositives/minScenarios` 动态读取。
+* 激活：整张卡换成淡青绿色边缘的「正在按你的叫法守听」，标题用暖白偏青的衬线字；状态行「已学 3 句，覆盖 3 种情况」；指标「已学叫法 3 句（反例 0 句）/ 覆盖情况 3 / 9 / 个人门控 已开启」；一行等宽数字「候选阈值 0.10 + 个人相似度 ≥ 0.78」；下面是已学场景的青色标签（平常叫一声 / 小声叫 / 隔远一点）和「继续录更多场景」的说明。基础引擎、基础阈值 .15、18 个发音等退到最下面一行低对比次要信息。
+* 真实数据里场景 `daily`（日常继续学）与 `negative` 不在 9 张手工卡内：日常样本会以「日常继续学 +N」小标签显示，反例以「已学反例 N 句」在指标与可选区展示；标签始终按后端 `scenarios` 映射，不写死 id。
+* 隐私文案不藏在折叠里：标题下就写「音频不上传、不保存原声；只在本机用特征做比对」。真实后端也只保存 MFCC 模板（`wake-personal-mfcc13-v1`），样本摘要是 `{ms, frames, createdAt, source...}`，没有任何 PCM/特征。场景卡的录音说明再次提醒「只在本机提取声学特征」。文案不宣称在线强化学习；只解释个性化判别是按相似度认「你的叫法」，并由数据决定何时开启。
+
+### 10.2 唤醒区的信息架构与视觉
+
+顺序是：**标题与承诺 → 当前状态卡 → （录音/保存面板）→ 反馈 → 场景网格 → 可选反例 → 日常继续学开关 → 清空**。
+
+* 状态卡复用 2.0 的 `.wake-card` 玻璃底，顶部仍是「个人化声学唤醒 · 本地 KWS」+ 模型小字 + 右侧状态胶囊；激活时胶囊从「引擎已就绪」换成带亮点的「个人门控已开启」。主标题/进度行/说明文字使用衬线标题 + 浅蓝等宽数字，延续 2.4 的安静感。
+* 场景卡 `scenario-grid` 默认两列（面板正文宽约 435px 时每张约 213px），窄屏（≤380px）单列；每张卡上方一颗状态点 + 标题 + 小号 hint，下方左侧「已录 N 句 / 还没录过」、右侧幽灵小按钮。卡片用极浅的线性渐变；已学会的卡用青绿色细边和亮点，不堆色块。卡片高度由内容决定，hint 自动换行。
+* 录音时，不再让用户猜「现在有没有在录」：在状态卡下方、场景网格上方出现一块 `.learn-recorder` 面板（淡蓝到淡紫的玻璃边）：左侧红点 + 大字「正在听你叫「Siri」 · 平常叫一声」，下面复述该场景的 hint 并说明「说完点「说完了」，或等这一小段自动结束」；细渐变进度条 + 「还可以叫约 2 秒」+ 实时能量条；两个按钮「说完了」（主）与「取消」（幽灵，给不想录这一句的人一个出口）。录音期间所有场景卡按钮禁用并显示「请稍候…」，焦点落到「说完了」，避免重复触发；场景卡本身仍可读但不误导可以重录。
+* 采集完成、后端特征提取期间，同一块面板变成 `.learn-recorder--saving`：小旋转星轨 + 「正在记住这句叫法…」+「正在本机提取声学特征，不上传、不保存原音频」；没有按钮，不能重复提交。真实本地提取很快（通常一瞬），mock 让这个状态持续约 300ms 以便截图/断言。失败时面板收起，`#wake-feedback` 以珊瑚色 role=alert 直接显示后端中文原文（如「没有听到可学习的声音，请再录一次。」），场景按钮恢复，焦点回到刚点的那张卡/反例按钮，用户可直接重录；已学样本、TTS、短语都不动。
+* 「录一条反例」设计在场景网格之后的虚线框里，标题「可选：教它分辨什么时候**不是**你在叫它」，hint 用更柔和的语气说明可以说普通句子或让别人/别的设备说 Siri，「不录也没关系，不会强迫你」。它是打破「每张卡都必须完成」的作业感的关键：正向样本是主路径，反例是随时可补的增强项。录音面板配色略偏紫，标题改为「正在听你说一句普通的话…」。
+* 「日常叫醒时继续学」是一枚 26×15 的自绘开关（原生 checkbox 保留键盘可访问性与 `aria-describedby`，label 含完整说明）：「开启后，每次正常唤醒并接着说指令时，会把那次声音的声学特征留在本机继续积累；只存特征、不存原音频、不上传，可随时清空。个人门控开启后才会生效。」说明不玩「后台悄悄学」：默认开启，但只在个人门控激活后、且真的接着说了指令才保存；关闭时真实 worker 不再附带模板。切换失败时内联提示并以红色 role=alert 显示中文原因，checkbox 与 `personal.autoCollect` 都回滚。
+* 「清空已学的声音」是低对比的珊瑚色文字按钮，远离主操作但可发现；点击后原地展开 `#wake-reset-confirm`：「确定清空已学的 5 句正例和 1 句反例吗？清空后 Siri 会回到默认唤醒方式；朗读设置和短语动作不会受影响。」「先不删」「确认清空」并排，默认焦点在确认。没有浏览器 `confirm()`，全在面板内完成，可键盘/读屏操作。清空成功后主按钮变灰（无样本可清），状态卡回未激活，`#wake-feedback` 给「已清空学过的声音。…朗读设置和短语动作没有改动。」；TTS 与短语的保存值实测不变。
+
+### 10.3 学习节奏、反馈与一致性
+
+* 每次录音最多 3500ms，最少 600ms 由 UI 先拦；真实后端再校验约 0.45–8 秒、没有可学习声音等。mock `MockMicRecorder` 把 3.5 秒压缩成约 480ms 的实时，但进度仍按虚拟时长；真实 `MicRecorder` 用 16k PCM16，结束后清理麦克风 tracks 与 AudioContext；测试注入 `createRecorder({kind,scenario,maxMs})` 可以完全替代真麦克风，真实 E2E 即用 SAPI「Siri」+ 天气句子 PCM 驱动**真实** `kwsLearnSample`。
+* 成功提示同时出现在 `#wake-feedback` 与 toast，文字用后端 `message` 原文（例：「已记住这句「平常叫一声」。现在有 1 句、1 种情况；再听 2 句、再覆盖 1 种情况，就可以按你的方式认你了。」「已记住这句「隔远一点」。现在学过 3 句、3 种情况，已开启个性化判别：之后会按你的叫法来认「Siri」。」「已记住这条反例。现在有 1 条反例，能更稳地挡住不像你的声音。」）。文案不是 mock 写的，所以真实后端说「再听 2 句」时 UI 就显示「再听 2 句」。
+* 学习状态机只有 `idle → recording → saving → idle` 加内联 error；录音/保存期间 `learnBusy` 提到 app 的 `calibrationActive`，与 `settingsOpen` 一起保证真实 KWS 停喂（实测点击场景后 `wakeFeedCount` 不再增长）。取消会递增 token、cancel recorder、清空暂时状态并恢复到 idle，不给残留 timer 落盘机会；关闭面板则直接取消 recorder。保存阶段后端已收下请求时关闭面板，迟到的结果不渲染旧 UI，但 app 会通过 `onWakePersonalChange(...,{stale:true})` 得知并在设置关闭且监听中时 `wakeDetector.reset()`，使新 profile 在下一次流生效。
+* 每次结果重新渲染整张主视图会保留滚动位置（`renderMain` 记录/恢复 `scrollTop`），避免刚点完下方场景后视线跳回顶部；学习成功后把焦点送到刚操作的那张场景卡或反例按钮，键盘用户不会丢失位置。
+
+### 10.4 短语动作：把「能做什么」写得克制、把控制权留给用户
+
+* 三张动作卡固定顺序：**退下 · 隐藏助手 → 打开 Siri 设置 → 开始新对话**。每张卡顶部是动作名、功能描述、右上角「恢复默认」文字按钮；一行小字「应答『好的，我先退下。』」明确会先回哪句话（read-only，由动作决定，用户自定义的是短语而不是应答）。这比单纯列三行输入框更容易理解「自定义的是触发词，不是任意命令」。
+* 当前短语是一组可换行的圆角 chip（淡蓝玻璃边、10.1px 字），每个 chip 右侧一个 19px 的 ×（hover 偏珊瑚色）；下方一行输入框（`maxlength=24`，placeholder「输入一句新短语（1–24 字）」）+「添加」幽灵小按钮，按 Enter 也可添加。空时显示「还没有短语，在下面输入一句再添加。」（真实后端允许清空一个动作的短语；此时 main 匹配不到该动作，不会报错）。底部小字「已添加 N / 24 条」「默认 M 条 · 中文或英文均可」。
+* 本地即时提示用珊瑚色小字并 `aria-invalid`：空值「短语不能为空。」、>24 字「每条短语最多 24 个字。」、同动作重复「这个动作里已经有一句相同的短语了。」、跨动作重复「这句短语已经在「…」里了，请只保留一个。」、合计 >60「全部动作合计最多添加 60 条短语，请先删减一些。」。本地 key 与真实后端一致（小写、去空白/标点/符号，**不**去尾语气词）；尾语气词（吧/啦/呀/啊/嘛/哦/呗）只在整句匹配时忽略，所以「退下」与「退下了」可以同时存在，「退下」与「退下吧」也不会被误判为重复。后端仍是最终裁判，其 error.message 原样展示。
+* 草稿不自动保存：添加/删除/恢复默认（每动作或全部）只改 `phrasesDraft`，右上角出现「已修改未保存」胶囊，保存按钮保持可点；输入框里尚未点添加的文字在点保存时会按同规则校验并自动并入（避免用户输了却漏存），校验失败就聚焦该输入并保留原文字。保存时按钮变「保存中…」、其它短语按钮禁用（`_onBodyClick` 也拦住重复保存），请求只发一次。成功清空输入/错误、重置草稿与 dirty、按钮回「保存短语」并显示「已保存」，焦点留在保存按钮；失败在当前 DOM 上显示后端中文错误（role=alert + toast），草稿、chips、输入框与 dirty 全部保留，可复制/修改后重试。
+* 顶部的提示文案把边界说清楚：「整句匹配，忽略大小写、空格和标点，也可以带『吧 / 啦 / 呀』这样的语气尾词；**自定义短语会优先于其它本地技能**，请别和常用指令冲突。」底部再次说明只绑定三个安全的固定动作、不支持任意命令；「退下」会先应一声再隐藏，之后叫 Siri、点托盘或渡口 DOCK 都能召回。不提「绑定任意命令」，不给用户它拥有危险能力的错觉。
+* 这一分区与朗读驱动的表单风格一致（`.settings-section`、`.settings-card` 式玻璃、`settings-btn` 体系、`dirty-pill`、`tts-feedback` 反馈），但用 chip 编辑更符合短语的离散属性；在 320px 宽度下输入行不折出面板、chips 自动换行、卡片 padding 略收，所有操作可触达。
+
+### 10.5 「退下」的表演：先应一声，再消失
+
+用户要的不是一个隐藏命令，而是一个有礼貌的退场：**先听见 Siri 应答，然后它才退下**。2.5 的 choreography 是：
+
+1. `handleAnswer` 渲染应答「好的，我先退下。」，启动真实本地 TTS（已保存的朗读模式/音色/音量，例如本地慧慧/1.08×/80%，真机实测 2.49 秒音频）。
+2. 同时挂上 `pendingDismiss`（`phase=waiting`）并保持 `isBusyForWake/isBusyForAutoHide` 为真：KWS 不会在回复期间重新开流抢麦，空闲自动隐藏也不会抢跑。
+3. `maybeSpeak` 只有在真实 `onSpeechEnd`（或 mock 的模拟朗读真正结束）后才结算。它返回 `{status:'played'|'simulated'|'off'|'skipped'|'failed'|...}`；有声音的路径再留 140ms 的尾韵，无声音（autoSpeak 关闭、TTS 跳过/失败）则从结果返回起留 650ms，让用户至少能看见文字应答。
+4. 到点且 token 未变、设置没打开 → `dismissAssistant('command')`：本地先应用「整窗隐藏」状态（清墨入/voice、移除 `.is-expanded`、加 `.is-hidden`、`hidden=true`、veil quiet、KWS 恢复监听），同时 `bridge.call('hideOrb',{reason:'command',force:true})`。真实 main 结束展开态、淡出整窗并依次发 `collapse`/`hidden`；两个事件对 renderer 都是幂等的。真实 `getStatus` 很快变为 `hidden:true, expanded:false`，淡出完成后窗口 opacity 到 0。
+5. 若 `hideOrb` 返回失败或抛错，且期间没有新的交互/唤醒/设置请求，renderer 回滚显示（移除 `.is-hidden`、恢复原展开态与灵珠/veil 属性、重启 engine、重排 idle timer）并 toast「这次没能顺利退下，我还在。」；不把用户留在「看起来消失但窗口还在拦截点击」的状态。
+
+**信任来自可撤销**：`pendingDismiss` 期间，任何新交互——在输入框打字、点任何地方、按任意键、新语音唤醒、打开设置、新回答或错误事件——都会 `cancelPendingDismiss()`，旧定时器/旧 Promise 结算被 token 丢弃。用户说「退下」后在等待的零点几秒里反悔、继续说话，面板不会过一会儿突然消失；被取消的语音停掉后也不会再补一次隐藏。输入框 `input`、app 捕获阶段 `pointerdown`、全局 keydown 以及 `handleWake/openSettings/handleErrorEvent/submitText/startListening` 等出口都做了取消。
+
+**召回**：`openVeil()` 在收到展开事件时若发现本地仍 hidden，会先恢复 `.is-hidden`、重启/诞生 engine 再展开；`handleWake` 的 fromHidden 路径照旧。因此真正的唤醒事件（main `showOrb→expandPanel→wake`，真机用 `wakeDetected` 实测）能在约 125ms 内恢复可见并继续执行随后的命令（「现在几点了？」→ 本地时间回答）；托盘/DOCK 的 expand/openSettings 同样可用。`openSettings` 事件若在隐藏状态下先到，renderer 记 `settingsWanted` 并请求 expand，展开后消费标志并打开设置。
+
+**「打开设置」不截断应答**：与手动点齿轮不同，短语动作触发的设置打开使用 `openSettings({preserveSpeech:true})`，跳过 `stopSpeaking`，所以设置层淡入时 TTS 仍在后台把「好的，设置打开了。」说完；用户既能马上看到设置，也不会听到半句被掐断的回复。普通打开设置仍会停止朗读，符合用户手动进入设置时的预期。
+
+**「开始新对话」不双重清空**：真实 main 在发 action answer 之前已重置 DSH/取消在途/清 sessionId；renderer 的 `newConversation` 分支只调用 `resetConversationViewForAction()` 清 thread/turns/reveal/对话 UI（不发 `newSession`、不重复 cancel），然后把这条应答作为新会话第一条 assistant turn 展示并正常朗读。真机实测 1 条 `.turn--siri`、0 条 `.turn--user`、无 pondering/error 残影；普通「新对话」按钮仍走原 `newConversation()` 发 `newSession`，互不重复。只读顶层 `evt.action`，嵌套 `data.action` 在预览测试中显式验证无效。
+
+### 10.6 未保存保护与 Esc/焦点
+
+2.4 里 TTS 草稿一关就丢，只靠 dirty 提示；2.5 增加 `SettingsUI.requestClose()`，把 ×、遮罩与 Esc 都汇入这一入口。没有未保存修改时行为不变（直接关、焦点回齿轮、KWS 恢复）；有 TTS 或短语草稿 dirty 且当前没有在录音/保存时，不直接关，而是在面板底部滑入一条暖珊瑚色的 `.settings-leave-guard`：「有修改还没保存 / 现在关闭会丢掉刚才的修改。」+「继续编辑」（主焦点）/「放弃修改并关闭」。继续编辑移除提示并保留所有草稿与 dirty（焦点回 ×）；放弃则调用正常关闭路径并清空；点遮罩/再按 Esc 仍停在守卫而不静默丢稿。录音或保存进行中按 Esc/× 不应被草稿保护卡住：直接关并取消 recorder（或让保存的迟到结果走 stale 同步）。无未保存修改的 Esc 仍优先关设置、不收起心语幕；关闭后焦点回齿轮。守卫是动态追加到 `#settings-panel` 底部的子节点，设置内容滚动区高度自动缩短，不影响 520/320 布局。
+
+### 10.7 兼容、可访问性与结构
+
+* 旧 `wake.rounds/stats/history` 字段仍在，但只在 `rounds>0` 时于次要信息行显示「旧版固定读法校准记录：第 N 轮」；不再渲染旧向导文案/按钮/ID，也不调用 `kwsCalibrate`。后端旧 profile 仍可归一化加载。旧 `.wizard`/`.cal-*` 样式在 CSS 中保留供可能的兼容页面使用，但 2.5 DOM 不使用。
+* `SettingsUI.registerSection` 结构未变；新增「短语动作」只是第三个分区。学习与短语状态独立于 TTS 草稿（三者互不覆盖）；`renderMain` 只重建 DOM，保留各草稿/输入/反馈与滚动位置。新增 `learning/phrases` 字段进入 `diag()`，`leaveGuard` 可观测。
+* 无障碍：每张场景卡按钮有包含动作与场景名的 `aria-label`；进度条 role=progressbar + aria-valuenow、计时 role=timer、保存/错误用 role=status/alert、`aria-live` 提示；自绘开关保留原生 checkbox 与 `aria-describedby`、键盘 Space 可切；短语 chip 的 × 有「删除短语：…」可读标签，输入有 label、`aria-invalid` 与关联错误说明；清空二段确认 role=alert 且焦点移到确认；录音/保存时通过 disabled 属性和 token 防止重复；Esc、Tab trap、focus-visible 沿用 2.4。新增加载/录音面板不依赖颜色唯一传达（文字 + 形状 + 状态）。
+* 响应式：≥520 与 320 都无横向溢出。320 下场景卡单列、卡片宽约 226px、输入框与按钮可在一行内触达；场景说明、长短语与后端错误可换行（`overflow-wrap:anywhere`）。预览实测 320 主界面与底部未在任何可见后代上越出面板。`prefers-reduced-motion` 下新面板复用既有 `.settings-orbit/.cal-*` 动画禁用规则。
+
+### 10.8 2.5 Proof 与验证
+
+* `.preview/settings-test.mjs` **51/51**（0 pageerror/console error）：`.preview/captures/settings-test-results.json`。新截图：`settings-520-main.png`（未激活学习主界面）、`settings-520-learn-recording.png`（录音面板 + 进度/能量条 + 禁用场景按钮）、`settings-520-learn-active.png`（激活后「正在按你的叫法守听」+ 门控 0.10 / ≥0.62 + 标签）、`settings-520-phrases.png`（自定义短语已保存、dirty 清除）、`settings-520-tts.png`、`settings-520-tts-preview.png`、`settings-320-main.png`、`settings-320-learn.png`（320 宽度完成 1 次学习）、`settings-320-phrases.png`。
+* `.preview/mic-recorder-test.mjs` **8/8**（真实 Chrome fake-mic 录音器未受 2.5 影响）；既有 `test.mjs` **57/57**、`motion-test.mjs` **68/68**（visual-dev 新增旋转/动效断言，本轮未改 `orb.js`）、`motion-bridge-test.mjs` **11/11**。
+* 真实 Electron `tests/e2e/settings.mjs` **24/24**（真实 main/services/KWS worker + 真实 `kwsLearnSample` + 真实短语匹配 + 本地 SAPI TTS，独立 `.tmp` state/userData，约 75–100 秒）：结果/截图 `.preview/captures/electron-settings-e2e-25-voice-settings/`（原始 `.tmp/settings-e2e25-voice-settings-25/`）。真机关键数据：真实 KWS 设置打开即 `suppressed=true, feeding=false, holding=true`、`wakeFeedCount` 冻结；本地 TTS 试听 236416 bytes / 解码约 4.9s / GainNode 0.8；普通时间问答约 192KB / 解码 4s / GainNode 0.8；三个场景学习（SAPI Siri 1495ms，每次模板 640ms/64 帧）激活 personal `{active:true, positives:3, coveredCount:3, gateThreshold:0.78, candidateThreshold:0.10}`；反例 1 条成功；`autoCollect` off→on 真机持久化；关闭设置后真实 `wakeStart` 载入 `{personalActive:true, personalSamples:3, personalGateThreshold:0.78, personalCandidateThreshold:0.10, threshold:0.10, profileThreshold:0.15, profileUpdatedAt==backend.updatedAt}` 并恢复 `feeding`（含重建 spotter，约 3.8s）；「打开设置」应答 121756 bytes/2536ms 在设置打开后继续播完；「开始新对话」只留一条 assistant 回复、无 user/临影；「退下」应答 2491ms、播放期间 `visual=speaking / pendingDismiss=hide/waiting / hidden=false`，播放结束后首个 hidden 样本 `speaking=false`，随后 main `hidden=true/expanded=false`，`wakeDetected` 召回约 125ms 恢复并正确回答时间；全程 0 pageerror/console error。
+* 真机学习使用 `window.__siriSettingsTestHooks.createRecorder` 注入 SAPI Siri/天气 PCM（无需真人/麦克风），走真实 UI 录音/保存状态机与真实后端模板提取；真实麦克风仍由 `.preview/mic-recorder-test.mjs` 覆盖。真机在线 Edge 试听不在硬断言内（同 2.4，本地 SAPI 足够验证 UI/音量/播放生命周期）；`wakeFeed.personal.template → wakeDetected.personalTemplate → main pendingDailyTemplate → 下一条 ask 才落盘 daily` 的 renderer 透传部分已实现并留 `lastPersonalTemplateAt / lastDetection.personalTemplatePresent` 诊断，但真机 E2E 没有通过声学真实唤醒触发一次日常样本落盘（需要真实/合成门控命中与后续指令，留待主进程/整体 E2E 验证）。
+
+### 10.9 2.5 的取舍与未竟
+
+* mock 是 Preview 的「可控小世界」：hide 默认只放 4 条演示短语、门控固定 0.62、学习消息自行生成；真实 2.5.0 的 hide 默认 24 条、门控由样本相似度计算（同夹具三次为 0.78）、消息由后端生成。真实 app 永远渲染后端内容；截图/自测里的数字不是对真实引擎的宣称。
+* 「退下」的隐藏由 main 的窗口层真正完成（force+淡出）；renderer 先本地切到隐藏态以即时反馈，并处理 main 的 `collapse/hidden` 幂等事件与失败回滚。尚未在真机上验证 `hideOrb(force)` 失败路径（例如窗口销毁/权限异常），预览用 mock 成功路径；回滚逻辑已写但仅靠代码审查。
+* 旧 `kwsCalibrate` 后端保留兼容但没有从 UI 移除入口到不可恢复——它只是没有调用者；旧状态 `wake.rounds` 仍会在小字提醒老用户它存在过。是否彻底删除旧 IPC 由 lead/后端决定，不在 renderer 范围。
+* 学习录音/说明面板在窄屏占不少纵向空间；320px 需要滚动才能看到全部 9 张场景卡，这是让文字可读的取舍。核心录音可在 320 宽度一次完成；520×700 同样需要滚动（设置正文约 2747px，全部三个分区加在一起），符合「内容多可滚动」的约定。
+* 未在本轮重跑 full/autohide/memory/packaged 等整套 Electron E2E，也未打包或重启生产 Siri/DOCK；生产仍在运行，手工验收请以独立 state/userData 或发布后真实环境为准。

@@ -1,8 +1,8 @@
-# Siri 2.4.0
+# Siri 2.5.0
 
 > 喊一声 **Siri**，光珠从开始菜单旁慢慢亮起，划过屏幕停在你身边。它听得清你，也接得上 DeepSeek Harness 的手。
 
-Siri 是住在 Windows 屏幕边缘的语音桌面助手：默认用专用本地声学关键词检测（KWS）直接听声学帧唤醒（旧本地 ASR 仅作兜底），心语幕内有可扩展的 **Siri 设置**（重新读 Siri 的自动校准、朗读驱动/音色/语速/音调/音量），唤醒后用 SenseVoice 转写命令、自然中文朗读、空闲自动隐藏、四档可调动效，加上一个接进 **DeepSeek Harness（DSH）** 的大脑。问答、查资料、以及真正去操作电脑的请求，都交给 DSH；本地只为常见确定性指令保留毫秒级快速通道。
+Siri 是住在 Windows 屏幕边缘的语音桌面助手：默认用专用本地声学关键词检测（KWS）直接听声学帧唤醒（旧本地 ASR 仅作兜底），心语幕内有可扩展的 **Siri 设置**（让 Siri 学你的叫法、朗读驱动/音色/语速/音调/音量、固定短语动作），唤醒后用 SenseVoice 转写命令、自然中文朗读、空闲自动隐藏、四档可调动效（包括光珠自转的起步与速度），加上一个接进 **DeepSeek Harness（DSH）** 的大脑。问答、查资料、以及真正去操作电脑的请求，都交给 DSH；本地只为常见确定性指令保留毫秒级快速通道。
 
 > 本文中的 Siri 是本机个人项目使用的名字，与 Apple 无关，也不对外分发。
 
@@ -39,7 +39,45 @@ Siri 是住在 Windows 屏幕边缘的语音桌面助手：默认用专用本地
 - **日志与诊断**：KWS 日志在 `%APPDATA%\Siri\logs\kws.log`（启动、`KWS ready` 模型 / 阈值 / 关键词数 / 加载耗时、退出、超时与错误）；主进程 `info()` 新增 `kws / kwsModel / kwsState`。主日志 `main.log` 仍记录 `wake detected` / `wake queued during launch`。打包体积因离线模型约增加 **5.5MB**。
 - **边界**：KWS 只做唤醒，不能替代命令转写，也不理解语义；默认模式先说唤醒词再等轻音说命令。固定样本结果不等于任意环境准确率；0.25 会漏，0.10–0.20 研究范围内固定样本无漏无误，但噪声、远场、口音与麦克风差异仍可能影响命中。Renderer 的声学检测实现是 `src/renderer/services/wake-kws.js` 的 `AcousticWakeDetector`（2.3 已接入，实测见下方验收表）；KWS worker 冷启动约 2–3s，刚启动的这一小段时间内还没有开麦。
 
-## 2.4：设置中心——重新读 Siri 的自动校准，以及能换的朗读驱动（当前）
+## 2.5：让 Siri 学你的叫法、听固定短语，旋转也更顺（当前）
+
+2.4 的“重新读 Siri”只是让你按固定脚本读 5 遍「Siri」再读两句普通话，然后在固定的 18/19 个发音和 5 个阈值里挑一组；它既没有学你的嗓音，也只看了一次场景。用户指出：“你是要学习我在不同情况下读的 Siri……要尽可能把各种情况都获取到，你要学习我读 Siri 的方式，不是按照你的方式训练我。”2.5 把唤醒学习改成**本机声学模板学习**，把固定短语做成**真正会执行的短语动作**，并重做光珠旋转的起步。
+
+### 让 Siri 学我的叫法（不再规定读法）
+
+- **情景卡采集，不再固定朗读**：设置里不再要求“读 5 遍”。现在是 9 张情景卡：平常叫一声、小声叫、隔远一点、着急时叫、慢一点叫、刚睡醒叫、提高音调、有背景声时叫、走动着叫。每种情况都可以自然叫一声「Siri」，想录几次录几次；不用一次录完，可以分多次、在不同时间补录。界面显示已学 n 句、覆盖 x 种情况，以及离激活还差什么。
+- **门槛**：至少 **3 个正例、覆盖 2 种情况** 后才开启个性化判别。每录一句，本机提取 13 维 MFCC 特征序列（逐句倒谱均值方差归一化），再用**子序列 DTW（动态时间规整）** 和已学的你的叫法比对。“你”的样本之间越相近、别人的声音越不像，门限就越稳。
+- **两级唤醒**：通用的 sherpa-onnx KWS 仍是第一级候选器；个性化学成后，候选阈值自动从当前保存值降到 **0.10**（多听一些轻声/模糊的候选），再由本机个人相似度门限决定是否真的唤醒——只有像你的叫法才会叫醒。没学时默认仍是原来的 **0.15 / 18 个发音**。也可以另录**反例（可选）**：随便说一句不是叫它的话，或让别人／别的设备说一声「Siri」，帮它挡住别人的声音；反例只用来抬高门限，不会让门限低于正例的安全线。
+- **日常继续学**：开关「日常叫醒时继续学」默认打开；只有在个性化学成、并且这次唤醒之后你确实接着发出了一条请求（约 30 秒内）时，才把那次候选的声学特征记为一条“日常叫醒”样本。误唤醒但没人接着说话、或只叫不用的那次不会入库。样本最多保留 24 条正例、12 条反例；满时先淘汰最旧的“日常叫醒”样本，不动你手录的情景样本。设置里可随时关掉或**清空已学的声音**。
+- **隐私**：录音片段只在 `MicRecorder → main → kws-worker` 的内存里做特征提取，**原始 PCM 用完即丢、不写盘、不上传**。落盘的只有归一化后的 MFCC 数字序列（每条约 1–5 KB）和统计，保存在本机 `state.json` 的 `kwsProfile.personal`（设置界面只拿得到不含特征的摘要）。它**不是重新训练神经网络 KWS，也不是声纹身份识别**；学的是你在不同情境下“怎么叫 Siri”的声学形状，效果取决于你补了多少种情况，需用你自己的真实声音检验。
+- 后端的旧 `kwsCalibrate` 阈值校准接口保留以兼容旧数据与测试，但设置界面主流程已改为上述学习；2.4 保存的阈值/轮次不会被清掉，清空个人样本只清个人特征。
+
+### 固定短语动作：退下会真的退下，也可自定义
+
+- 心语幕底部齿轮／托盘「Siri 设置…」→ **短语动作** 分区。内置三个安全动作：**退下 · 隐藏助手**、**打开 Siri 设置**、**开始新对话**。每个动作列出一组短语，可删、可加自己的、可恢复默认；固定整句匹配（忽略大小写／空格／标点，可带“吧／啦／呀／啊／嘛／哦／呗”等语气尾词），不是模糊子串匹配；后端严格校验中文报错（空、纯标点、过长、超量、同动作重复、跨动作冲突等），每条 1–24 字、每动作最多 24 条、合计最多 60 条。默认的“退下”类已占满 24 条，想加自己的可先删一条或恢复默认。
+- **“退下”的完整链路**：说“退下／先这样／没事了／你可以走了…”等默认短语 → 主进程先于其它本地技能/DSH 命中 → 返回专属答复「好的，我先退下。」→ 界面按你的朗读设置把这一声说完 → 等语音真正结束（或无语音时文字停留片刻）后，调用强制隐藏把**整个 Siri（面板 + 光珠窗口）** 淡出隐藏；不要求自动隐藏已开启，面板展开或正开着设置时也能隐藏。之后喊 **Siri**、托盘「Siri 设置…」或渡口 DOCK「唤出 Siri」都能召回。旧的 `identity.skill` 只回应不隐藏的 bug 已修。
+- **打开设置**：说“打开设置／Siri 设置”等 → 应答并打开心语幕的设置层；**新对话**：说“新对话／重新开始”等 → 主进程重置 DSH 会话、取消在途请求，界面清空可见会话并应答「好，我们重新开始。」。自定义短语优先于通用技能与 DSH，所以可以覆盖普通指令；本版只绑定这三个助手安全动作，不开放任意命令/脚本绑定。
+
+### 光珠旋转：累计相位，不再“起步被踢一脚”
+
+- 旧实现把旋转角直接算成 `已经运行的绝对时间 t × 当前转速系数（p.spin / swirl）`；状态从待机切到聆听、思考、说话时系数在上升，角度却重新乘绝对时间，角速度就额外挨了一脚，运行越久越夸张；切动画速率也会突变。2.5 把轨道头、星尘、花瓣、声纹丝、射线等所有自转改成**逐帧累计相位**（`相位 += 角速度 × 步长`），绝对时间只留给呼吸/闪烁等周期项。
+- 角速度本身也平滑缓入缓出；四档“动画速率”（标准 1.0×、舒缓 1.4×、很慢 1.9×、极慢 2.8×）现在同时缩放**旋转稳态速度与加减速过程**，运行中切档不跳相位，也不会让“开启很久后第一次转”变得比刚启动更猛。CSS 的弹出/墨入/提示音等待节奏仍照旧；`prefers-reduced-motion` 仍是独立短降级，不随倍率放大。
+- 预览动效测试新增了连续帧断言：在 t≈10s 与 t≈1000s 做同样的状态切换，响应一致；状态切换首帧角速度与相位连续无尖峰；1.4/1.9/2.8× 的旋转稳态速度按倍率放慢，起步 t50/t90 与峰值加速度也随倍率更舒缓。
+
+### Siri 2.5 验收（当前，2026-12-28；lead 亲自重跑）
+
+| 项目 | 结果与证据 |
+| --- | --- |
+| 预览设置（重写） | `node src/renderer/.preview/settings-test.mjs` → **51/51**（lead 49.4s；0 pageerror/console error）：9 情景卡/旧向导消失、3 正例激活、重复场景再录、反例、失败重试、取消清理、autoCollect off/失败回滚/on、清空二段确认不动 TTS/短语、短语默认/新增/空白/同动作重复/跨动作重复/超长/删除/恢复默认/保存/后端错误保留草稿/未保存离开守卫、mock 下退下等应答结束才隐藏/openSettings 不截断/newConversation 只留唯一应答、嵌套 data.action 无效、320px 无横向溢出并完成一次学习录音。截图 `docs/proofs/settings-25-01…09-*.png` + `settings-25-test-results.json`。旧预览 57/57（99.8s）、动效 68/68（39.8s）、bridge 11/11（4.3s）、录音器 8/8（6.5s）。 |
+| 后端单测 | `tests/settings/wake-personal.test.mjs` **5/5**（约 18s，含真实 KWS worker 集成）；旧 TTS 8/8、kws-calibrate 5/5、kws-worker 7/7、唤醒/VAD/detector 27/27 仍过；`tests/phrases/*` **19/19**、`tests/skills/*` **72/72**。合成 TTS 夹具（Huihui 3 语速正例 vs Zira/David 假声）：intraMin 0.722、gate 0.632，Zira/David 0.534/0.477 被拒；真实 worker wakeStart `threshold=0.10/profileThreshold=0.15/personalActive=true/personalSamples=3/personalGateThreshold=0.632`；Huihui 接受并返回模板、Zira/David 拒绝且 keyword 为空；autoCollect=false 仍门控但无模板；无 personal 时恢复 .15 无门控；门控 2–12ms（首次提取冷启动约 2.5s）。**均为离线合成夹具，不代表真实用户准确率。** |
+| 光珠动效 | `motion-test.mjs` **68/68**（原 51 项保留+17 项旋转连续帧断言）：9 条自转通道逐帧累计相位，源码中无 `t×spin/speed` 旋转项。t≈10s 与 t≈1000s 响应差 **0**；状态切换首帧最大 ΔrealOmega 0.001156 rad/s、最大相位二阶差 8.03e-4 rad、全程最大单帧 ΔrealOmega 0.0482 rad/s；thinking 稳态 ringHead realOmega 1.0/1.4/1.9/2.8× = 3.1964/2.2831/1.6823/1.1415 rad/s；idle→thinking t50 483/700/950/1400ms、t90 1183/1650/2250/3333ms、峰值加速度 3.3103/1.6887/0.9171/0.4223 rad/s²；运行中 1.0↔2.8 切档无相位跳变，速度 0.16s 缓动到新稳态；reduced-motion 恒 0.18/0.74795（不随倍率）；无头采样 60.0fps。`regress-2.5-motion.json` ok。 |
+| 真机设置 E2E | `tests/e2e/settings.mjs`（`SIRI_E2E_TAG=lead25`）**24/24**，lead 114.5s（voice-dev 另两轮 90–100s 同过；timings：getSettings 3196ms、preview 13162ms、normal narration 12432ms、kws resume after learning 4619ms、recall after hide **101ms**；0 错误）。真实 2.5.0 main/services/worker：getSettings 14 Edge+3 本机、9 场景、3 动作（hide 24/op 4/new 5）；设置打开真实 KWS 冻结；TTS local/Huihui/1.08/+4/0.8 三处一致并真实试听/普通时间问答朗读；注入 SAPI Siri PCM 三次 normal/soft/far → personal active、gate 0.78、candidate 0.10、covered 3；反例 1 条；autoCollect off→on 持久化；关闭设置后真实 KWS 新 wakeStart `personalActive=true, personalSamples=3, threshold=0.10, profileThreshold=0.15, profileUpdatedAt==backend updatedAt`，feeding 恢复约 4.6s（含 worker 重建/机器负载）。真实短语：“打开设置”应答在设置打开后继续真实播完（121756 bytes/2536ms/GainNode .8）；“开始新对话”只留唯一 assistant 回复、无重复 newSession；“退下”真实朗读 2491ms，播放期间 `pendingDismiss=hide:waiting/hidden=false`，结束后才 hidden，主进程 hidden=true/expanded=false，真实 wakeDetected 召回并答“现在几点了？”。证据 `e2e-settings-25-results.json` + `e2e-settings-25-01…08.png`。 |
+| 受影响回归（全部重跑） | `wake.mjs` ok：模式 kws，captureOpen→keyword 2000ms、距夹具说完 271ms、ack 56ms、chime 490ms、guard 215ms（activeGuard 218）、onWake→开麦 728ms，本地 time 作答；`active-listen normal` ok（+370ms、guard 205ms、ack 30ms、chimeToStart 720ms）/`soft` ok（+372ms、guard 204ms、ack 54ms、chimeToStart 716ms）；`wake-launch-e2e` ok（injected→landed 7864ms、expand→capture 144ms）；`wake-launch-main` ok；`kws-state` ok（reEnable 597ms；on/off/pending/TTS 抑制/静音无假唤醒）；`kws-bargein` ok（思考中 feed +8、裸唤醒打断取消原问、TTS 冻结 82→82、之后恢复）；`motion` ok；`autohide` ok（面板 3263ms、光珠 3534ms、总空闲 6797ms）；`full` ok（71.5s）；`memory` ok（83.0s；relaunch/冷重启上下文与会话保持）。全部 0 pageerror；原始 `docs/proofs/regress-2.5-*.json`。备注：autohide/full/memory 这三个旧脚本不带 `--user-data-dir`，会与仍在运行的生产 Siri 抢 Electron 单实例锁；首次批次因此启动即退出。停掉生产 Siri（DOCK power.set off，正好为升级）后逐项重跑，全部通过；其余 8 组在 Siri 运行时已通过。 |
+| 打包版 2.5.0 | `dist\Siri-win32-x64\Siri.exe` **2.5.0**、**378.5 MB**；包内含 `src/voice/wake-personal.cjs`、`src/main/automation/phrases.cjs`、`settings.cjs`、`kws-worker.mjs`、`orb.js`、`settings-ui.js`、`models/kws`。`packaged-kws` **ok**（isPackaged 2.5.0；启动→listening 2186ms、capture→keyword 2094ms、距说完 365ms、ack 55ms、chime 490ms、guard 203ms（active 205ms）、onWake→开麦 715ms；阈值 .15/18、kws.log ready、本地 time 作答、0 pageerror；`e2e-packaged-kws-2.5-results.json`、两图）；`packaged.mjs` **ok**（40.5s，DSH 答上海 + 语音答北京、0 错误；`e2e-packaged-2.5-results.json`）。`packaged-settings.mjs` **ok 10 断言**（12.5s）：打包版齿轮打开设置、真实 getSettings 2.5.0 / 14 Edge+3 本机 / personal inactive 0 正例 0 反例 autoCollect true candidate 0.1 min 3/2 / 9 场景 / 3 动作默认 24-4-5；真实打包 `kwsLearnSample` 注入 16k SAPI「Siri」→ frames 58、positives 1、covered 1、inactive、state.json `kwsProfile.personal.positives[0].data` 仅特征且无 pcm/audio 字段；`kwsResetPersonal` → positives 0；`setTtsSettings` edge/云希/1.05×/+2Hz/110% 写 state 并回读；Esc 只关设置、KWS 以基础 .15/18 恢复；0 pageerror。证据 `e2e-packaged-settings-2.5-results.json`、`packaged-settings-2.5.png`。 |
+| DOCK 线上 2.5.0 | DOCK 文案/README 2.5 同步（dock-dev；DOCK 版本仍 2.0.0、行为未改、tests 未改）；`node --test tests\unit.test.mjs tests\api.test.mjs tests\energy.test.mjs` **29/29**（首跑 1 例既有登录限速时序偶发失败，立即复跑全过）。只重启 `DSH-Personal-Portal` 加载新 catalog：health **2.0.0**、dashboard **10/10/28**、3080 未动；Chrome 无头生产入口 `dock-proof` **ok**、0 pageerror / 0 console error；Siri 卡含 `让 Siri 学我的叫法`/`短语动作`/`自转同步慢放` 与所有旧关键词，截图 `dock-siri-running.png`/`dock-siri-service.png` 更新，`dock-proof-results.json`/`dock-live-results.json` 为 2.5 数据。`dock-live` **ok**：`power.set off` → Siri 0 / task Disabled；`on` → Running、4→5 进程、静默 autostart +1；`=== Siri 2.5.0 starting`（15:22:19.030Z）→ KWS ready（阈值 0.15 / 18 / **loadMs 4369**，`kws.log` 2324 bytes）→ brain 握手 **12667ms**（15:22:32.429Z）；`siri.launch` 单实例，flight 15:22:35.269Z→15:22:41.448Z（delay 70 + duration 6080，landed +1，5 进程）；state 保留 session `session-683b8042bda1427ca1d92062e5493099`、motionPreset slow、wakeEnabled true、autoHideEnabled true、autoSpeak true、旧 kwsProfile（threshold .15/base/18、rounds 1）与 TTS 默认；自动补齐 `phraseSettings` 默认（hide 24/op 4/new 5）、kwsProfile 无 personal；启动后 main.log 0 新错误，Siri 5 进程/task Running。 |
+| 边界 / 待你亲测 | ① 新唤醒学习用合成 TTS 夹具验证算法与全链路，**没有用你的真实嗓音在新界面里录过**；请亲自在设置里用 9 张情景卡自然叫几声（≥3 句且 ≥2 种情况激活），再看识别是否更懂你；效果取决于补录的情境，不满意可继续补录/加反例/清空。② `personal.template → personalTemplate → 下一条真实 ask 落盘 daily` 的 renderer 透传与 main 钩子已实现并有单测/预览覆盖，但真机 E2E 未通过真实声学命中触发这条日常样本链路；日常开关往返与模板提取已真机验证。③ 真机设置 E2E 用注入夹具 PCM 驱动真实 worker；真实麦克风录音器由 Chrome fake-mic 8/8 覆盖。④ 在线 Edge 试听沿用 2.4 后端探针与 mock，真机 E2E 只用本地 SAPI。⑤ 新唤醒模型只学“叫 Siri 的声学形状”（MFCC+DTW 模板），不是神经网络再训练/声纹；更多样本不等于绝对准确。⑥ 自动隐藏/全链路/记忆旧脚本需在无生产 Siri 运行时跑（共用 Electron user-data-dir）；产品本身不受影响。 |
+
+## 2.4：设置中心——重新读 Siri 的自动校准，以及能换的朗读驱动（历史）
 
 用户要求“这些功能需要重新做出设置界面：1，自动训练唤醒语音，就像是强化学习那样；还要有重新读 Siri 设置；2，朗读的驱动需要可以设置修改，这个声音太拉了。先设置这两。后面我再想想。你要是想加，你也加一定也行。这个就是我为什么要让你把前面的框架给定好。” 2.4 把设置做成心语幕内可扩展的 **Siri 设置** 层：底部工具栏的齿轮「Siri 设置」，以及托盘菜单「Siri 设置…」，都打开同一个设置面板（520×700 内滚动；Esc 只关设置、不收起心语幕；焦点进出与无障碍标签完整；后续加设置只需注册新分区，不需要改壳层）。
 
@@ -67,7 +105,7 @@ Siri 是住在 Windows 屏幕边缘的语音桌面助手：默认用专用本地
 - `src/main.cjs` 新增 IPC：`getSettings`、`setTtsSettings`、`ttsPreview`、`kwsCalibrate`；`speak` 使用已保存 TTS 设置；`wakeStart` 带上已保存 profile；`info()` 增加 `kwsThreshold / kwsVariantSet / kwsCalibratedAt`；托盘新增「Siri 设置…」并发送 `{kind:'openSettings'}` 事件（起飞中会排队到落地）。`SpeechService` 按 `mode/edgeVoice/localVoice/rate/pitchHz` 调 `tts.mjs`，并新增 `listLocalVoices()`（`src/voice/list-sapi-voices.ps1` 枚举，缓存）。`KwsService` 增加 `wakeStart(profile)` 与 `calibrate()`；`kws-worker.mjs` 按 profile 懒重建 spotter（2–3 秒，仅配置变化时）并实现本机校准。
 - Renderer：`services/mic-recorder.js`（真实 16k PCM16 录音/取消/清理 + MockMicRecorder）；`services/settings-ui.js`（可 `registerSection` 的设置壳、唤醒状态卡/三步向导、TTS 草稿/试听/保存/恢复、焦点管理、diag）；`app.js` 集成 settings 状态、`openSettings` 事件、Esc 优先关设置、设置打开时暂停 KWS、关闭后恢复并刷新 profile、普通朗读传音量；`voice.js` 的 `playAudio(bytes,{volume})` 加 GainNode。API 详见 `src/renderer/API.md` §9.7–9.8，设计见 `src/renderer/DESIGN.md` §9。
 
-### Siri 2.4 验收（当前）
+### Siri 2.4 验收（历史）
 
 | 验证 | 结果 |
 | --- | --- |
@@ -248,7 +286,7 @@ DOCK 第 10 件工具 **Siri**（`id: siri`）已同步为 2.3 文案（默认 K
 
 > 2.3.1 的校准、思考中打断与重测见上；以下是 2.3.0 初版验收表，关键项已在 2.3.1 重跑并更新数值。2.2 验收保留为历史；证据目录见 [docs/proofs/README.md](docs/proofs/README.md)。
 
-### Siri 2.3 验收（当前）
+### Siri 2.3 验收（历史）
 
 | 验证 | 结果 |
 | --- | --- |

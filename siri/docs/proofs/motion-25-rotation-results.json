@@ -1,0 +1,1241 @@
+{
+  "maxTdiff": 0,
+  "transitionMetrics": [
+    {
+      "state": "listening",
+      "layer": "ringHead",
+      "start": 0.72451,
+      "end": 1.15326,
+      "firstDelta": 0.000204,
+      "firstPhaseErr": 0.000003395,
+      "maxStepVel": 0.00957,
+      "maxPhase2": 0.0001595,
+      "maxPhaseStep": 0.01922,
+      "t50ms": 483,
+      "t90ms": 1183
+    },
+    {
+      "state": "listening",
+      "layer": "ringBead",
+      "start": 0.76431,
+      "end": 0.80861,
+      "firstDelta": 0.000021,
+      "firstPhaseErr": 3.508e-7,
+      "maxStepVel": 0.00099,
+      "maxPhase2": 0.00001648,
+      "maxPhaseStep": 0.01348,
+      "t50ms": 483,
+      "t90ms": 1183
+    },
+    {
+      "state": "listening",
+      "layer": "motes",
+      "start": -0.12668,
+      "end": -0.21859,
+      "firstDelta": 0.000041,
+      "firstPhaseErr": 6.866e-7,
+      "maxStepVel": 0.002,
+      "maxPhase2": 0.00003336,
+      "maxPhaseStep": 0.00364,
+      "t50ms": 500,
+      "t90ms": 1200
+    },
+    {
+      "state": "listening",
+      "layer": "innerDust",
+      "start": -0.30188,
+      "end": -0.47949,
+      "firstDelta": 0.000079,
+      "firstPhaseErr": 0.000001318,
+      "maxStepVel": 0.00386,
+      "maxPhase2": 0.00006427,
+      "maxPhaseStep": 0.00799,
+      "t50ms": 500,
+      "t90ms": 1200
+    },
+    {
+      "state": "listening",
+      "layer": "petals",
+      "start": 0.20031,
+      "end": 0.45305,
+      "firstDelta": 0.00012,
+      "firstPhaseErr": 0.000002001,
+      "maxStepVel": 0.00564,
+      "maxPhase2": 0.00009403,
+      "maxPhaseStep": 0.00755,
+      "t50ms": 483,
+      "t90ms": 1183
+    },
+    {
+      "state": "listening",
+      "layer": "wisps",
+      "start": 0.36831,
+      "end": 0.83302,
+      "firstDelta": 0.000221,
+      "firstPhaseErr": 0.00000368,
+      "maxStepVel": 0.01037,
+      "maxPhase2": 0.0001729,
+      "maxPhaseStep": 0.01388,
+      "t50ms": 483,
+      "t90ms": 1183
+    },
+    {
+      "state": "listening",
+      "layer": "rays",
+      "start": 0.21538,
+      "end": 0.29999,
+      "firstDelta": 0.00004,
+      "firstPhaseErr": 6.699e-7,
+      "maxStepVel": 0.00189,
+      "maxPhase2": 0.00003148,
+      "maxPhaseStep": 0.005,
+      "t50ms": 483,
+      "t90ms": 1183
+    },
+    {
+      "state": "thinking",
+      "layer": "ringHead",
+      "start": 1.15326,
+      "end": 3.19636,
+      "firstDelta": 0.000973,
+      "firstPhaseErr": 0.00001621,
+      "maxStepVel": 0.0456,
+      "maxPhase2": 0.00076,
+      "maxPhaseStep": 0.05327,
+      "t50ms": 483,
+      "t90ms": 1183
+    },
+    {
+      "state": "thinking",
+      "layer": "ringBead",
+      "start": 0.80861,
+      "end": 1.60614,
+      "firstDelta": 0.000379,
+      "firstPhaseErr": 0.000006318,
+      "maxStepVel": 0.0178,
+      "maxPhase2": 0.0002967,
+      "maxPhaseStep": 0.02677,
+      "t50ms": 483,
+      "t90ms": 1183
+    },
+    {
+      "state": "thinking",
+      "layer": "motes",
+      "start": -0.21859,
+      "end": -1.00344,
+      "firstDelta": 0.000243,
+      "firstPhaseErr": 0.000004051,
+      "maxStepVel": 0.01523,
+      "maxPhase2": 0.0002538,
+      "maxPhaseStep": 0.01672,
+      "t50ms": 567,
+      "t90ms": 1300
+    },
+    {
+      "state": "thinking",
+      "layer": "innerDust",
+      "start": -0.47949,
+      "end": -2.19748,
+      "firstDelta": 0.000537,
+      "firstPhaseErr": 0.000008952,
+      "maxStepVel": 0.0334,
+      "maxPhase2": 0.0005567,
+      "maxPhaseStep": 0.03662,
+      "t50ms": 567,
+      "t90ms": 1300
+    },
+    {
+      "state": "thinking",
+      "layer": "petals",
+      "start": 0.45305,
+      "end": 1.1923,
+      "firstDelta": 0.000352,
+      "firstPhaseErr": 0.000005873,
+      "maxStepVel": 0.0165,
+      "maxPhase2": 0.000275,
+      "maxPhaseStep": 0.01987,
+      "t50ms": 483,
+      "t90ms": 1183
+    },
+    {
+      "state": "thinking",
+      "layer": "wisps",
+      "start": 0.83302,
+      "end": 2.19229,
+      "firstDelta": 0.000648,
+      "firstPhaseErr": 0.0000108,
+      "maxStepVel": 0.03034,
+      "maxPhase2": 0.0005056,
+      "maxPhaseStep": 0.03654,
+      "t50ms": 483,
+      "t90ms": 1183
+    },
+    {
+      "state": "thinking",
+      "layer": "rays",
+      "start": 0.29999,
+      "end": 1.82306,
+      "firstDelta": 0.000724,
+      "firstPhaseErr": 0.00001207,
+      "maxStepVel": 0.034,
+      "maxPhase2": 0.0005666,
+      "maxPhaseStep": 0.03038,
+      "t50ms": 483,
+      "t90ms": 1183
+    },
+    {
+      "state": "speaking",
+      "layer": "ringHead",
+      "start": 3.19636,
+      "end": 1.03732,
+      "firstDelta": 0.001025,
+      "firstPhaseErr": 0.00001708,
+      "maxStepVel": 0.0482,
+      "maxPhase2": 0.0008033,
+      "maxPhaseStep": 0.05326,
+      "t50ms": 483,
+      "t90ms": 1183
+    },
+    {
+      "state": "speaking",
+      "layer": "ringBead",
+      "start": 1.60614,
+      "end": 0.76441,
+      "firstDelta": 0.0004,
+      "firstPhaseErr": 0.000006659,
+      "maxStepVel": 0.01879,
+      "maxPhase2": 0.0003132,
+      "maxPhaseStep": 0.02676,
+      "t50ms": 483,
+      "t90ms": 1183
+    },
+    {
+      "state": "speaking",
+      "layer": "motes",
+      "start": -1.00344,
+      "end": -0.19122,
+      "firstDelta": 0.000531,
+      "firstPhaseErr": 0.000008847,
+      "maxStepVel": 0.02135,
+      "maxPhase2": 0.0003559,
+      "maxPhaseStep": 0.01672,
+      "t50ms": 417,
+      "t90ms": 1017
+    },
+    {
+      "state": "speaking",
+      "layer": "innerDust",
+      "start": -2.19748,
+      "end": -0.41912,
+      "firstDelta": 0.001156,
+      "firstPhaseErr": 0.00001927,
+      "maxStepVel": 0.04661,
+      "maxPhase2": 0.0007769,
+      "maxPhaseStep": 0.03661,
+      "t50ms": 417,
+      "t90ms": 1017
+    },
+    {
+      "state": "speaking",
+      "layer": "petals",
+      "start": 1.1923,
+      "end": 0.41025,
+      "firstDelta": 0.000371,
+      "firstPhaseErr": 0.000006187,
+      "maxStepVel": 0.01746,
+      "maxPhase2": 0.000291,
+      "maxPhaseStep": 0.01987,
+      "t50ms": 483,
+      "t90ms": 1183
+    },
+    {
+      "state": "speaking",
+      "layer": "wisps",
+      "start": 2.19229,
+      "end": 0.75433,
+      "firstDelta": 0.000683,
+      "firstPhaseErr": 0.00001138,
+      "maxStepVel": 0.0321,
+      "maxPhase2": 0.000535,
+      "maxPhaseStep": 0.03653,
+      "t50ms": 483,
+      "t90ms": 1183
+    },
+    {
+      "state": "speaking",
+      "layer": "rays",
+      "start": 1.82306,
+      "end": 0.21558,
+      "firstDelta": 0.000763,
+      "firstPhaseErr": 0.00001272,
+      "maxStepVel": 0.03588,
+      "maxPhase2": 0.0005981,
+      "maxPhaseStep": 0.03037,
+      "t50ms": 483,
+      "t90ms": 1183
+    },
+    {
+      "state": "idle",
+      "layer": "ringHead",
+      "start": 1.03732,
+      "end": 0.72452,
+      "firstDelta": 0.000159,
+      "firstPhaseErr": 0.000002648,
+      "maxStepVel": 0.00698,
+      "maxPhase2": 0.0001163,
+      "maxPhaseStep": 0.01729,
+      "t50ms": 483,
+      "t90ms": 1183
+    },
+    {
+      "state": "idle",
+      "layer": "ringBead",
+      "start": 0.76441,
+      "end": 0.76431,
+      "firstDelta": 0.000004,
+      "firstPhaseErr": 6.747e-8,
+      "maxStepVel": 0,
+      "maxPhase2": 6.484e-8,
+      "maxPhaseStep": 0.01274,
+      "t50ms": 283,
+      "t90ms": 967
+    },
+    {
+      "state": "idle",
+      "layer": "motes",
+      "start": -0.19122,
+      "end": -0.12668,
+      "firstDelta": 0.000033,
+      "firstPhaseErr": 5.501e-7,
+      "maxStepVel": 0.00144,
+      "maxPhase2": 0.00002401,
+      "maxPhaseStep": 0.00319,
+      "t50ms": 483,
+      "t90ms": 1183
+    },
+    {
+      "state": "idle",
+      "layer": "innerDust",
+      "start": -0.41912,
+      "end": -0.30188,
+      "firstDelta": 0.000061,
+      "firstPhaseErr": 0.000001015,
+      "maxStepVel": 0.00262,
+      "maxPhase2": 0.00004361,
+      "maxPhaseStep": 0.00698,
+      "t50ms": 483,
+      "t90ms": 1183
+    },
+    {
+      "state": "idle",
+      "layer": "petals",
+      "start": 0.41025,
+      "end": 0.20031,
+      "firstDelta": 0.000103,
+      "firstPhaseErr": 0.000001724,
+      "maxStepVel": 0.00469,
+      "maxPhase2": 0.00007809,
+      "maxPhaseStep": 0.00684,
+      "t50ms": 483,
+      "t90ms": 1183
+    },
+    {
+      "state": "idle",
+      "layer": "wisps",
+      "start": 0.75433,
+      "end": 0.36831,
+      "firstDelta": 0.00019,
+      "firstPhaseErr": 0.00000317,
+      "maxStepVel": 0.00862,
+      "maxPhase2": 0.0001436,
+      "maxPhaseStep": 0.01257,
+      "t50ms": 483,
+      "t90ms": 1183
+    },
+    {
+      "state": "idle",
+      "layer": "rays",
+      "start": 0.21558,
+      "end": 0.21538,
+      "firstDelta": 0.000008,
+      "firstPhaseErr": 1.288e-7,
+      "maxStepVel": 0.00001,
+      "maxPhase2": 1.238e-7,
+      "maxPhaseStep": 0.00359,
+      "t50ms": 283,
+      "t90ms": 967
+    }
+  ],
+  "steadyThink": {
+    "1": {
+      "rate": 0.7692307692307692,
+      "rateTarget": 0.7692307692307692,
+      "layers": {
+        "ringHead": {
+          "phase": 48.70221930130615,
+          "omega": 4.155299999997225,
+          "realOmega": 3.19638461538248,
+          "targetOmega": 4.155299999997225,
+          "accel": 0
+        },
+        "ringBead": {
+          "phase": 31.842471229655498,
+          "omega": 2.087999999999055,
+          "realOmega": 1.606153846153119,
+          "targetOmega": 2.087999999999055,
+          "accel": 0
+        },
+        "motes": {
+          "phase": -13.348841699967052,
+          "omega": -1.3044882749672573,
+          "realOmega": -1.0034525192055825,
+          "targetOmega": -1.3044882749672573,
+          "accel": 0
+        },
+        "innerDust": {
+          "phase": -29.68713626309729,
+          "omega": -2.856754934447043,
+          "realOmega": -2.1975037957284944,
+          "targetOmega": -2.856754934447043,
+          "accel": 0
+        },
+        "petals": {
+          "phase": 16.87876256678355,
+          "omega": 1.5499999999988863,
+          "realOmega": 1.1923076923068354,
+          "targetOmega": 1.5499999999988863,
+          "accel": 0
+        },
+        "wisps": {
+          "phase": 31.035144074143908,
+          "omega": 2.849999999997952,
+          "realOmega": 2.192307692306117,
+          "targetOmega": 2.849999999997952,
+          "accel": 0
+        },
+        "rays": {
+          "phase": 24.13449927643283,
+          "omega": 2.3699999999981958,
+          "realOmega": 1.823076923075535,
+          "targetOmega": 2.3699999999981958,
+          "accel": 0
+        },
+        "vortex": {
+          "phase": 61.22076923076977,
+          "omega": 2.7,
+          "realOmega": 2.076923076923077,
+          "targetOmega": 2.7,
+          "accel": 0
+        },
+        "voiceArcs": {
+          "phase": 9.52323076923088,
+          "omega": 0.42,
+          "realOmega": 0.32307692307692304,
+          "targetOmega": 0.42,
+          "accel": 0
+        }
+      }
+    },
+    "1.4": {
+      "rate": 0.5494505494505495,
+      "rateTarget": 0.5494505494505495,
+      "layers": {
+        "ringHead": {
+          "phase": 38.03594885921591,
+          "omega": 4.155299986800176,
+          "realOmega": 2.2831318608792177,
+          "targetOmega": 4.155299992237258,
+          "accel": 3.147973474221194e-8
+        },
+        "ringBead": {
+          "phase": 26.48465570736629,
+          "omega": 2.08799999550453,
+          "realOmega": 1.1472527447827088,
+          "targetOmega": 2.0879999973562398,
+          "accel": 1.0721069418190757e-8
+        },
+        "motes": {
+          "phase": -9.999855004435652,
+          "omega": -1.3044882681290872,
+          "realOmega": -0.7167517956753228,
+          "targetOmega": -1.3044882709463608,
+          "accel": -1.63115110079732e-8
+        },
+        "innerDust": {
+          "phase": -22.35316217099764,
+          "omega": -2.8567549196899398,
+          "realOmega": -1.5696455602691979,
+          "targetOmega": -2.856754925769753,
+          "accel": -3.520103384199877e-8
+        },
+        "petals": {
+          "phase": 12.899726237267672,
+          "omega": 1.549999994702706,
+          "realOmega": 0.8516483487377506,
+          "targetOmega": 1.5499999968846914,
+          "accel": 1.263330613625279e-8
+        },
+        "wisps": {
+          "phase": 23.71885146852441,
+          "omega": 2.849999990259814,
+          "realOmega": 1.5659340605823155,
+          "targetOmega": 2.8499999942718515,
+          "accel": 2.3228983334022573e-8
+        },
+        "rays": {
+          "phase": 18.049995808672296,
+          "omega": 2.369999991414901,
+          "realOmega": 1.3021977974807148,
+          "targetOmega": 2.3699999949511525,
+          "accel": 2.047426515337986e-8
+        },
+        "vortex": {
+          "phase": 54.29769230769411,
+          "omega": 2.7,
+          "realOmega": 1.4835164835164838,
+          "targetOmega": 2.7,
+          "accel": 0
+        },
+        "voiceArcs": {
+          "phase": 8.446307692307785,
+          "omega": 0.42,
+          "realOmega": 0.23076923076923078,
+          "targetOmega": 0.42,
+          "accel": 0
+        }
+      }
+    },
+    "1.9": {
+      "rate": 0.40485829959514175,
+      "rateTarget": 0.40485829959514175,
+      "layers": {
+        "ringHead": {
+          "phase": 31.018745708133313,
+          "omega": 4.155297546770416,
+          "realOmega": 1.6823066990973345,
+          "targetOmega": 4.155298562411521,
+          "accel": 0.000005850720437450467
+        },
+        "ringBead": {
+          "phase": 22.959804331806478,
+          "omega": 2.087999164502483,
+          "realOmega": 0.845343791296552,
+          "targetOmega": 2.087999510399837,
+          "accel": 0.0000019925825240154286
+        },
+        "motes": {
+          "phase": -7.796604780766416,
+          "omega": -1.3044870038062262,
+          "realOmega": -0.52813239020495,
+          "targetOmega": -1.304487530069475,
+          "accel": -0.000003031601316048067
+        },
+        "innerDust": {
+          "phase": -17.52824512462099,
+          "omega": -2.8567521912196714,
+          "realOmega": -1.1565798345018914,
+          "targetOmega": -2.8567533269213765,
+          "accel": -0.000006542343193321511
+        },
+        "petals": {
+          "phase": 10.281971297586892,
+          "omega": 1.5499990154809962,
+          "realOmega": 0.6275299657817799,
+          "targetOmega": 1.549999423073492,
+          "accel": 0.0000023479846713485716
+        },
+        "wisps": {
+          "phase": 18.90556012782105,
+          "omega": 2.8499981897553797,
+          "realOmega": 1.153845420953595,
+          "targetOmega": 2.8499989391996463,
+          "accel": 0.0000043172621406896945
+        },
+        "rays": {
+          "phase": 14.047085055048317,
+          "omega": 2.369998404431825,
+          "realOmega": 0.9595135240614678,
+          "targetOmega": 2.3699990649996887,
+          "accel": 0.000003805279129132507
+        },
+        "vortex": {
+          "phase": 49.743036437245415,
+          "omega": 2.7,
+          "realOmega": 1.0931174089068827,
+          "targetOmega": 2.7,
+          "accel": 0
+        },
+        "voiceArcs": {
+          "phase": 7.737805668015925,
+          "omega": 0.42,
+          "realOmega": 0.17004048582995954,
+          "targetOmega": 0.42,
+          "accel": 0
+        }
+      }
+    },
+    "2.8": {
+      "rate": 0.27472527472527475,
+      "rateTarget": 0.27472527472527475,
+      "layers": {
+        "ringHead": {
+          "phase": 24.703414214585173,
+          "omega": 4.155029631945301,
+          "realOmega": 1.1414916571278302,
+          "targetOmega": 4.155142060008191,
+          "accel": 0.0006446473588343364
+        },
+        "ringBead": {
+          "phase": 19.787489636561745,
+          "omega": 2.0879079206284556,
+          "realOmega": 0.5736010770957296,
+          "targetOmega": 2.087946210305046,
+          "accel": 0.00021954784464226296
+        },
+        "motes": {
+          "phase": -5.813748539172663,
+          "omega": -1.3043481859127175,
+          "realOmega": -0.35833741371228506,
+          "targetOmega": -1.304406438218558,
+          "accel": -0.0003340080073206941
+        },
+        "innerDust": {
+          "phase": -13.185968683212074,
+          "omega": -2.8564526154101335,
+          "realOmega": -0.7847397295082785,
+          "targetOmega": -2.856578326749653,
+          "accel": -0.0007208057234675804
+        },
+        "petals": {
+          "phase": 7.926052587932273,
+          "omega": 1.549891497114817,
+          "realOmega": 0.4257943673392355,
+          "targetOmega": 1.5499366162366477,
+          "accel": 0.0002587069631329384
+        },
+        "wisps": {
+          "phase": 14.573709597165804,
+          "omega": 2.8498004946949878,
+          "realOmega": 0.7829122238173044,
+          "targetOmega": 2.8498834556609327,
+          "accel": 0.0004756869967188884
+        },
+        "rays": {
+          "phase": 10.444563809139002,
+          "omega": 2.3698241539779534,
+          "realOmega": 0.651050591752185,
+          "targetOmega": 2.36989727662422,
+          "accel": 0.0004192753977506343
+        },
+        "vortex": {
+          "phase": 45.64384615384457,
+          "omega": 2.7,
+          "realOmega": 0.7417582417582419,
+          "targetOmega": 2.7,
+          "accel": 0
+        },
+        "voiceArcs": {
+          "phase": 7.100153846154152,
+          "omega": 0.42,
+          "realOmega": 0.11538461538461539,
+          "targetOmega": 0.42,
+          "accel": 0
+        }
+      }
+    }
+  },
+  "ramp": {
+    "1": {
+      "t50ms": 483,
+      "t90ms": 1183,
+      "t50PetalsMs": 483,
+      "t90PetalsMs": 1183,
+      "maxAccel": 3.3103,
+      "maxAccelPetals": 1.3285
+    },
+    "1.4": {
+      "t50ms": 700,
+      "t90ms": 1650,
+      "t50PetalsMs": 700,
+      "t90PetalsMs": 1650,
+      "maxAccel": 1.6887,
+      "maxAccelPetals": 0.6777
+    },
+    "1.9": {
+      "t50ms": 950,
+      "t90ms": 2250,
+      "t50PetalsMs": 950,
+      "t90PetalsMs": 2250,
+      "maxAccel": 0.9171,
+      "maxAccelPetals": 0.368
+    },
+    "2.8": {
+      "t50ms": 1400,
+      "t90ms": 3333,
+      "t50PetalsMs": 1400,
+      "t90PetalsMs": 3333,
+      "maxAccel": 0.4223,
+      "maxAccelPetals": 0.1695
+    }
+  },
+  "scaleSwitch": {
+    "pre": {
+      "ringHead": {
+        "phase": 41.09550092938734,
+        "omega": 4.155299998988582,
+        "realOmega": 1.1415659337880721,
+        "targetOmega": 4.155299998988582,
+        "accel": 0
+      },
+      "ringBead": {
+        "phase": 28.020165276196295,
+        "omega": 2.0879999996555405,
+        "realOmega": 0.573626373531742,
+        "targetOmega": 2.0879999996555405,
+        "accel": 0
+      },
+      "motes": {
+        "phase": -10.960837231524998,
+        "omega": -1.3044882744446191,
+        "realOmega": -0.3583758995726976,
+        "targetOmega": -1.3044882744446191,
+        "accel": 0
+      },
+      "innerDust": {
+        "phase": -24.457542652662525,
+        "omega": -2.856754933319165,
+        "realOmega": -0.7848227838788916,
+        "targetOmega": -2.856754933319165,
+        "accel": 0
+      },
+      "petals": {
+        "phase": 14.041322795385668,
+        "omega": 1.549999999594102,
+        "realOmega": 0.42582417571266545,
+        "targetOmega": 1.549999999594102,
+        "accel": 0
+      },
+      "wisps": {
+        "phase": 25.817916107373946,
+        "omega": 2.8499999992536713,
+        "realOmega": 0.7829670327619976,
+        "targetOmega": 2.8499999992536713,
+        "accel": 0
+      },
+      "rays": {
+        "phase": 19.79596233389087,
+        "omega": 2.369999999342178,
+        "realOmega": 0.6510989009181808,
+        "targetOmega": 2.369999999342178,
+        "accel": 0
+      },
+      "vortex": {
+        "phase": 56.27813224301676,
+        "omega": 2.7,
+        "realOmega": 0.7417582417582419,
+        "targetOmega": 2.7,
+        "accel": 0
+      },
+      "voiceArcs": {
+        "phase": 8.754376126691737,
+        "omega": 0.42,
+        "realOmega": 0.11538461538461539,
+        "targetOmega": 0.42,
+        "accel": 0
+      }
+    },
+    "post": {
+      "ringHead": {
+        "phase": 41.076474830490874,
+        "omega": 4.155299998974145,
+        "realOmega": 1.1415659337841058,
+        "targetOmega": 4.155299998974145,
+        "accel": 0
+      },
+      "ringBead": {
+        "phase": 28.010604836637434,
+        "omega": 2.087999999650624,
+        "realOmega": 0.5736263735303913,
+        "targetOmega": 2.087999999650624,
+        "accel": 0
+      },
+      "motes": {
+        "phase": -10.954864299865452,
+        "omega": -1.3044882744371384,
+        "realOmega": -0.3583758995706425,
+        "targetOmega": -1.3044882744371384,
+        "accel": 0
+      },
+      "innerDust": {
+        "phase": -24.44446227293121,
+        "omega": -2.8567549333030215,
+        "realOmega": -0.7848227838744566,
+        "targetOmega": -2.8567549333030215,
+        "accel": 0
+      },
+      "petals": {
+        "phase": 14.034225725790456,
+        "omega": 1.5499999995883085,
+        "realOmega": 0.4258241757110738,
+        "targetOmega": 1.5499999995883085,
+        "accel": 0
+      },
+      "wisps": {
+        "phase": 25.80486665682791,
+        "omega": 2.8499999992430185,
+        "realOmega": 0.7829670327590711,
+        "targetOmega": 2.8499999992430185,
+        "accel": 0
+      },
+      "rays": {
+        "phase": 19.785110685542232,
+        "omega": 2.369999999332789,
+        "realOmega": 0.6510989009156014,
+        "targetOmega": 2.369999999332789,
+        "accel": 0
+      },
+      "vortex": {
+        "phase": 56.26576960565413,
+        "omega": 2.7,
+        "realOmega": 0.7417582417582419,
+        "targetOmega": 2.7,
+        "accel": 0
+      },
+      "voiceArcs": {
+        "phase": 8.75245304976866,
+        "omega": 0.42,
+        "realOmega": 0.11538461538461539,
+        "targetOmega": 0.42,
+        "accel": 0
+      }
+    },
+    "post2": {
+      "ringHead": {
+        "phase": 63.15824919832636,
+        "omega": 4.155299999999993,
+        "realOmega": 3.19638461538461,
+        "targetOmega": 4.155299999999993,
+        "accel": 0
+      },
+      "ringBead": {
+        "phase": 39.10649319132292,
+        "omega": 2.0879999999999983,
+        "realOmega": 1.6061538461538447,
+        "targetOmega": 2.0879999999999983,
+        "accel": 0
+      },
+      "motes": {
+        "phase": -17.887075151817527,
+        "omega": -1.3044882749686917,
+        "realOmega": -1.0034525192066859,
+        "targetOmega": -1.3044882749686917,
+        "accel": 0
+      },
+      "innerDust": {
+        "phase": -39.62560873317268,
+        "omega": -2.856754934450139,
+        "realOmega": -2.197503795730876,
+        "targetOmega": -2.856754934450139,
+        "accel": 0
+      },
+      "petals": {
+        "phase": 22.271116027360023,
+        "omega": 1.5499999999999967,
+        "realOmega": 1.1923076923076896,
+        "targetOmega": 1.5499999999999967,
+        "accel": 0
+      },
+      "wisps": {
+        "phase": 40.950116566166244,
+        "omega": 2.849999999999994,
+        "realOmega": 2.192307692307687,
+        "targetOmega": 2.849999999999994,
+        "accel": 0
+      },
+      "rays": {
+        "phase": 32.37958166277134,
+        "omega": 2.369999999999997,
+        "realOmega": 1.8230769230769206,
+        "targetOmega": 2.369999999999997,
+        "accel": 0
+      },
+      "vortex": {
+        "phase": 70.6139010988996,
+        "omega": 2.7,
+        "realOmega": 2.076923076923077,
+        "targetOmega": 2.7,
+        "accel": 0
+      },
+      "voiceArcs": {
+        "phase": 10.984384615384839,
+        "omega": 0.42,
+        "realOmega": 0.32307692307692304,
+        "targetOmega": 0.42,
+        "accel": 0
+      }
+    },
+    "firstDown": {
+      "ringHead": 0.936405427220205,
+      "ringBead": 0.9364054265390762,
+      "motes": 0.936405428595186,
+      "innerDust": 0.9364054285443946,
+      "petals": 0.9364054273805312,
+      "wisps": 0.9364054273805881,
+      "rays": 0.9364054275168455,
+      "vortex": 0.9364054251065677,
+      "voiceArcs": 0.9364054251064912
+    },
+    "firstUp": {
+      "ringHead": 1.178064809712739,
+      "ringBead": 1.17806480970942,
+      "motes": 1.1780648097199655,
+      "innerDust": 1.1780648097199307,
+      "petals": 1.1780648097136432,
+      "wisps": 1.1780648097135573,
+      "rays": 1.1780648097141975,
+      "vortex": 1.178064809701647,
+      "voiceArcs": 1.1780648097013278
+    },
+    "switchDown": [
+      {
+        "i": 0,
+        "ringHead": 2.99311,
+        "petals": 1.11648,
+        "rate": 0.72031
+      },
+      {
+        "i": 1,
+        "ringHead": 2.80995,
+        "petals": 1.04816,
+        "rate": 0.67623
+      },
+      {
+        "i": 2,
+        "ringHead": 2.6449,
+        "petals": 0.9866,
+        "rate": 0.63651
+      },
+      {
+        "i": 3,
+        "ringHead": 2.49619,
+        "petals": 0.93112,
+        "rate": 0.60072
+      },
+      {
+        "i": 4,
+        "ringHead": 2.36218,
+        "petals": 0.88113,
+        "rate": 0.56847
+      },
+      {
+        "i": 5,
+        "ringHead": 2.24143,
+        "petals": 0.83609,
+        "rate": 0.53941
+      },
+      {
+        "i": 6,
+        "ringHead": 2.13263,
+        "petals": 0.79551,
+        "rate": 0.51323
+      },
+      {
+        "i": 7,
+        "ringHead": 2.03459,
+        "petals": 0.75894,
+        "rate": 0.48964
+      },
+      {
+        "i": 60,
+        "ringHead": 1.14514,
+        "petals": 0.42716,
+        "rate": 0.27559
+      },
+      {
+        "i": 120,
+        "ringHead": 1.14157,
+        "petals": 0.42583,
+        "rate": 0.27473
+      },
+      {
+        "i": 180,
+        "ringHead": 1.14157,
+        "petals": 0.42582,
+        "rate": 0.27473
+      },
+      {
+        "i": 240,
+        "ringHead": 1.14157,
+        "petals": 0.42582,
+        "rate": 0.27473
+      },
+      {
+        "i": 300,
+        "ringHead": 1.14157,
+        "petals": 0.42582,
+        "rate": 0.27473
+      },
+      {
+        "i": 360,
+        "ringHead": 1.14157,
+        "petals": 0.42582,
+        "rate": 0.27473
+      }
+    ],
+    "switchUp": [
+      {
+        "i": 0,
+        "ringHead": 1.34484,
+        "petals": 0.50165,
+        "rate": 0.32364
+      },
+      {
+        "i": 1,
+        "ringHead": 1.528,
+        "petals": 0.56997,
+        "rate": 0.36772
+      },
+      {
+        "i": 2,
+        "ringHead": 1.69305,
+        "petals": 0.63154,
+        "rate": 0.40744
+      },
+      {
+        "i": 3,
+        "ringHead": 1.84176,
+        "petals": 0.68701,
+        "rate": 0.44323
+      },
+      {
+        "i": 4,
+        "ringHead": 1.97577,
+        "petals": 0.737,
+        "rate": 0.47548
+      },
+      {
+        "i": 5,
+        "ringHead": 2.09652,
+        "petals": 0.78204,
+        "rate": 0.50454
+      },
+      {
+        "i": 6,
+        "ringHead": 2.20532,
+        "petals": 0.82262,
+        "rate": 0.53073
+      },
+      {
+        "i": 7,
+        "ringHead": 2.30336,
+        "petals": 0.8592,
+        "rate": 0.55432
+      },
+      {
+        "i": 60,
+        "ringHead": 3.19281,
+        "petals": 1.19097,
+        "rate": 0.76837
+      },
+      {
+        "i": 120,
+        "ringHead": 3.19638,
+        "petals": 1.19231,
+        "rate": 0.76923
+      },
+      {
+        "i": 180,
+        "ringHead": 3.19638,
+        "petals": 1.19231,
+        "rate": 0.76923
+      },
+      {
+        "i": 240,
+        "ringHead": 3.19638,
+        "petals": 1.19231,
+        "rate": 0.76923
+      },
+      {
+        "i": 300,
+        "ringHead": 3.19638,
+        "petals": 1.19231,
+        "rate": 0.76923
+      },
+      {
+        "i": 360,
+        "ringHead": 3.19638,
+        "petals": 1.19231,
+        "rate": 0.76923
+      }
+    ],
+    "maxSwitchVelStep": 0.20327,
+    "maxSwitchVelStepUp": 0.20327,
+    "refs": {
+      "s1": 3.19638461538248,
+      "s28": 1.1414916571278302
+    }
+  },
+  "reduced": {
+    "s1": {
+      "rate": 0.18,
+      "rateTarget": 0.18,
+      "layers": {
+        "ringHead": {
+          "phase": 21.280470482105613,
+          "omega": 4.155299999997225,
+          "realOmega": 0.7479539999995004,
+          "targetOmega": 4.155299999997225,
+          "accel": 0
+        },
+        "ringBead": {
+          "phase": 17.878175387739375,
+          "omega": 2.087999999999055,
+          "realOmega": 0.3758399999998299,
+          "targetOmega": 2.087999999999055,
+          "accel": 0
+        },
+        "motes": {
+          "phase": -4.851819783637856,
+          "omega": -1.3044882749672573,
+          "realOmega": -0.2348078894941063,
+          "targetOmega": -1.3044882749672573,
+          "accel": 0
+        },
+        "innerDust": {
+          "phase": -11.06519224384233,
+          "omega": -2.856754934447043,
+          "realOmega": -0.5142158882004677,
+          "targetOmega": -2.856754934447043,
+          "accel": 0
+        },
+        "petals": {
+          "phase": 6.6823201206273515,
+          "omega": 1.5499999999988863,
+          "realOmega": 0.2789999999997995,
+          "targetOmega": 1.5499999999988863,
+          "accel": 0
+        },
+        "wisps": {
+          "phase": 12.286846673349677,
+          "omega": 2.849999999997952,
+          "realOmega": 0.5129999999996313,
+          "targetOmega": 2.849999999997952,
+          "accel": 0
+        },
+        "rays": {
+          "phase": 8.585848830685281,
+          "omega": 2.3699999999981958,
+          "realOmega": 0.42659999999967524,
+          "targetOmega": 2.3699999999981958,
+          "accel": 0
+        },
+        "vortex": {
+          "phase": 42.65999999999922,
+          "omega": 2.7,
+          "realOmega": 0.486,
+          "targetOmega": 2.7,
+          "accel": 0
+        },
+        "voiceArcs": {
+          "phase": 6.636000000000182,
+          "omega": 0.42,
+          "realOmega": 0.0756,
+          "targetOmega": 0.42,
+          "accel": 0
+        }
+      }
+    },
+    "s28": {
+      "rate": 0.18,
+      "rateTarget": 0.18,
+      "layers": {
+        "ringHead": {
+          "phase": 21.280470482105613,
+          "omega": 4.155299999997225,
+          "realOmega": 0.7479539999995004,
+          "targetOmega": 4.155299999997225,
+          "accel": 0
+        },
+        "ringBead": {
+          "phase": 17.878175387739375,
+          "omega": 2.087999999999055,
+          "realOmega": 0.3758399999998299,
+          "targetOmega": 2.087999999999055,
+          "accel": 0
+        },
+        "motes": {
+          "phase": -4.851819783637856,
+          "omega": -1.3044882749672573,
+          "realOmega": -0.2348078894941063,
+          "targetOmega": -1.3044882749672573,
+          "accel": 0
+        },
+        "innerDust": {
+          "phase": -11.06519224384233,
+          "omega": -2.856754934447043,
+          "realOmega": -0.5142158882004677,
+          "targetOmega": -2.856754934447043,
+          "accel": 0
+        },
+        "petals": {
+          "phase": 6.6823201206273515,
+          "omega": 1.5499999999988863,
+          "realOmega": 0.2789999999997995,
+          "targetOmega": 1.5499999999988863,
+          "accel": 0
+        },
+        "wisps": {
+          "phase": 12.286846673349677,
+          "omega": 2.849999999997952,
+          "realOmega": 0.5129999999996313,
+          "targetOmega": 2.849999999997952,
+          "accel": 0
+        },
+        "rays": {
+          "phase": 8.585848830685281,
+          "omega": 2.3699999999981958,
+          "realOmega": 0.42659999999967524,
+          "targetOmega": 2.3699999999981958,
+          "accel": 0
+        },
+        "vortex": {
+          "phase": 42.65999999999922,
+          "omega": 2.7,
+          "realOmega": 0.486,
+          "targetOmega": 2.7,
+          "accel": 0
+        },
+        "voiceArcs": {
+          "phase": 6.636000000000182,
+          "omega": 0.42,
+          "realOmega": 0.0756,
+          "targetOmega": 0.42,
+          "accel": 0
+        }
+      }
+    }
+  },
+  "layerCounts": {
+    "ringHead": 3,
+    "ringBead": 3,
+    "motes": 30,
+    "innerDust": 18,
+    "petals": 1,
+    "wisps": 1,
+    "rays": 1,
+    "vortex": 1,
+    "voiceArcs": 2
+  },
+  "shapeOk": true,
+  "storyT": {
+    "traj10Start": 10,
+    "traj10End": 26.923,
+    "traj1000Start": 1000,
+    "traj1000End": 1016.923
+  },
+  "constants": {
+    "smoothTime": 0.2,
+    "rateSmoothTime": 0.16,
+    "ambientTempo": 1.3
+  }
+}

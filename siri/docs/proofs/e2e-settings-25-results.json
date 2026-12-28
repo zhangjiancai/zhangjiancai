@@ -1,0 +1,592 @@
+{
+  "ok": true,
+  "startedAt": "2026-12-28T15:07:25.981Z",
+  "mode": "real Electron + real main/services + real kwsLearnSample + real phrase actions",
+  "paths": {
+    "out": "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\settings-e2e25-lead25",
+    "stateDir": "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\settings-e2e25-state-lead25",
+    "userDataDir": "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\settings-e2e25-userdata-lead25",
+    "stateFile": "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\settings-e2e25-state-lead25\\state.json"
+  },
+  "fixtures": {
+    "positive": "tests/wake/fixtures/siri-hi-sapi.wav",
+    "negative": "tests/voice/fixtures/zh-weather-sapi.wav",
+    "positiveMs": 1495,
+    "negativeMs": 2737
+  },
+  "checks": [
+    {
+      "name": "baseline: real KWS enabled/unsuppressed/feeding before settings; version 2.5.0; initial TTS auto/1.0",
+      "ok": true,
+      "detail": "{\"version\":\"2.5.0\",\"wake\":{\"engine\":\"sherpa-onnx-kws\",\"state\":\"listening\",\"enabled\":true,\"suppressed\":false,\"feeding\":true,\"holding\":false,\"wakeStartCount\":1,\"wakeFeedCount\":1,\"framesSeen\":1,\"threshold\":0.15,\"profileThreshold\":0.15,\"personalActive\":false,\"personalSamples\":0,\"personalGateThreshold\":null,\"personalCandidateThreshold\":null,\"profileUpdatedAt\":\"\"},\"tts\":[\"auto\",1]}"
+    },
+    {
+      "name": "real getSettings (2.5.0): 14 Edge + enumerated 3 local voices; uncalibrated personal (inactive, 0/3, 0/2, autoCollect true, candidate 0.10) + 9 scenarios; 3 phrase actions with 退下 / 设置 / 新对话 defaults",
+      "ok": true,
+      "detail": "{\"baseline\":{\"tts\":{\"mode\":\"auto\",\"edgeVoice\":\"zh-CN-XiaoxiaoNeural\",\"localVoice\":\"Microsoft Huihui Desktop\",\"rate\":0.93,\"pitchHz\":0,\"volume\":1},\"personal\":{\"active\":false,\"min\":[3,2],\"candidate\":0.1},\"scenarios\":[\"normal\",\"soft\",\"far\",\"fast\",\"slow\",\"tired\",\"bright\",\"noisy\",\"walking\"],\"phrases\":[{\"id\":\"hide\",\"label\":\"退下 · 隐藏助手\",\"defaults\":24,\"phrases\":24},{\"id\":\"openSettings\",\"label\":\"打开 Siri 设置\",\"defaults\":4,\"phrases\":4},{\"id\":\"newConversation\",\"label\":\"开始新对话\",\"defaults\":5,\"phrases\":5}]}}"
+    },
+    {
+      "name": "gear opens real 2.5 settings: sections wake/tts/phrases; wake UI is multi-scenario learning (9 cards, inactive progress), old fixed wizard absent; 3 real phrase cards loaded",
+      "ok": true,
+      "detail": "{\"sections\":[\"wake\",\"tts\",\"phrases\"],\"wakeTitle\":\"让 Siri 学我的叫法\",\"cards\":9,\"phraseCards\":3,\"oldWizard\":false}"
+    },
+    {
+      "name": "opening settings pauses the real KWS: suppressed=true, feeding=false, holding, wakeFeedCount frozen 450ms while frames may still arrive",
+      "ok": true,
+      "detail": "{\"paused\":{\"engine\":\"sherpa-onnx-kws\",\"state\":\"listening\",\"enabled\":true,\"suppressed\":true,\"feeding\":false,\"holding\":true,\"wakeStartCount\":1,\"wakeFeedCount\":37,\"framesSeen\":58,\"threshold\":0.15,\"profileThreshold\":0.15,\"personalActive\":false,\"personalSamples\":0,\"personalGateThreshold\":null,\"personalCandidateThreshold\":null,\"profileUpdatedAt\":\"\"},\"later\":{\"wakeFeedCount\":37,\"framesSeen\":62}}"
+    },
+    {
+      "name": "TTS draft: local mode shows real SAPI voices (Zira→Huihui), sliders 1.08×/+4Hz/80%, pitch disabled, dirty; saved still auto",
+      "ok": true,
+      "detail": "{\"tts\":{\"mode\":\"local\",\"edgeVoice\":\"zh-CN-XiaoxiaoNeural\",\"localVoice\":\"Microsoft Huihui Desktop\",\"rate\":1.08,\"pitchHz\":4,\"volume\":0.8},\"outputs\":[\"1.08×\",\"+4 Hz\",\"80%\"],\"localOpts\":[\"Microsoft David Desktop\",\"Microsoft Zira Desktop\",\"Microsoft Huihui Desktop\"]}"
+    },
+    {
+      "name": "real ttsPreview: synthesized local Huihui audio (Uint8Array >1KB) starts playing via VoiceIO.playAudio at visual=speaking; draft volume 0.8 applied to GainNode; UI shows 停止试听; draft not saved",
+      "ok": true,
+      "detail": "{\"call\":{\"phase\":\"preview\",\"volume\":0.8,\"byteLength\":236416,\"isView\":true,\"tag\":\"Uint8Array\",\"at\":1798470476253,\"result\":true,\"gain\":0.800000011920929,\"durationMs\":4924,\"visualAfter\":\"speaking\",\"previewActive\":false},\"visual\":\"speaking\",\"preview\":{\"loading\":false,\"active\":true,\"starting\":false,\"error\":\"\"}}"
+    },
+    {
+      "name": "real preview stop (button if still playing): VoiceIO/speaking idle, preview reset, draft retained dirty, saved untouched",
+      "ok": true,
+      "detail": "{\"stoppedWithButton\":true,\"preview\":{\"loading\":false,\"active\":false,\"starting\":false,\"error\":\"\"}}"
+    },
+    {
+      "name": "real TTS save: 已保存 + dirty cleared + focus save; UI = backend getSettings = state.json tts = local/Huihui/1.08/+4Hz/0.8; app state mirrors volume 0.8; 14 Edge voices remain",
+      "ok": true,
+      "detail": "{\"ui\":{\"mode\":\"local\",\"edgeVoice\":\"zh-CN-XiaoxiaoNeural\",\"localVoice\":\"Microsoft Huihui Desktop\",\"rate\":1.08,\"pitchHz\":4,\"volume\":0.8},\"backend\":{\"mode\":\"local\",\"edgeVoice\":\"zh-CN-XiaoxiaoNeural\",\"localVoice\":\"Microsoft Huihui Desktop\",\"rate\":1.08,\"pitchHz\":4,\"volume\":0.8},\"stateFile\":{\"mode\":\"local\",\"edgeVoice\":\"zh-CN-XiaoxiaoNeural\",\"localVoice\":\"Microsoft Huihui Desktop\",\"rate\":1.08,\"pitchHz\":4,\"volume\":0.8},\"voiceDiag\":{\"mode\":\"local\",\"volume\":0.8}}"
+    },
+    {
+      "name": "saving TTS keeps KWS paused while settings stays open (suppressed/not feeding; wakeStartCount unchanged)",
+      "ok": true,
+      "detail": "{\"afterSave\":{\"engine\":\"sherpa-onnx-kws\",\"state\":\"listening\",\"enabled\":true,\"suppressed\":true,\"feeding\":false,\"holding\":true,\"wakeStartCount\":1,\"wakeFeedCount\":37,\"framesSeen\":177,\"threshold\":0.15,\"profileThreshold\":0.15,\"personalActive\":false,\"personalSamples\":0,\"personalGateThreshold\":null,\"personalCandidateThreshold\":null,\"profileUpdatedAt\":\"\"},\"pausedStart\":1}"
+    },
+    {
+      "name": "Esc clean close: veil stays expanded and not inert, layer inert/empty, focus back to gear; real KWS starts fresh wakeStart with feeding/enabled/unsuppressed and base .15/18, no personal yet",
+      "ok": true,
+      "detail": "{\"closed\":{\"expanded\":true,\"active\":\"btn-settings\",\"layerInert\":true},\"resumed\":{\"engine\":\"sherpa-onnx-kws\",\"state\":\"listening\",\"enabled\":true,\"suppressed\":false,\"feeding\":true,\"holding\":false,\"wakeStartCount\":2,\"wakeFeedCount\":39,\"framesSeen\":179,\"threshold\":0.15,\"profileThreshold\":0.15,\"personalActive\":false,\"personalSamples\":0,\"personalGateThreshold\":null,\"personalCandidateThreshold\":null,\"profileUpdatedAt\":\"\"}}"
+    },
+    {
+      "name": "ordinary narration after closing: real local time answer; VoiceIO.playAudio gets Uint8Array audio with volume 0.8 + GainNode 0.8, starts at speaking; preview not active; saved local mode/volume mirrored",
+      "ok": true,
+      "detail": "{\"call\":{\"phase\":\"normal\",\"volume\":0.8,\"byteLength\":179820,\"isView\":true,\"tag\":\"Uint8Array\",\"at\":1798470490190,\"result\":true,\"gain\":0.800000011920929,\"durationMs\":3745,\"visualAfter\":\"speaking\",\"previewActive\":false},\"answer\":\"晚上好，现在是 23 点 7 分。\",\"voice\":{\"mode\":\"local\",\"volume\":0.8}}"
+    },
+    {
+      "name": "main→renderer openSettings event opens settings: saved TTS reloads (local/Huihui/1.08/+4/80%, clean), wake card still uncalibrated learning, KWS pauses again",
+      "ok": true,
+      "detail": "{\"windows\":1,\"tts\":[\"local\",\"Microsoft Huihui Desktop\",1.08,4,0.8],\"title\":\"再学一点，让 Siri 记住你的叫法\",\"wake\":{\"engine\":\"sherpa-onnx-kws\",\"state\":\"listening\",\"enabled\":true,\"suppressed\":true,\"feeding\":false,\"holding\":true,\"wakeStartCount\":3,\"wakeFeedCount\":42,\"framesSeen\":309,\"threshold\":0.15,\"profileThreshold\":0.15,\"personalActive\":false,\"personalSamples\":0,\"personalGateThreshold\":null,\"personalCandidateThreshold\":null,\"profileUpdatedAt\":\"\"}}"
+    },
+    {
+      "name": "real E2E recorder hook installed for learning: SAPI Siri PCM (1.495s) + weather PCM (2.737s) in renderer memory, no real microphone",
+      "ok": true,
+      "detail": "{\"positiveBytes\":47846,\"negativeBytes\":87570,\"positiveMs\":1495,\"negativeMs\":2737}"
+    },
+    {
+      "name": "learning step 1 (normal): real UI shows recording panel (kind positive, scenario hint, busy, all scenario buttons disabled); real worker extracts template and saves sample 1: message + 1/3 · 1/2, still inactive",
+      "ok": true,
+      "detail": "{\"rec\":{\"phase\":\"recording\",\"kind\":\"positive\",\"title\":\"正在听你叫「Siri」 · 平常叫一声\",\"hint\":\"安静时，用平时说话的音量叫一声「Siri」。 说完点「说完了」，或等这一小段自动结束。\",\"busy\":true,\"scenarioBtnsDisabled\":0},\"savingObserved\":null,\"p\":{\"active\":false,\"positives\":1,\"covered\":1},\"feedback\":\"已记住这句「平常叫一声」。现在有 1 句、1 种情况；再听 2 句、再覆盖 1 种情况，就可以按你的方式认你了。\"}"
+    },
+    {
+      "name": "learning step 2 (soft): real worker saves second sample → positives 2, covered 2, still inactive (needs 3 samples); backend message says 再听 1 句",
+      "ok": true,
+      "detail": "{\"p\":{\"active\":false,\"positives\":2,\"covered\":2},\"feedback\":\"已记住这句「小声叫」。现在有 2 句、2 种情况；再听 1 句，就可以按你的方式认你了。\"}"
+    },
+    {
+      "name": "learning step 3 (far) activates personal gating: real UI title 正在按你的叫法守听, 3 句 / 3 种, gate text 候选 0.10 + gate threshold, tags normal+soft+far; real getSettings + state.json show active, 3 positives, 3 covered, finite gate; saved wake threshold stays base 0.15 / profileThreshold 0.15 (effective 0.10 is applied by wakeStart, verified below); app wake profile mirrors active",
+      "ok": true,
+      "detail": "{\"title\":\"正在按你的叫法守听\",\"progress\":\"已学 3 句，覆盖 3 种情况\",\"gate\":\"候选阈值 0.10 + 个人相似度 ≥ 0.78\",\"feedback\":\"已记住这句「隔远一点」。现在学过 3 句、3 种情况，已开启个性化判别：之后会按你的叫法来认「Siri」。\",\"backend\":{\"active\":true,\"positives\":3,\"covered\":3,\"gate\":0.78,\"threshold\":0.15,\"profileThreshold\":0.15,\"updatedAt\":\"2026-12-28T15:08:22.584Z\"},\"tags\":[\"平常叫一声\",\"小声叫\",\"隔远一点\"]}"
+    },
+    {
+      "name": "real negative learning sample: recorder kind=negative; worker extracts + saves it; UI shows 反例 1 句 and backend message “已记住这条反例…”, positives unchanged 3, covered 3, personal stays active",
+      "ok": true,
+      "detail": "{\"rec\":{\"phase\":\"recording\",\"kind\":\"negative\",\"title\":\"正在听你说一句普通的话…\",\"hint\":\"说一句不是叫它的话，或让别人／别的设备说一声 Siri。说完点「说完了」，最长约 3.5 秒。\",\"busy\":true,\"scenarioBtnsDisabled\":0},\"p\":{\"positives\":3,\"negatives\":1,\"covered\":3,\"active\":true,\"gate\":0.78,\"negativeMax\":0.523},\"feedback\":\"已记住这条反例。现在有 1 条反例，能更稳地挡住不像你的声音。\"}"
+    },
+    {
+      "name": "real autoCollect toggle via kwsSetPersonalOptions: checkbox/state go false then true (round-trip to main + state.json), personal stays active with 3 positives; app wake profile autoCollect mirrors true",
+      "ok": true,
+      "detail": "{\"off\":\"已关闭：日常叫醒时不再继续学习。\",\"on\":\"已开启：日常叫醒并接着说指令时，会在本机继续学习你的叫法。\",\"stateAuto\":true}"
+    },
+    {
+      "name": "close settings after real learning: fresh wakeStart loads personal profile — detector diag personalActive=true, personalSamples=3, gate=candidate fields, effective threshold 0.10, profileThreshold 0.15, profileUpdatedAt == backend wake.updatedAt; feeding/unsuppressed; app wakeProfile active 3",
+      "ok": true,
+      "detail": "{\"wake\":{\"engine\":\"sherpa-onnx-kws\",\"state\":\"listening\",\"enabled\":true,\"suppressed\":false,\"feeding\":true,\"holding\":false,\"wakeStartCount\":4,\"wakeFeedCount\":45,\"framesSeen\":490,\"threshold\":0.1,\"profileThreshold\":0.15,\"personalActive\":true,\"personalSamples\":3,\"personalGateThreshold\":0.78,\"personalCandidateThreshold\":0.1,\"profileUpdatedAt\":\"2026-12-28T15:08:29.271Z\"},\"backendUpdatedAt\":\"2026-12-28T15:08:29.271Z\",\"appWakeProfile\":{\"threshold\":0.15,\"profileThreshold\":0.15,\"variantSet\":\"base\",\"variantLabel\":\"标准 18 个发音\",\"keywordsCount\":18,\"rounds\":0,\"updatedAt\":null,\"personalActive\":true,\"personalPositives\":3,\"personalCovered\":3,\"gateThreshold\":0.78,\"candidateThreshold\":0.1},\"resumeMs\":4619}"
+    },
+    {
+      "name": "real phrase “打开设置” → main top-level action=openSettings: reply “好的，设置打开了。” is shown, settings overlay opens (main) while expanded, and the reply is really synthesized/played via local TTS (GainNode 0.8) behind settings without being cut; no pendingDismiss",
+      "ok": true,
+      "detail": "{\"settings\":{\"open\":true,\"view\":\"main\"},\"lastAnswer\":\"好的，设置打开了。\",\"call\":{\"phase\":\"phrase-open\",\"volume\":0.8,\"byteLength\":121756,\"isView\":true,\"tag\":\"Uint8Array\",\"at\":1798470524508,\"result\":true,\"gain\":0.800000011920929,\"durationMs\":2536,\"visualAfter\":\"speaking\",\"previewActive\":false},\"voiceAtOpen\":{\"speaking\":false,\"speakPending\":true}}"
+    },
+    {
+      "name": "real phrase “开始新对话” → main action=newConversation: prior visible conversation is cleared and replaced by the single assistant reply “好，我们重新开始。”; no user turns or transient turns remain; settings closed; real TTS speaks the reply",
+      "ok": true,
+      "detail": "{\"answers\":[\"好，我们重新开始。\"],\"users\":[],\"siriTurns\":1,\"extras\":0,\"view\":\"idle\"}"
+    },
+    {
+      "name": "real phrase “退下”: reply “好的，我先退下。” is shown and really spoken by local TTS; while speaking the panel is NOT hidden (pendingDismiss=hide/waiting); hidden only AFTER voice playback ends (speaking=false); then renderer .is-hidden, veil inert, main getStatus.hidden=true/expanded=false; TTS audio was Uint8Array with GainNode 0.8",
+      "ok": true,
+      "detail": "{\"answerBeforeHide\":{\"visual\":\"speaking\",\"speaking\":true,\"pending\":{\"actionId\":\"hide\",\"phase\":\"waiting\"}},\"call\":{\"volume\":0.8,\"gain\":0.800000011920929,\"durationMs\":2491},\"timing\":{\"speakingSeenAt\":8299,\"hiddenAt\":10898},\"firstHidden\":{\"t\":105675,\"speaking\":false,\"voiceSpeaking\":false,\"hidden\":true,\"pending\":null,\"visual\":\"idle\",\"cls\":\"app is-hidden\"},\"mainStatus\":{\"hidden\":true,\"expanded\":false},\"lastTransition\":{\"t\":105716,\"speaking\":false,\"voiceSpeaking\":false,\"hidden\":true,\"pending\":null,\"visual\":\"idle\",\"cls\":\"app is-hidden\"}}"
+    },
+    {
+      "name": "recall after 退下 via real main wakeDetected (showOrb + expandPanel + wake): window/panel visible again (main getStatus hidden=false/expanded=true, renderer is-hidden removed, is-expanded), and the queued command “现在几点了？” is processed to a real local time answer",
+      "ok": true,
+      "detail": "{\"recallResult\":{\"expanded\":true,\"wasHidden\":true},\"recalled\":{\"status\":{\"hidden\":false,\"expanded\":true,\"launching\":false},\"v\":{\"hidden\":false,\"settingsOpen\":false,\"wakeEngineMode\":\"kws\"},\"cls\":\"app is-expanded\",\"recallMs\":101},\"lastAnswer\":\"晚上好，现在是 23 点 9 分。\"}"
+    },
+    {
+      "name": "no uncaught page errors or console errors during the entire real-Electron 2.5 flow",
+      "ok": true,
+      "detail": "{\"pageErrors\":[],\"consoleErrors\":[]}"
+    }
+  ],
+  "assertions": {
+    "baseline: real KWS enabled/unsuppressed/feeding before settings; version 2.5.0; initial TTS auto/1.0": true,
+    "real getSettings (2.5.0): 14 Edge + enumerated 3 local voices; uncalibrated personal (inactive, 0/3, 0/2, autoCollect true, candidate 0.10) + 9 scenarios; 3 phrase actions with 退下 / 设置 / 新对话 defaults": true,
+    "gear opens real 2.5 settings: sections wake/tts/phrases; wake UI is multi-scenario learning (9 cards, inactive progress), old fixed wizard absent; 3 real phrase cards loaded": true,
+    "opening settings pauses the real KWS: suppressed=true, feeding=false, holding, wakeFeedCount frozen 450ms while frames may still arrive": true,
+    "TTS draft: local mode shows real SAPI voices (Zira→Huihui), sliders 1.08×/+4Hz/80%, pitch disabled, dirty; saved still auto": true,
+    "real ttsPreview: synthesized local Huihui audio (Uint8Array >1KB) starts playing via VoiceIO.playAudio at visual=speaking; draft volume 0.8 applied to GainNode; UI shows 停止试听; draft not saved": true,
+    "real preview stop (button if still playing): VoiceIO/speaking idle, preview reset, draft retained dirty, saved untouched": true,
+    "real TTS save: 已保存 + dirty cleared + focus save; UI = backend getSettings = state.json tts = local/Huihui/1.08/+4Hz/0.8; app state mirrors volume 0.8; 14 Edge voices remain": true,
+    "saving TTS keeps KWS paused while settings stays open (suppressed/not feeding; wakeStartCount unchanged)": true,
+    "Esc clean close: veil stays expanded and not inert, layer inert/empty, focus back to gear; real KWS starts fresh wakeStart with feeding/enabled/unsuppressed and base .15/18, no personal yet": true,
+    "ordinary narration after closing: real local time answer; VoiceIO.playAudio gets Uint8Array audio with volume 0.8 + GainNode 0.8, starts at speaking; preview not active; saved local mode/volume mirrored": true,
+    "main→renderer openSettings event opens settings: saved TTS reloads (local/Huihui/1.08/+4/80%, clean), wake card still uncalibrated learning, KWS pauses again": true,
+    "real E2E recorder hook installed for learning: SAPI Siri PCM (1.495s) + weather PCM (2.737s) in renderer memory, no real microphone": true,
+    "learning step 1 (normal): real UI shows recording panel (kind positive, scenario hint, busy, all scenario buttons disabled); real worker extracts template and saves sample 1: message + 1/3 · 1/2, still inactive": true,
+    "learning step 2 (soft): real worker saves second sample → positives 2, covered 2, still inactive (needs 3 samples); backend message says 再听 1 句": true,
+    "learning step 3 (far) activates personal gating: real UI title 正在按你的叫法守听, 3 句 / 3 种, gate text 候选 0.10 + gate threshold, tags normal+soft+far; real getSettings + state.json show active, 3 positives, 3 covered, finite gate; saved wake threshold stays base 0.15 / profileThreshold 0.15 (effective 0.10 is applied by wakeStart, verified below); app wake profile mirrors active": true,
+    "real negative learning sample: recorder kind=negative; worker extracts + saves it; UI shows 反例 1 句 and backend message “已记住这条反例…”, positives unchanged 3, covered 3, personal stays active": true,
+    "real autoCollect toggle via kwsSetPersonalOptions: checkbox/state go false then true (round-trip to main + state.json), personal stays active with 3 positives; app wake profile autoCollect mirrors true": true,
+    "close settings after real learning: fresh wakeStart loads personal profile — detector diag personalActive=true, personalSamples=3, gate=candidate fields, effective threshold 0.10, profileThreshold 0.15, profileUpdatedAt == backend wake.updatedAt; feeding/unsuppressed; app wakeProfile active 3": true,
+    "real phrase “打开设置” → main top-level action=openSettings: reply “好的，设置打开了。” is shown, settings overlay opens (main) while expanded, and the reply is really synthesized/played via local TTS (GainNode 0.8) behind settings without being cut; no pendingDismiss": true,
+    "real phrase “开始新对话” → main action=newConversation: prior visible conversation is cleared and replaced by the single assistant reply “好，我们重新开始。”; no user turns or transient turns remain; settings closed; real TTS speaks the reply": true,
+    "real phrase “退下”: reply “好的，我先退下。” is shown and really spoken by local TTS; while speaking the panel is NOT hidden (pendingDismiss=hide/waiting); hidden only AFTER voice playback ends (speaking=false); then renderer .is-hidden, veil inert, main getStatus.hidden=true/expanded=false; TTS audio was Uint8Array with GainNode 0.8": true,
+    "recall after 退下 via real main wakeDetected (showOrb + expandPanel + wake): window/panel visible again (main getStatus hidden=false/expanded=true, renderer is-hidden removed, is-expanded), and the queued command “现在几点了？” is processed to a real local time answer": true,
+    "no uncaught page errors or console errors during the entire real-Electron 2.5 flow": true
+  },
+  "timings": {
+    "getSettingsBaselineMs": 3196,
+    "previewStartMs": 13162,
+    "normalNarrationStartMs": 12432,
+    "kwsResumeAfterLearningMs": 4619,
+    "recallAfterHideMs": 101
+  },
+  "pageErrors": [],
+  "consoleErrors": [],
+  "shots": [
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\settings-e2e25-lead25\\electron-01-settings-main.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\settings-e2e25-lead25\\electron-02-normal-narration.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\settings-e2e25-lead25\\electron-03-learn-recording.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\settings-e2e25-lead25\\electron-04-learn-active.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\settings-e2e25-lead25\\electron-05-after-learning-resumed.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\settings-e2e25-lead25\\electron-06-phrase-open-settings.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\settings-e2e25-lead25\\electron-07-phrase-new-conversation.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\settings-e2e25-lead25\\electron-08-recall-after-hide.png"
+  ],
+  "steps": [
+    {
+      "name": "window-loaded",
+      "atMs": 2567
+    },
+    {
+      "name": "phrase-hide-result",
+      "atMs": 106293,
+      "speakingSeenAt": 8299,
+      "hiddenAt": 10898,
+      "firstHidden": {
+        "t": 105675,
+        "speaking": false,
+        "voiceSpeaking": false,
+        "hidden": true,
+        "pending": null,
+        "visual": "idle",
+        "cls": "app is-hidden"
+      },
+      "transitionCount": 5,
+      "status": {
+        "hidden": true,
+        "expanded": false
+      }
+    }
+  ],
+  "baselineSettings": {
+    "version": "2.5.0",
+    "tts": {
+      "mode": "auto",
+      "edgeVoice": "zh-CN-XiaoxiaoNeural",
+      "localVoice": "Microsoft Huihui Desktop",
+      "rate": 0.93,
+      "pitchHz": 0,
+      "volume": 1
+    },
+    "wake": {
+      "threshold": 0.15,
+      "profileThreshold": 0.15,
+      "personal": {
+        "active": false,
+        "positives": 0,
+        "negatives": 0,
+        "coveredCount": 0,
+        "scenariosCovered": [],
+        "samples": [],
+        "gateThreshold": null,
+        "candidateThreshold": 0.1,
+        "minPositives": 3,
+        "minScenarios": 2,
+        "maxPositives": 24,
+        "intraMin": null,
+        "intraMedian": null,
+        "negativeMax": null,
+        "autoCollect": true,
+        "updatedAt": null
+      },
+      "scenarios": [
+        "normal",
+        "soft",
+        "far",
+        "fast",
+        "slow",
+        "tired",
+        "bright",
+        "noisy",
+        "walking"
+      ]
+    },
+    "phrases": [
+      {
+        "id": "hide",
+        "label": "退下 · 隐藏助手",
+        "defaults": 24,
+        "phrases": 24
+      },
+      {
+        "id": "openSettings",
+        "label": "打开 Siri 设置",
+        "defaults": 4,
+        "phrases": 4
+      },
+      {
+        "id": "newConversation",
+        "label": "开始新对话",
+        "defaults": 5,
+        "phrases": 5
+      }
+    ],
+    "hideHasTuixia": true,
+    "openHasSetting": true,
+    "newHasConversation": true,
+    "edgeVoices": 14,
+    "localVoices": [
+      "Microsoft David Desktop",
+      "Microsoft Zira Desktop",
+      "Microsoft Huihui Desktop"
+    ]
+  },
+  "savedTts": {
+    "ui": {
+      "mode": "local",
+      "edgeVoice": "zh-CN-XiaoxiaoNeural",
+      "localVoice": "Microsoft Huihui Desktop",
+      "rate": 1.08,
+      "pitchHz": 4,
+      "volume": 0.8
+    },
+    "backend": {
+      "mode": "local",
+      "edgeVoice": "zh-CN-XiaoxiaoNeural",
+      "localVoice": "Microsoft Huihui Desktop",
+      "rate": 1.08,
+      "pitchHz": 4,
+      "volume": 0.8
+    },
+    "stateFile": {
+      "mode": "local",
+      "edgeVoice": "zh-CN-XiaoxiaoNeural",
+      "localVoice": "Microsoft Huihui Desktop",
+      "rate": 1.08,
+      "pitchHz": 4,
+      "volume": 0.8
+    },
+    "voiceDiag": {
+      "mode": "local",
+      "volume": 0.8
+    }
+  },
+  "kws": {
+    "baseline": {
+      "engine": "sherpa-onnx-kws",
+      "state": "listening",
+      "enabled": true,
+      "suppressed": false,
+      "feeding": true,
+      "holding": false,
+      "wakeStartCount": 1,
+      "wakeFeedCount": 1,
+      "framesSeen": 1,
+      "threshold": 0.15,
+      "profileThreshold": 0.15,
+      "personalActive": false,
+      "personalSamples": 0,
+      "personalGateThreshold": null,
+      "personalCandidateThreshold": null,
+      "profileUpdatedAt": ""
+    },
+    "paused": {
+      "engine": "sherpa-onnx-kws",
+      "state": "listening",
+      "enabled": true,
+      "suppressed": true,
+      "feeding": false,
+      "holding": true,
+      "wakeStartCount": 1,
+      "wakeFeedCount": 37,
+      "framesSeen": 58,
+      "threshold": 0.15,
+      "profileThreshold": 0.15,
+      "personalActive": false,
+      "personalSamples": 0,
+      "personalGateThreshold": null,
+      "personalCandidateThreshold": null,
+      "profileUpdatedAt": ""
+    },
+    "afterSave": {
+      "engine": "sherpa-onnx-kws",
+      "state": "listening",
+      "enabled": true,
+      "suppressed": true,
+      "feeding": false,
+      "holding": true,
+      "wakeStartCount": 1,
+      "wakeFeedCount": 37,
+      "framesSeen": 177,
+      "threshold": 0.15,
+      "profileThreshold": 0.15,
+      "personalActive": false,
+      "personalSamples": 0,
+      "personalGateThreshold": null,
+      "personalCandidateThreshold": null,
+      "profileUpdatedAt": ""
+    },
+    "beforeEsc": {
+      "engine": "sherpa-onnx-kws",
+      "state": "listening",
+      "enabled": true,
+      "suppressed": true,
+      "feeding": false,
+      "holding": true,
+      "wakeStartCount": 1,
+      "wakeFeedCount": 37,
+      "framesSeen": 177,
+      "threshold": 0.15,
+      "profileThreshold": 0.15,
+      "personalActive": false,
+      "personalSamples": 0,
+      "personalGateThreshold": null,
+      "personalCandidateThreshold": null,
+      "profileUpdatedAt": ""
+    },
+    "resumed": {
+      "engine": "sherpa-onnx-kws",
+      "state": "listening",
+      "enabled": true,
+      "suppressed": false,
+      "feeding": true,
+      "holding": false,
+      "wakeStartCount": 2,
+      "wakeFeedCount": 39,
+      "framesSeen": 179,
+      "threshold": 0.15,
+      "profileThreshold": 0.15,
+      "personalActive": false,
+      "personalSamples": 0,
+      "personalGateThreshold": null,
+      "personalCandidateThreshold": null,
+      "profileUpdatedAt": ""
+    },
+    "afterNormal": {
+      "engine": "sherpa-onnx-kws",
+      "state": "listening",
+      "enabled": true,
+      "suppressed": false,
+      "feeding": true,
+      "holding": false,
+      "wakeStartCount": 3,
+      "wakeFeedCount": 42,
+      "framesSeen": 306,
+      "threshold": 0.15,
+      "profileThreshold": 0.15,
+      "personalActive": false,
+      "personalSamples": 0,
+      "personalGateThreshold": null,
+      "personalCandidateThreshold": null,
+      "profileUpdatedAt": ""
+    },
+    "final": {
+      "engine": "sherpa-onnx-kws",
+      "state": "listening",
+      "enabled": true,
+      "suppressed": false,
+      "feeding": true,
+      "holding": false,
+      "wakeStartCount": 4,
+      "wakeFeedCount": 45,
+      "framesSeen": 490,
+      "threshold": 0.1,
+      "profileThreshold": 0.15,
+      "personalActive": true,
+      "personalSamples": 3,
+      "personalGateThreshold": 0.78,
+      "personalCandidateThreshold": 0.1,
+      "profileUpdatedAt": "2026-12-28T15:08:29.271Z"
+    }
+  },
+  "learning": {
+    "feedback": "已记住这句「隔远一点」。现在学过 3 句、3 种情况，已开启个性化判别：之后会按你的叫法来认「Siri」。",
+    "personal": {
+      "active": true,
+      "positives": 3,
+      "negatives": 0,
+      "coveredCount": 3,
+      "scenariosCovered": [
+        "normal",
+        "soft",
+        "far"
+      ],
+      "samples": [
+        {
+          "id": "smp-627b3133-ccd8-4223-9cc0-425e43b1fe3f",
+          "kind": "positive",
+          "scenario": "normal",
+          "scenarioLabel": "平常叫一声",
+          "createdAt": "2026-12-28T15:08:16.291Z",
+          "ms": 640,
+          "source": "scene",
+          "frames": 64
+        },
+        {
+          "id": "smp-df34fc14-1686-4d87-a283-8066414f1271",
+          "kind": "positive",
+          "scenario": "soft",
+          "scenarioLabel": "小声叫",
+          "createdAt": "2026-12-28T15:08:17.386Z",
+          "ms": 640,
+          "source": "scene",
+          "frames": 64
+        },
+        {
+          "id": "smp-ab56f0b9-b4bd-413a-9b4e-3c2c5bbc74d4",
+          "kind": "positive",
+          "scenario": "far",
+          "scenarioLabel": "隔远一点",
+          "createdAt": "2026-12-28T15:08:22.584Z",
+          "ms": 640,
+          "source": "scene",
+          "frames": 64
+        }
+      ],
+      "gateThreshold": 0.78,
+      "candidateThreshold": 0.1,
+      "minPositives": 3,
+      "minScenarios": 2,
+      "maxPositives": 24,
+      "intraMin": 1,
+      "intraMedian": 1,
+      "negativeMax": null,
+      "autoCollect": true,
+      "updatedAt": "2026-12-28T15:08:22.584Z"
+    },
+    "wake": {
+      "threshold": 0.15,
+      "profileThreshold": 0.15,
+      "updatedAt": "2026-12-28T15:08:22.584Z"
+    },
+    "ui": {
+      "title": "正在按你的叫法守听",
+      "progress": 3
+    }
+  },
+  "hideAction": {
+    "answerBeforeHide": {
+      "answers": [
+        "好，我们重新开始。",
+        "好的，我先退下。"
+      ],
+      "visual": "speaking",
+      "speaking": true,
+      "pending": {
+        "actionId": "hide",
+        "phase": "waiting"
+      }
+    },
+    "hideCall": {
+      "phase": "phrase-hide",
+      "volume": 0.8,
+      "byteLength": 119622,
+      "isView": true,
+      "tag": "Uint8Array",
+      "at": 1798470549531,
+      "result": true,
+      "gain": 0.800000011920929,
+      "durationMs": 2491,
+      "visualAfter": "speaking",
+      "previewActive": false
+    },
+    "speakingSeenAt": 8299,
+    "hiddenAt": 10898,
+    "firstHidden": {
+      "t": 105675,
+      "speaking": false,
+      "voiceSpeaking": false,
+      "hidden": true,
+      "pending": null,
+      "visual": "idle",
+      "cls": "app is-hidden"
+    },
+    "transitions": [
+      {
+        "t": 94846,
+        "speaking": false,
+        "hidden": false,
+        "pending": "waiting",
+        "visual": "answering"
+      },
+      {
+        "t": 102999,
+        "speaking": true,
+        "hidden": false,
+        "pending": "waiting",
+        "visual": "speaking"
+      },
+      {
+        "t": 105495,
+        "speaking": false,
+        "hidden": false,
+        "pending": "dwell",
+        "visual": "idle"
+      },
+      {
+        "t": 105675,
+        "speaking": false,
+        "hidden": true,
+        "pending": null,
+        "visual": "idle"
+      },
+      {
+        "t": 105716,
+        "speaking": false,
+        "hidden": true,
+        "pending": null,
+        "visual": "idle"
+      }
+    ],
+    "status": {
+      "hidden": true,
+      "expanded": false
+    }
+  },
+  "finishedAt": "2026-12-28T15:09:13.638Z",
+  "durationMs": 107657,
+  "summary": {
+    "total": 24,
+    "passed": 24,
+    "failed": 0
+  }
+}

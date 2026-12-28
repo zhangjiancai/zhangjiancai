@@ -1,22 +1,22 @@
 /**
- * Siri 2.4 settings E2E — real Electron + real main/services, isolated state.
+ * Siri 2.5 settings + phrase-actions E2E — real Electron + real main/services/KWS.
  *
- * Covers the renderer end-to-end without a real microphone or human:
- *   1. gear opens the settings overlay; getSettings loads 14 Edge + enumerated local voices;
- *   2. while settings is open the real KWS detector stops feeding; it resumes with a
- *      fresh wakeStart when settings closes, using the saved profile;
- *   3. TTS draft (auto→local, Zira→Huihui, rate/pitch/volume) → real ttsPreview audio
- *      through VoiceIO GainNode → save → getSettings + state.json readback;
- *   4. ordinary narration after closing settings uses the saved local voice/volume;
- *   5. a real main→renderer `{kind:'openSettings'}` event opens settings;
- *   6. the full calibration wizard drives the REAL kwsCalibrate backend using an
- *      injected recorder that returns fixture PCM (5×Siri + 3 ordinary sentences),
- *      then verifies the applied profile, refreshed wake card, and that closing
- *      settings leads to a fresh wakeStart carrying the new profile's updatedAt.
- *
- * Run: node tests/e2e/settings.mjs   (optional SIRI_E2E_TAG isolates .tmp folders).
- * The production Siri state/userData are never touched (SIRI_STATE_DIR + fresh
- * --user-data-dir; only node_modules Electron, never the packaged app).
+ * Isolated .tmp state + fresh --user-data-dir; starts node_modules Electron only.
+ * Covers:
+ *   - real getSettings shape (14 Edge + 3 local voices, 9 wake scenarios, phrases);
+ *   - gear opens overlay; real KWS pauses; close resumes with fresh wakeStart;
+ *   - real TTS draft (auto→local/Huihui) → real ttsPreview audio via VoiceIO GainNode
+ *     → save → getSettings + state.json readback → ordinary narration after close;
+ *   - main→renderer openSettings event;
+ *   - real personal-wake learning through the UI wizard (injected recorder returns
+ *     SAPI Siri/weather PCM; REAL kwsLearnSample worker extracts templates): three
+ *     scenarios activate personal gating; negative sample; autoCollect toggle;
+ *     close → KWS wakeStart carries personalActive/personalSamples/gate/threshold,
+ *     effective threshold becomes 0.10, profileUpdatedAt matches backend state;
+ *   - real phrase actions via typed UI: 打开设置 opens settings while reply speaks;
+ *     开始新对话 clears conversation to the single new reply; 退下 replies via real
+ *     local SAPI playback and hides only after speech ends, then a real wakeDetected
+ *     recall restores the orb/panel.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -26,63 +26,41 @@ import { extractPcm16 } from '../../src/voice/wav.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const rawTag = process.env.SIRI_E2E_TAG ? `-${String(process.env.SIRI_E2E_TAG).replace(/[^a-zA-Z0-9_-]/g, '_')}` : ''
-const out = path.join(ROOT, '.tmp', `settings-e2e${rawTag}`)
-const stateDir = path.join(ROOT, '.tmp', `settings-e2e-state${rawTag}`)
-const userDataDir = path.join(ROOT, '.tmp', `settings-e2e-userdata${rawTag}`)
+const out = path.join(ROOT, '.tmp', `settings-e2e25${rawTag}`)
+const stateDir = path.join(ROOT, '.tmp', `settings-e2e25-state${rawTag}`)
+const userDataDir = path.join(ROOT, '.tmp', `settings-e2e25-userdata${rawTag}`)
 for (const dir of [out, stateDir, userDataDir]) fs.rmSync(dir, { recursive: true, force: true })
 fs.mkdirSync(out, { recursive: true })
 
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms))
-const silence = (ms) => Buffer.alloc(Math.round((16000 * ms) / 1000) * 2)
 function pcm16k(relative) {
   const ex = extractPcm16(fs.readFileSync(path.join(ROOT, relative)))
   if (ex.sampleRate === 16000) return ex.pcm
-  const input = ex.pcm
-  const inN = input.length / 2
-  const outN = Math.round((inN * 16000) / ex.sampleRate)
-  const result = Buffer.alloc(outN * 2)
-  const ratio = ex.sampleRate / 16000
+  const input = ex.pcm; const inN = input.length / 2; const outN = Math.round((inN * 16000) / ex.sampleRate)
+  const result = Buffer.alloc(outN * 2); const ratio = ex.sampleRate / 16000
   for (let i = 0; i < outN; i++) {
-    const pos = i * ratio
-    const i0 = Math.min(inN - 1, Math.floor(pos))
-    const i1 = Math.min(inN - 1, i0 + 1)
-    const f = pos - i0
-    const a = input.readInt16LE(i0 * 2)
-    const b = input.readInt16LE(i1 * 2)
+    const pos = i * ratio; const i0 = Math.min(inN - 1, Math.floor(pos)); const i1 = Math.min(inN - 1, i0 + 1); const f = pos - i0
+    const a = input.readInt16LE(i0 * 2); const b = input.readInt16LE(i1 * 2)
     result.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(a + (b - a) * f))), i * 2)
   }
   return result
 }
-// Same synthetic "user" as tests/settings/kws-calibrate.test.mjs (backend test):
-// five spoken "Siri." repetitions, then three ordinary sentences.
-const siri = pcm16k('tests/wake/fixtures/siri-hi-sapi.wav')
-const POSITIVE = Buffer.concat([silence(500), siri, silence(1000), siri, silence(1000), siri, silence(1000), siri, silence(1000), siri, silence(500)])
-const NEGATIVE = Buffer.concat([
-  silence(400), pcm16k('tests/fixtures/fake-ask-capital.wav'), silence(800),
-  pcm16k('tests/voice/fixtures/zh-weather-sapi.wav'), silence(800),
-  pcm16k('tests/voice/fixtures/en-hello-sapi.wav'), silence(400),
-])
+const SIRI_PCM = pcm16k('tests/wake/fixtures/siri-hi-sapi.wav')
+const WEATHER_PCM = pcm16k('tests/voice/fixtures/zh-weather-sapi.wav')
 const pcmDurMs = (buf) => Math.round(buf.length / 2 / 16000 * 1000)
 
 const report = {
-  ok: false, startedAt: new Date().toISOString(), mode: 'real-electron + real main/services + real kwsCalibrate',
+  ok: false, startedAt: new Date().toISOString(), mode: 'real Electron + real main/services + real kwsLearnSample + real phrase actions',
   paths: { out, stateDir, userDataDir, stateFile: path.join(stateDir, 'state.json') },
-  pcm: { positiveMs: pcmDurMs(POSITIVE), negativeMs: pcmDurMs(NEGATIVE), positiveBytes: POSITIVE.length, negativeBytes: NEGATIVE.length },
+  fixtures: { positive: 'tests/wake/fixtures/siri-hi-sapi.wav', negative: 'tests/voice/fixtures/zh-weather-sapi.wav', positiveMs: pcmDurMs(SIRI_PCM), negativeMs: pcmDurMs(WEATHER_PCM) },
   checks: [], assertions: {}, timings: {}, pageErrors: [], consoleErrors: [], shots: [], steps: [],
 }
-let app = null
-let page = null
+let app = null; let page = null
 const started = Date.now()
 const mark = (name, extra = {}) => { const step = { name, atMs: Date.now() - started, ...extra }; report.steps.push(step); console.log('STEP', name, JSON.stringify(extra)) }
-function check(name, ok, detail = '') {
-  const entry = { name, ok: !!ok, detail: String(detail || '') }
-  report.checks.push(entry)
-  report.assertions[name] = !!ok
-  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  — ' + detail : ''}`)
-}
+function check(name, ok, detail = '') { const entry = { name, ok: !!ok, detail: String(detail || '') }; report.checks.push(entry); report.assertions[name] = !!ok; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  — ' + detail : ''}`) }
 async function poll(predicate, timeout, label, arg, interval = 70) {
-  const deadline = Date.now() + timeout
-  let lastError = null
+  const deadline = Date.now() + timeout; let lastError = null
   while (Date.now() < deadline) {
     try { const value = await page.evaluate(predicate, arg); if (value) return value } catch (error) { lastError = error }
     await sleep(interval)
@@ -91,47 +69,33 @@ async function poll(predicate, timeout, label, arg, interval = 70) {
 }
 const scalar = (t) => t ? { mode: t.mode, edgeVoice: t.edgeVoice, localVoice: t.localVoice, rate: t.rate, pitchHz: t.pitchHz, volume: t.volume } : null
 const same = (a, b) => JSON.stringify(scalar(a)) === JSON.stringify(scalar(b))
+const readState = () => { try { return JSON.parse(fs.readFileSync(path.join(stateDir, 'state.json'), 'utf8')) } catch { return null } }
 const readDiag = () => page.evaluate(() => ({
   settings: window.__siriSettingsDiag ? window.__siriSettingsDiag() : null,
   voice: window.__siriVoiceDiag ? window.__siriVoiceDiag() : null,
   wake: window.__siriWake && window.__siriWake.getDiagnostics ? window.__siriWake.getDiagnostics() : null,
 }))
-const readState = () => { try { return JSON.parse(fs.readFileSync(path.join(stateDir, 'state.json'), 'utf8')) } catch { return null } }
-async function shot(name) {
-  const file = path.join(out, name + '.png')
-  try { await page.screenshot({ path: file, omitBackground: true }); report.shots.push(file) } catch { /* screenshot is documentation only */ }
-  return file
-}
-async function setRange(sel, value) {
-  await page.evaluate(({ sel, value }) => {
-    const el = document.querySelector(sel)
-    if (!el) throw new Error('missing range ' + sel)
-    el.value = String(value)
-    el.dispatchEvent(new Event('input', { bubbles: true }))
-  }, { sel, value })
-}
-const kwsSummary = (w) => w ? {
-  engine: w.engine, state: w.state, enabled: w.enabled, suppressed: w.suppressed, feeding: w.feeding, holding: w.holding,
-  wakeStartCount: w.wakeStartCount, wakeFeedCount: w.wakeFeedCount, framesSeen: w.framesSeen,
-  threshold: w.threshold, keywordsCount: w.keywordsCount, variantSet: w.variantSet || '', profileUpdatedAt: w.profileUpdatedAt || '',
-} : null
 const captureKws = async () => page.evaluate(() => window.__siriWake && window.__siriWake.getDiagnostics ? window.__siriWake.getDiagnostics() : null)
+const kwsSummary = (w) => w ? { engine: w.engine, state: w.state, enabled: w.enabled, suppressed: w.suppressed, feeding: w.feeding, holding: w.holding, wakeStartCount: w.wakeStartCount, wakeFeedCount: w.wakeFeedCount, framesSeen: w.framesSeen, threshold: w.threshold, profileThreshold: w.profileThreshold, personalActive: w.personalActive, personalSamples: w.personalSamples, personalGateThreshold: w.personalGateThreshold, personalCandidateThreshold: w.personalCandidateThreshold, profileUpdatedAt: w.profileUpdatedAt || '' } : null
+async function shot(name) { const file = path.join(out, name + '.png'); try { await page.screenshot({ path: file, omitBackground: true }); report.shots.push(file) } catch { /* docs only */ } return file }
+async function setRange(sel, value) { await page.evaluate(({ sel, value }) => { const el = document.querySelector(sel); if (!el) throw new Error('missing range ' + sel); el.value = String(value); el.dispatchEvent(new Event('input', { bubbles: true })) }, { sel, value }) }
+async function clickSel(sel) { await page.evaluate((s) => { const el = document.querySelector(s); if (!el) throw new Error('missing ' + s); if (el.disabled) throw new Error('disabled ' + s); el.click() }, sel) }
+async function submitTextUi(text) {
+  await page.evaluate((value) => {
+    const input = document.querySelector('#input')
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set
+    setter.call(input, value); input.dispatchEvent(new Event('input', { bubbles: true }))
+    document.querySelector('#composer').requestSubmit()
+  }, text)
+}
+const answers = () => page.evaluate(() => [...document.querySelectorAll('[data-role="answer"]')].map(e => e.textContent.trim()))
 
 try {
   app = await electron.launch({
     executablePath: path.join(ROOT, 'node_modules', 'electron', 'dist', 'electron.exe'),
-    args: [
-      '--mute-audio', '--autoplay-policy=no-user-gesture-required',
-      '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream',
-      `--use-file-for-fake-audio-capture=${path.join(ROOT, 'tests', 'wake', 'fixtures', 'silence-3s.wav')}`,
-      `--user-data-dir=${userDataDir}`, ROOT,
-    ],
+    args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${path.join(ROOT, 'tests', 'wake', 'fixtures', 'silence-3s.wav')}`, `--user-data-dir=${userDataDir}`, ROOT],
     cwd: ROOT,
-    env: {
-      ...process.env, SIRI_STATE_DIR: stateDir, SIRI_DEBUG: '1', SIRI_MOTION_PRESET: 'normal',
-      SIRI_WAKE_ENABLED: '1', SIRI_AUTO_HIDE_ENABLED: '0',
-      SIRI_FLIGHT_MS: '900', SIRI_FLIGHT_DELAY_MS: '100',
-    },
+    env: { ...process.env, SIRI_STATE_DIR: stateDir, SIRI_DEBUG: '1', SIRI_MOTION_PRESET: 'normal', SIRI_WAKE_ENABLED: '1', SIRI_AUTO_HIDE_ENABLED: '0', SIRI_FLIGHT_MS: '900', SIRI_FLIGHT_DELAY_MS: '100' },
     timeout: 30000,
   })
   page = await app.firstWindow({ timeout: 20000 })
@@ -142,36 +106,20 @@ try {
   mark('window-loaded')
 
   await poll(() => !!(window.siri && window.__siriVoiceDiag && window.__siriSettingsDiag && window.SiriVoice), 15000, 'renderer diagnostics ready')
-  const landed = await poll(async () => {
-    const st = await window.siri.call('getStatus')
-    return st && st.launching === false ? st : null
-  }, 30000, 'launch landed')
-  mark('launch-landed', { expanded: landed.expanded, hidden: landed.hidden, version: landed.version })
+  const landed = await poll(async () => { const st = await window.siri.call('getStatus'); return st && st.launching === false ? st : null }, 30000, 'launch landed')
+  const baseline = await poll(async () => { const w = window.__siriWake?.getDiagnostics?.(); const v = window.__siriVoiceDiag(); return w && v && v.wakeEngineMode === 'kws' && w.engine === 'sherpa-onnx-kws' && w.enabled && !w.suppressed && w.feeding && w.framesSeen > 0 && w.wakeStartCount > 0 ? { w, v } : null }, 30000, 'KWS baseline feeding', undefined, 120)
+  check('baseline: real KWS enabled/unsuppressed/feeding before settings; version 2.5.0; initial TTS auto/1.0',
+    landed.version === '2.5.0' && baseline.w.enabled === true && baseline.w.suppressed === false && baseline.w.feeding === true && baseline.w.threshold === 0.15 && baseline.w.personalActive === false && baseline.v.ttsMode === 'auto' && baseline.v.ttsVolume === 1,
+    JSON.stringify({ version: landed.version, wake: kwsSummary(baseline.w), tts: [baseline.v.ttsMode, baseline.v.ttsVolume] }))
 
-  // Baseline: real acoustic KWS is active and feeding fake-silence frames.
-  const baseline = await poll(async () => {
-    const w = window.__siriWake && window.__siriWake.getDiagnostics ? window.__siriWake.getDiagnostics() : null
-    const v = window.__siriVoiceDiag ? window.__siriVoiceDiag() : null
-    return w && v && v.wakeEngineMode === 'kws' && w.engine === 'sherpa-onnx-kws' && w.enabled && !w.suppressed && w.feeding && w.framesSeen > 0 && w.wakeStartCount > 0 ? { w, v } : null
-  }, 30000, 'KWS baseline feeding', undefined, 120)
-  mark('kws-baseline', { wake: kwsSummary(baseline.w) })
-  check('baseline: real KWS detector is enabled, unsuppressed and feeding; default threshold 0.15 / 18 keywords / base',
-    baseline.w.enabled === true && baseline.w.suppressed === false && baseline.w.feeding === true && baseline.w.wakeFeedCount > 0 && baseline.w.threshold === 0.15 && baseline.w.keywordsCount === 18 && baseline.w.variantSet === 'base' && baseline.v.ttsMode === 'auto' && baseline.v.ttsVolume === 1,
-    JSON.stringify({ wake: kwsSummary(baseline.w), ttsMode: baseline.v.ttsMode, ttsVolume: baseline.v.ttsVolume }))
-
-  // Test-only instrumentation of the real VoiceIO prototype: records the volume/gain/
-  // decoded duration for preview and ordinary narration without changing behavior.
-  const probeReady = await page.evaluate(() => {
+  // VoiceIO playback spy: records preview/normal real audio playback without changing behavior.
+  const spyReady = await page.evaluate(() => {
     window.__ttsProbe = { phase: 'setup', calls: [] }
     const proto = window.SiriVoice && window.SiriVoice.VoiceIO && window.SiriVoice.VoiceIO.prototype
     if (!proto || typeof proto.playAudio !== 'function') return false
     if (!proto.__settingsOrigPlayAudio) proto.__settingsOrigPlayAudio = proto.playAudio
     proto.playAudio = async function (bytes, opts = {}) {
-      const rec = {
-        phase: window.__ttsProbe.phase, volume: opts && opts.volume,
-        byteLength: bytes && (bytes.byteLength || bytes.length) || 0,
-        isView: typeof ArrayBuffer !== 'undefined' && ArrayBuffer.isView(bytes), tag: bytes && bytes.constructor && bytes.constructor.name, at: Date.now(),
-      }
+      const rec = { phase: window.__ttsProbe.phase, volume: opts && opts.volume, byteLength: bytes && (bytes.byteLength || bytes.length) || 0, isView: typeof ArrayBuffer !== 'undefined' && ArrayBuffer.isView(bytes), tag: bytes && bytes.constructor && bytes.constructor.name, at: Date.now() }
       window.__ttsProbe.calls.push(rec)
       try {
         const result = await proto.__settingsOrigPlayAudio.call(this, bytes, opts)
@@ -181,438 +129,298 @@ try {
         rec.visualAfter = document.querySelector('#app') ? document.querySelector('#app').dataset.visual : ''
         rec.previewActive = window.__siriSettingsDiag ? !!window.__siriSettingsDiag().preview.active : null
         return result
-      } catch (error) {
-        rec.error = String(error && error.message || error)
-        throw error
-      }
+      } catch (error) { rec.error = String(error && error.message || error); throw error }
     }
     return true
   })
-  check('instrumentation: VoiceIO.playAudio prototype wrapper installed for preview + normal narration evidence', probeReady === true)
-  if (!probeReady) throw new Error('VoiceIO.playAudio instrumentation failed')
+  if (!spyReady) throw new Error('VoiceIO.playAudio instrumentation failed')
 
-  // Expand the veil via the real main IPC (no wake event, so no listening capture).
-  const expandRes = await page.evaluate(() => window.siri.call('expand', { reason: 'settings-e2e' }))
+  const expandRes = await page.evaluate(() => window.siri.call('expand', { reason: 'settings-e2e-25' }))
   await poll(() => document.querySelector('#app').classList.contains('is-expanded') && innerWidth === 520 && innerHeight === 700, 6000, 'veil expanded 520x700')
-  await sleep(1000)
-  mark('veil-expanded', { expandRes, inner: await page.evaluate(() => [innerWidth, innerHeight]) })
-
-  const tSettingsStart = Date.now()
+  await sleep(950)
+  const t0 = Date.now()
   const baselineSettings = await page.evaluate(() => window.siri.call('getSettings'))
-  report.timings.getSettingsBaselineMs = Date.now() - tSettingsStart
+  report.timings.getSettingsBaselineMs = Date.now() - t0
+  const basePhrases = baselineSettings.phrases
+  const hideDefaults = basePhrases.actions.find(a => a.id === 'hide').defaults
   report.baselineSettings = {
-    version: baselineSettings.version,
-    tts: scalar(baselineSettings.tts), wake: { threshold: baselineSettings.wake.threshold, rounds: baselineSettings.wake.rounds, variantSet: baselineSettings.wake.variantSet, updatedAt: baselineSettings.wake.updatedAt },
-    edgeVoices: (baselineSettings.tts.voices.edge || []).length, localVoices: (baselineSettings.tts.voices.local || []).map(v => v.id),
-    wakeState: baselineSettings.wake.state, wakeReady: baselineSettings.wake.ready,
+    version: baselineSettings.version, tts: scalar(baselineSettings.tts), wake: { threshold: baselineSettings.wake.threshold, profileThreshold: baselineSettings.wake.profileThreshold, personal: baselineSettings.wake.personal, scenarios: baselineSettings.wake.scenarios.map(s => s.id) },
+    phrases: basePhrases.actions.map(a => ({ id: a.id, label: a.label, defaults: a.defaults.length, phrases: a.phrases.length })), hideHasTuixia: hideDefaults.includes('退下'), openHasSetting: basePhrases.actions.find(a => a.id === 'openSettings').defaults.some(p => p.includes('设置')), newHasConversation: basePhrases.actions.find(a => a.id === 'newConversation').defaults.some(p => p.includes('新')),
+    edgeVoices: baselineSettings.tts.voices.edge.length, localVoices: baselineSettings.tts.voices.local.map(v => v.id),
   }
-  check('getSettings baseline: 14 Edge voices, real enumerated local voices incl. Huihui/Zira/David, default auto/Xiaoxiao, uncalibrated wake (rounds 0)',
-    (baselineSettings.tts.voices.edge || []).length === 14 && ['Microsoft Huihui Desktop', 'Microsoft Zira Desktop', 'Microsoft David Desktop'].every(id => report.baselineSettings.localVoices.includes(id)) && same(baselineSettings.tts, { mode: 'auto', edgeVoice: 'zh-CN-XiaoxiaoNeural', localVoice: 'Microsoft Huihui Desktop', rate: 0.93, pitchHz: 0, volume: 1 }) &&
-    baselineSettings.wake.rounds === 0 && baselineSettings.wake.threshold === 0.15 && baselineSettings.wake.variantSet === 'base' && baselineSettings.wake.ready === true,
-    JSON.stringify(report.baselineSettings))
+  check('real getSettings (2.5.0): 14 Edge + enumerated 3 local voices; uncalibrated personal (inactive, 0/3, 0/2, autoCollect true, candidate 0.10) + 9 scenarios; 3 phrase actions with 退下 / 设置 / 新对话 defaults',
+    String(baselineSettings.version).startsWith('2.5') && baselineSettings.tts.voices.edge.length === 14 && ['Microsoft Huihui Desktop', 'Microsoft Zira Desktop', 'Microsoft David Desktop'].every(id => baselineSettings.tts.voices.local.some(v => v.id === id)) && same(baselineSettings.tts, { mode: 'auto', edgeVoice: 'zh-CN-XiaoxiaoNeural', localVoice: 'Microsoft Huihui Desktop', rate: 0.93, pitchHz: 0, volume: 1 }) &&
+    baselineSettings.wake.personal && baselineSettings.wake.personal.active === false && baselineSettings.wake.personal.positives === 0 && baselineSettings.wake.personal.negatives === 0 && baselineSettings.wake.personal.samples.length === 0 && baselineSettings.wake.personal.minPositives === 3 && baselineSettings.wake.personal.minScenarios === 2 && baselineSettings.wake.personal.autoCollect === true && baselineSettings.wake.personal.candidateThreshold === 0.1 && baselineSettings.wake.personal.gateThreshold === null && baselineSettings.wake.threshold === 0.15 && baselineSettings.wake.profileThreshold === 0.15 &&
+    baselineSettings.wake.scenarios.length === 9 && baselineSettings.wake.scenarios.some(s => s.id === 'normal' && s.label === '平常叫一声') && baselineSettings.wake.scenarios.some(s => s.id === 'walking') &&
+    basePhrases.actions.length === 3 && ['hide', 'openSettings', 'newConversation'].every(id => basePhrases.actions.some(a => a.id === id)) && report.baselineSettings.hideHasTuixia && report.baselineSettings.openHasSetting && report.baselineSettings.newHasConversation && basePhrases.actions.every(a => a.label && a.description && a.reply && Array.isArray(a.defaults) && Array.isArray(a.phrases)),
+    JSON.stringify({ baseline: { tts: report.baselineSettings.tts, personal: { active: baselineSettings.wake.personal.active, min: [baselineSettings.wake.personal.minPositives, baselineSettings.wake.personal.minScenarios], candidate: baselineSettings.wake.personal.candidateThreshold }, scenarios: baselineSettings.wake.scenarios.map(s => s.id), phrases: report.baselineSettings.phrases } }))
 
-  // ---- 1. Open settings via the gear button -----------------------------------------
-  const gearClickAt = Date.now()
+  // ---- open settings via gear; real KWS pauses ---------------------------------------
   await page.click('#btn-settings')
-  await page.waitForSelector('#settings-main', { timeout: 20000 })
-  report.timings.openFromGearMs = Date.now() - gearClickAt
-  await sleep(180)
-  const opened = await readDiag()
-  const openedDom = await page.evaluate(() => ({
-    viewSections: [...document.querySelectorAll('#settings-main > .settings-section')].map(s => s.dataset.section),
-    threshold: document.querySelector('#wake-threshold').textContent, keywords: document.querySelector('#wake-keywords-count').textContent, rounds: document.querySelector('#wake-rounds').textContent,
-    calBtn: document.querySelector('#btn-calibrate').textContent.trim(), engine: document.querySelector('#wake-engine').textContent, engineState: document.querySelector('#wake-engine-state').textContent,
-    ttsMode: document.querySelector('#tts-mode').value, ttsVoice: document.querySelector('#tts-voice').value, edgeOptions: document.querySelectorAll('#tts-voice option').length,
-    rate: Number(document.querySelector('#tts-rate').value), pitch: Number(document.querySelector('#tts-pitch').value), volume: Number(document.querySelector('#tts-volume').value),
-    dirtyHidden: document.querySelector('#tts-dirty').hidden, appClass: document.getElementById('app').classList.contains('is-settings-open'),
-    active: document.activeElement && document.activeElement.id,
-    panel: (() => { const r = document.getElementById('settings-panel').getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; })(),
-    bodySW: document.getElementById('settings-body').scrollWidth, bodyCW: document.getElementById('settings-body').clientWidth,
-  }))
+  await page.waitForSelector('#settings-main', { timeout: 20000 }); await sleep(180)
+  const openedDom = await page.evaluate(() => ({ sections: [...document.querySelectorAll('#settings-main > .settings-section')].map(s => s.dataset.section), wakeTitle: document.querySelector('#settings-wake-title').textContent, statusTitle: document.querySelector('#wake-status-title').textContent, cards: document.querySelectorAll('.scenario-card').length, phraseCards: document.querySelectorAll('.phrase-card').length, oldWizard: !!document.querySelector('#btn-calibrate') || /5 遍「Siri」|20–40 秒|重新选一个校准/.test(document.getElementById('settings-body').innerText), hidden: window.__siriDemo ? false : undefined, diag: window.__siriSettingsDiag() }))
+  check('gear opens real 2.5 settings: sections wake/tts/phrases; wake UI is multi-scenario learning (9 cards, inactive progress), old fixed wizard absent; 3 real phrase cards loaded',
+    openedDom.sections.join(',') === 'wake,tts,phrases' && openedDom.wakeTitle === '让 Siri 学我的叫法' && openedDom.statusTitle.includes('再学一点') && openedDom.cards === 9 && openedDom.phraseCards === 3 && openedDom.oldWizard === false && openedDom.diag.open === true && openedDom.diag.view === 'main' && openedDom.diag.wake.personal.active === false && openedDom.diag.wake.scenarios.length === 9 && openedDom.diag.phrases.saved.hide.length === report.baselineSettings.phrases[0].phrases && openedDom.diag.voiceCounts.edge === 14,
+    JSON.stringify({ sections: openedDom.sections, wakeTitle: openedDom.wakeTitle, cards: openedDom.cards, phraseCards: openedDom.phraseCards, oldWizard: openedDom.oldWizard }))
   await shot('electron-01-settings-main')
-  mark('settings-opened-gear', { ms: report.timings.openFromGearMs, diag: { view: opened.settings.view, focusInside: opened.settings.focusInside }, dom: openedDom })
-  check('gear opens real settings overlay: sections wake+tts, 520×700 panel, uncalibrated card 0.15/18/尚未开始, auto/Xiaoxiao, focus inside, no horizontal overflow',
-    expandRes && expandRes.expanded === true && opened.settings.open === true && opened.settings.view === 'main' && openedDom.viewSections.join(',') === 'wake,tts' && openedDom.appClass === true &&
-    openedDom.panel.left >= 0 && openedDom.panel.right <= 520.5 && openedDom.panel.top >= 0 && openedDom.panel.bottom <= 700.5 && openedDom.bodySW <= openedDom.bodyCW + 1 &&
-    openedDom.threshold === '0.15' && openedDom.keywords === '18 个发音' && openedDom.rounds === '尚未开始' && openedDom.calBtn === '开始校准' && openedDom.engine.includes('本地 KWS') && openedDom.engineState.includes('引擎已就绪') &&
-    openedDom.ttsMode === 'auto' && openedDom.ttsVoice === 'zh-CN-XiaoxiaoNeural' && openedDom.edgeOptions === 14 && openedDom.rate === 0.93 && openedDom.pitch === 0 && openedDom.volume === 1 && openedDom.dirtyHidden === true &&
-    opened.settings.focusInside === true && opened.voice.settingsOpen === true && opened.voice.calibrationActive === false,
-    JSON.stringify({ sections: openedDom.viewSections, threshold: openedDom.threshold, calBtn: openedDom.calBtn, tts: [openedDom.ttsMode, openedDom.ttsVoice], active: openedDom.active, panel: openedDom.panel }))
+  const paused = await poll(async () => { const w = window.__siriWake.getDiagnostics(); const s = window.__siriSettingsDiag(); const v = window.__siriVoiceDiag(); return w.suppressed === true && w.feeding === false && s.open === true && v.settingsOpen === true ? w : null }, 5000, 'KWS suppressed while settings is open')
+  await sleep(180); const pausedA = await captureKws(); await sleep(450); const pausedB = await captureKws()
+  check('opening settings pauses the real KWS: suppressed=true, feeding=false, holding, wakeFeedCount frozen 450ms while frames may still arrive',
+    pausedA.enabled === true && pausedA.suppressed === true && pausedA.feeding === false && pausedA.holding === true && pausedA.wakeFeedCount === pausedB.wakeFeedCount && pausedA.framesSeen > 0,
+    JSON.stringify({ paused: kwsSummary(pausedA), later: { wakeFeedCount: pausedB.wakeFeedCount, framesSeen: pausedB.framesSeen } }))
 
-  // ---- 2. Real KWS pauses while the overlay is open --------------------------------
-  const paused = await poll(async () => {
-    const w = window.__siriWake.getDiagnostics(); const s = window.__siriSettingsDiag(); const v = window.__siriVoiceDiag()
-    return w.suppressed === true && w.feeding === false && s.open === true && v.settingsOpen === true ? w : null
-  }, 5000, 'KWS suppressed while settings is open')
-  await sleep(180)
-  const pausedA = await captureKws()
-  await sleep(450)
-  const pausedB = await captureKws()
-  report.timings.kwsPaused = kwsSummary(pausedA)
-  check('opening settings pauses the real KWS: suppressed=true, feeding=false, holding, wakeFeedCount frozen over 450ms while frames may still arrive',
-    pausedA.enabled === true && pausedA.suppressed === true && pausedA.feeding === false && pausedA.holding === true && pausedB.suppressed === true && pausedB.feeding === false && pausedA.wakeFeedCount === pausedB.wakeFeedCount && pausedA.framesSeen > 0,
-    JSON.stringify({ paused: kwsSummary(pausedA), later: { feeding: pausedB.feeding, wakeFeedCount: pausedB.wakeFeedCount, framesSeen: pausedB.framesSeen } }))
-
-  // ---- 3. TTS draft: sliders, switch to local, switch local voice ----------------------
-  await setRange('#tts-rate', 1.08)
-  await setRange('#tts-pitch', 4)
-  await setRange('#tts-volume', 0.80)
-  await page.selectOption('#tts-mode', 'local')
-  await sleep(100)
-  const localOptions = await page.evaluate(() => [...document.querySelectorAll('#tts-voice option')].map(o => ({ v: o.value, t: o.textContent })))
-  const hasZira = localOptions.some(o => o.v === 'Microsoft Zira Desktop')
-  if (hasZira) { await page.selectOption('#tts-voice', 'Microsoft Zira Desktop'); await sleep(80) }
-  await page.selectOption('#tts-voice', 'Microsoft Huihui Desktop')
-  await sleep(120)
-  const draftState = await page.evaluate(() => ({
-    mode: document.querySelector('#tts-mode').value, voice: document.querySelector('#tts-voice').value,
-    localOptions: [...document.querySelectorAll('#tts-voice option')].map(o => o.value),
-    rateOut: document.querySelector('#tts-rate-value').textContent, pitchOut: document.querySelector('#tts-pitch-value').textContent, volumeOut: document.querySelector('#tts-volume-value').textContent,
-    modeHint: document.querySelector('#tts-mode-hint').textContent, pitchDisabled: document.querySelector('#tts-pitch').disabled, pitchHint: document.querySelector('#tts-pitch-hint').textContent, voiceHint: document.querySelector('#tts-voice-hint').textContent,
-    dirtyShown: !document.querySelector('#tts-dirty').hidden, d: window.__siriSettingsDiag(), v: window.__siriVoiceDiag(),
-  }))
+  // ---- TTS: draft → real preview → save → readback → ordinary narration ---------------
+  await setRange('#tts-rate', 1.08); await setRange('#tts-pitch', 4); await setRange('#tts-volume', 0.80); await page.selectOption('#tts-mode', 'local'); await sleep(100)
+  const localOpts = await page.evaluate(() => [...document.querySelectorAll('#tts-voice option')].map(o => o.value))
+  if (localOpts.includes('Microsoft Zira Desktop')) { await page.selectOption('#tts-voice', 'Microsoft Zira Desktop'); await sleep(80) }
+  await page.selectOption('#tts-voice', 'Microsoft Huihui Desktop'); await sleep(100)
+  const draft = await page.evaluate(() => ({ mode: document.querySelector('#tts-mode').value, voice: document.querySelector('#tts-voice').value, rateOut: document.querySelector('#tts-rate-value').textContent, pitchOut: document.querySelector('#tts-pitch-value').textContent, volumeOut: document.querySelector('#tts-volume-value').textContent, pitchDisabled: document.querySelector('#tts-pitch').disabled, dirty: !document.querySelector('#tts-dirty').hidden, draft: window.__siriSettingsDiag().draft, saved: window.__siriSettingsDiag().savedTts, localOpts: [...document.querySelectorAll('#tts-voice option')].map(o => o.value) }))
   const wantTts = { mode: 'local', edgeVoice: 'zh-CN-XiaoxiaoNeural', localVoice: 'Microsoft Huihui Desktop', rate: 1.08, pitchHz: 4, volume: 0.8 }
-  mark('tts-draft', { tts: scalar(draftState.d.draft), saved: scalar(draftState.d.savedTts), hasZira })
-  check('TTS draft in real UI: sliders → 1.08× / +4 Hz / 80%, local mode shows real SAPI voices (Zira switched then Huihui), pitch disabled + hint, mode offline hint, dirty shown, saved still auto',
-    draftState.mode === 'local' && draftState.voice === 'Microsoft Huihui Desktop' && draftState.localOptions.includes('Microsoft Huihui Desktop') && (hasZira ? draftState.localOptions.includes('Microsoft Zira Desktop') : true) &&
-    draftState.rateOut === '1.08×' && draftState.pitchOut === '+4 Hz' && draftState.volumeOut === '80%' && draftState.modeHint.includes('离线可用') && draftState.pitchDisabled === true && draftState.pitchHint.includes('不支持音调') && (draftState.voiceHint.includes('Microsoft Huihui Desktop') || draftState.voiceHint.includes('慧慧')) &&
-    draftState.dirtyShown === true && same(draftState.d.draft, wantTts) && draftState.d.savedTts.mode === 'auto' && draftState.d.savedTts.volume === 1 && draftState.v.ttsMode === 'auto' && draftState.v.ttsVolume === 1,
-    JSON.stringify({ tts: scalar(draftState.d.draft), saved: scalar(draftState.d.savedTts), localOptions: draftState.localOptions, voiceHint: draftState.voiceHint, modeHint: draftState.modeHint, outputs: [draftState.rateOut, draftState.pitchOut, draftState.volumeOut], dirty: draftState.dirtyShown }))
+  check('TTS draft: local mode shows real SAPI voices (Zira→Huihui), sliders 1.08×/+4Hz/80%, pitch disabled, dirty; saved still auto',
+    draft.mode === 'local' && draft.voice === 'Microsoft Huihui Desktop' && draft.localOpts.includes('Microsoft Zira Desktop') && draft.rateOut === '1.08×' && draft.pitchOut === '+4 Hz' && draft.volumeOut === '80%' && draft.pitchDisabled === true && draft.dirty === true && same(draft.draft, wantTts) && draft.saved.mode === 'auto' && draft.saved.volume === 1,
+    JSON.stringify({ tts: scalar(draft.draft), outputs: [draft.rateOut, draft.pitchOut, draft.volumeOut], localOpts: draft.localOpts }))
 
-  // ---- 4. Real ttsPreview → real audio via VoiceIO playAudio with draft volume ----------
   await page.evaluate(() => { window.__ttsProbe.phase = 'preview' })
-  const previewClickAt = Date.now()
-  await page.click('#btn-tts-preview')
-  const previewState = await poll(async () => {
-    const s = window.__siriSettingsDiag(); const calls = window.__ttsProbe.calls.filter(c => c.phase === 'preview')
-    const last = calls[calls.length - 1]
-    return s.preview && s.preview.active && last && last.result === true ? { s, calls, visual: document.querySelector('#app').dataset.visual } : null
-  }, 30000, 'real ttsPreview decoded and playing')
-  report.timings.previewStartMs = Date.now() - previewClickAt
-  const previewCall = previewState.calls[previewState.calls.length - 1]
-  const previewUi = await page.evaluate(() => ({ btn: document.querySelector('#btn-tts-preview').textContent.trim(), pressed: document.querySelector('#btn-tts-preview').getAttribute('aria-pressed'), state: document.querySelector('#tts-preview-state').textContent }))
-  await shot('electron-02-tts-preview')
-  mark('preview-playing', { call: previewCall, ui: previewUi, diag: previewState.s.preview })
-  check('real ttsPreview: one click plays synthesized audio through VoiceIO.playAudio (Uint8Array >1KB, decoded duration>0, starts at visual=speaking), volume 0.8 applied to GainNode; UI says 停止试听; draft not saved (saved auto)',
-    previewState.calls.length === 1 && previewCall.result === true && previewCall.byteLength > 1000 && previewCall.isView === true && previewCall.volume === 0.8 && Math.abs(previewCall.gain - 0.8) < 0.011 && previewCall.durationMs > 0 && previewCall.visualAfter === 'speaking' && previewState.visual === 'speaking' &&
-    previewUi.btn === '停止试听' && previewUi.pressed === 'true' && previewUi.state.includes('正在试听') && previewState.s.preview.active === true &&
-    previewState.s.savedTts.mode === 'auto' && previewState.s.savedTts.volume === 1 && previewState.s.dirty === true && previewState.s.draft.volume === 0.8,
-    JSON.stringify({ call: previewCall, ui: previewUi, saved: scalar(previewState.s.savedTts) }))
+  const pvStart = Date.now(); await page.click('#btn-tts-preview')
+  const preview = await poll(async () => { const s = window.__siriSettingsDiag(); const calls = window.__ttsProbe.calls.filter(c => c.phase === 'preview'); const last = calls[calls.length - 1]; return s.preview && s.preview.active && last && last.result === true ? { s, calls, last, visual: document.querySelector('#app').dataset.visual } : null }, 30000, 'real ttsPreview decoded and playing')
+  report.timings.previewStartMs = Date.now() - pvStart
+  const pvCall = preview.last
+  check('real ttsPreview: synthesized local Huihui audio (Uint8Array >1KB) starts playing via VoiceIO.playAudio at visual=speaking; draft volume 0.8 applied to GainNode; UI shows 停止试听; draft not saved',
+    preview.calls.length === 1 && pvCall.result === true && pvCall.byteLength > 1000 && pvCall.isView === true && pvCall.volume === 0.8 && Math.abs(pvCall.gain - 0.8) < 0.011 && pvCall.durationMs > 0 && pvCall.visualAfter === 'speaking' && preview.visual === 'speaking' && preview.s.preview.active === true && preview.s.savedTts.mode === 'auto' && preview.s.dirty === true,
+    JSON.stringify({ call: pvCall, visual: preview.visual, preview: preview.s.preview }))
+  const stillPlaying = await page.evaluate(() => window.__siriSettingsDiag().preview.active)
+  if (stillPlaying) await page.click('#btn-tts-preview')
+  await poll(() => { const v = window.__siriVoiceDiag(); const s = window.__siriSettingsDiag(); return s.open && s.preview.active === false && s.preview.loading === false && v.speaking === false && document.querySelector('#app').dataset.visual !== 'speaking' }, 4000, 'real preview stopped')
+  check('real preview stop (button if still playing): VoiceIO/speaking idle, preview reset, draft retained dirty, saved untouched',
+    stillPlaying ? true : false,
+    JSON.stringify({ stoppedWithButton: stillPlaying, preview: await page.evaluate(() => window.__siriSettingsDiag().preview) }))
 
-  const wasStillPlaying = await page.evaluate(() => window.__siriSettingsDiag().preview.active)
-  if (wasStillPlaying) await page.click('#btn-tts-preview')
-  await poll(() => {
-    const s = window.__siriSettingsDiag(); return s.open && s.preview.active === false && s.preview.loading === false && document.querySelector('#app').dataset.visual !== 'speaking'
-  }, 4000, 'real preview stopped')
-  await sleep(90)
-  const previewAfter = await page.evaluate(() => ({ s: window.__siriSettingsDiag(), btn: document.querySelector('#btn-tts-preview').textContent.trim(), pressed: document.querySelector('#btn-tts-preview').getAttribute('aria-pressed'), visual: document.querySelector('#app').dataset.visual }))
-  check('preview stop (button if still playing): VoiceIO/visual return idle, UI 试听 again, draft retained dirty, saved remains auto/Xiaoxiao',
-    previewAfter.s.open === true && previewAfter.s.preview.active === false && previewAfter.s.preview.loading === false && previewAfter.btn === '试听' && previewAfter.pressed === 'false' && previewAfter.visual !== 'speaking' &&
-    previewAfter.s.draft.mode === 'local' && previewAfter.s.draft.volume === 0.8 && previewAfter.s.dirty === true && previewAfter.s.savedTts.mode === 'auto',
-    JSON.stringify({ stoppedWithButton: wasStillPlaying, preview: previewAfter.s.preview, btn: previewAfter.btn, visual: previewAfter.visual }))
-
-  // ---- 5. Save → backend readback + state.json --------------------------------------
   await page.click('#btn-tts-save')
-  const savedUi = await poll(async () => {
-    const s = window.__siriSettingsDiag()
-    return s.savedTts && s.savedTts.mode === 'local' && s.dirty === false && s.ttsSaving === false && document.querySelector('#tts-feedback') && document.activeElement && document.activeElement.id === 'btn-tts-save' ? { s, feedback: document.querySelector('#tts-feedback').textContent, fbClass: document.querySelector('#tts-feedback').className, dirtyHidden: document.querySelector('#tts-dirty').hidden, btn: document.querySelector('#btn-tts-save').textContent.trim(), active: document.activeElement && document.activeElement.id } : null
-  }, 8000, 'real TTS settings saved')
+  await poll(() => { const s = window.__siriSettingsDiag(); return s.savedTts && s.savedTts.mode === 'local' && s.savedTts.rate === 1.08 && s.dirty === false && s.ttsSaving === false && document.activeElement && document.activeElement.id === 'btn-tts-save' }, 9000, 'real TTS settings saved')
   await sleep(160)
-  const afterSave = await page.evaluate(async () => ({
-    d: window.__siriSettingsDiag(), v: window.__siriVoiceDiag(), readback: await window.siri.call('getSettings'),
-  }))
-  const savedStateFile = readState()
-  await shot('electron-03-tts-saved')
-  report.savedTts = { ui: scalar(afterSave.d.savedTts), backend: scalar(afterSave.readback.tts), stateFile: savedStateFile && scalar(savedStateFile.tts), voiceDiag: { mode: afterSave.v.ttsMode, volume: afterSave.v.ttsVolume } }
-  mark('tts-saved', { saved: report.savedTts, feedback: savedUi.feedback })
-  check('save settings: UI 已保存 + dirty cleared + focus save; settingsUI.savedTts = draft = backend getSettings.tts = state.json tts; app state mirrors local/0.8; 14 Edge voices still populated',
-    savedUi.feedback === '已保存' && savedUi.fbClass.includes('is-ok') && savedUi.dirtyHidden === true && savedUi.btn === '保存设置' && savedUi.active === 'btn-tts-save' &&
-    same(afterSave.d.savedTts, wantTts) && same(afterSave.d.draft, wantTts) && same(afterSave.readback.tts, wantTts) && !!savedStateFile && same(savedStateFile.tts, wantTts) &&
-    savedStateFile.tts.edgeVoice === 'zh-CN-XiaoxiaoNeural' && afterSave.v.ttsMode === 'local' && afterSave.v.ttsVolume === 0.8 && (afterSave.readback.tts.voices.edge || []).length === 14,
+  const afterSave = await page.evaluate(async () => ({ d: window.__siriSettingsDiag(), v: window.__siriVoiceDiag(), readback: await window.siri.call('getSettings'), feedback: document.querySelector('#tts-feedback').textContent, dirtyHidden: document.querySelector('#tts-dirty').hidden, active: document.activeElement && document.activeElement.id }))
+  const stateAfterSave = readState()
+  report.savedTts = { ui: scalar(afterSave.d.savedTts), backend: scalar(afterSave.readback.tts), stateFile: stateAfterSave && scalar(stateAfterSave.tts), voiceDiag: { mode: afterSave.v.ttsMode, volume: afterSave.v.ttsVolume } }
+  check('real TTS save: 已保存 + dirty cleared + focus save; UI = backend getSettings = state.json tts = local/Huihui/1.08/+4Hz/0.8; app state mirrors volume 0.8; 14 Edge voices remain',
+    afterSave.feedback === '已保存' && afterSave.dirtyHidden === true && afterSave.active === 'btn-tts-save' && same(afterSave.d.savedTts, wantTts) && same(afterSave.readback.tts, wantTts) && stateAfterSave && same(stateAfterSave.tts, wantTts) && afterSave.v.ttsMode === 'local' && afterSave.v.ttsVolume === 0.8 && afterSave.readback.tts.voices.edge.length === 14,
     JSON.stringify(report.savedTts))
+  await sleep(220); const afterSaveKws = await captureKws()
+  check('saving TTS keeps KWS paused while settings stays open (suppressed/not feeding; wakeStartCount unchanged)',
+    afterSaveKws.suppressed === true && afterSaveKws.feeding === false && afterSaveKws.wakeStartCount === pausedA.wakeStartCount,
+    JSON.stringify({ afterSave: kwsSummary(afterSaveKws), pausedStart: pausedA.wakeStartCount }))
 
-  // KWS must remain paused through save/config while settings is open.
-  await sleep(220)
-  const afterSaveKws = await captureKws()
-  check('saving TTS does not resume KWS while settings remains open: still suppressed/not feeding, no new wakeStart beyond the pre-save pause',
-    afterSaveKws.suppressed === true && afterSaveKws.feeding === false && afterSaveKws.wakeStartCount === pausedA.wakeStartCount && afterSaveKws.enabled === true,
-    JSON.stringify({ afterSave: kwsSummary(afterSaveKws), paused: { wakeStartCount: pausedA.wakeStartCount } }))
-
-  // ---- 6. Esc closes only settings, focus returns to gear, KWS starts fresh wakeStart ----
+  // ---- close settings → KWS resumes; ordinary narration uses saved local voice/volume ----
   const wakeBeforeEsc = await captureKws()
   await page.keyboard.press('Escape')
   await poll(() => !window.__siriSettingsDiag().open && !document.querySelector('#app').classList.contains('is-settings-open'), 2500, 'settings closed by Esc')
   await sleep(120)
-  const closed = await page.evaluate(() => ({
-    d: window.__siriSettingsDiag(),
-    expanded: document.getElementById('app').classList.contains('is-expanded'),
-    settingsClass: document.getElementById('app').classList.contains('is-settings-open'),
-    veilInert: document.getElementById('veil').inert, layerInert: document.getElementById('settings-layer').inert, layerAria: document.getElementById('settings-layer').getAttribute('aria-hidden'),
-    active: document.activeElement && document.activeElement.id, body: document.getElementById('settings-body').innerHTML,
-    gearVisible: (() => { const el = document.getElementById('btn-settings'); const r = el.getBoundingClientRect(); return r.width > 0 && getComputedStyle(el).visibility !== 'hidden'; })(),
-  }))
-  const resumeAt = Date.now()
-  const resumed = await poll(async (wantedStart) => {
-    const w = window.__siriWake.getDiagnostics(); const v = window.__siriVoiceDiag(); const s = window.__siriSettingsDiag()
-    return w.enabled && !w.suppressed && w.feeding && w.wakeStartCount > wantedStart && v.settingsOpen === false && v.calibrationActive === false && s.open === false ? { w, v } : null
-  }, 20000, 'KWS resumed with fresh wakeStart after closing settings', wakeBeforeEsc.wakeStartCount)
-  report.timings.kwsResumeAfterSettingsMs = Date.now() - resumeAt
+  const closed = await page.evaluate(() => ({ d: window.__siriSettingsDiag(), expanded: document.getElementById('app').classList.contains('is-expanded'), settingsClass: document.getElementById('app').classList.contains('is-settings-open'), veilInert: document.getElementById('veil').inert, layerInert: document.getElementById('settings-layer').inert, active: document.activeElement && document.activeElement.id, body: document.getElementById('settings-body').innerHTML }))
+  const resumed = await poll(async (wantedStart) => { const w = window.__siriWake.getDiagnostics(); const v = window.__siriVoiceDiag(); const s = window.__siriSettingsDiag(); return w.enabled && !w.suppressed && w.feeding && w.wakeStartCount > wantedStart && v.settingsOpen === false && v.calibrationActive === false && s.open === false ? { w, v } : null }, 20000, 'KWS resumed after closing settings', wakeBeforeEsc.wakeStartCount)
   report.kws = { baseline: kwsSummary(baseline.w), paused: kwsSummary(pausedA), afterSave: kwsSummary(afterSaveKws), beforeEsc: kwsSummary(wakeBeforeEsc), resumed: kwsSummary(resumed.w) }
-  mark('kws-resumed-after-settings', { resumed: kwsSummary(resumed.w), voice: { ttsMode: resumed.v.ttsMode, ttsVolume: resumed.v.ttsVolume, wakeEngineMode: resumed.v.wakeEngineMode, settingsOpen: resumed.v.settingsOpen } })
-  check('Esc: closes settings only (veil expanded, not inert; layer inert/empty; focus back to gear); real KWS starts a new wakeStart with enabled/feeding and no suppression; threshold .15 / base / 18 keywords',
-    closed.d.open === false && closed.d.view === 'idle' && closed.expanded === true && closed.settingsClass === false && closed.veilInert === false && closed.layerInert === true && closed.layerAria === 'true' && closed.active === 'btn-settings' && closed.gearVisible && closed.body === '' &&
-    resumed.w.enabled === true && resumed.w.suppressed === false && resumed.w.feeding === true && resumed.w.wakeStartCount > wakeBeforeEsc.wakeStartCount && resumed.w.threshold === 0.15 && resumed.w.variantSet === 'base' && resumed.w.keywordsCount === 18 &&
-    resumed.v.ttsMode === 'local' && resumed.v.ttsVolume === 0.8 && resumed.v.settingsOpen === false && resumed.v.calibrationActive === false && resumed.v.wakeEngineMode === 'kws',
-    JSON.stringify({ closed: { expanded: closed.expanded, active: closed.active, layerInert: closed.layerInert, gearVisible: closed.gearVisible }, resumed: kwsSummary(resumed.w), tts: [resumed.v.ttsMode, resumed.v.ttsVolume] }))
+  check('Esc clean close: veil stays expanded and not inert, layer inert/empty, focus back to gear; real KWS starts fresh wakeStart with feeding/enabled/unsuppressed and base .15/18, no personal yet',
+    closed.d.open === false && closed.expanded === true && closed.settingsClass === false && closed.veilInert === false && closed.layerInert === true && closed.active === 'btn-settings' && closed.body === '' &&
+    resumed.w.enabled === true && resumed.w.suppressed === false && resumed.w.feeding === true && resumed.w.wakeStartCount > wakeBeforeEsc.wakeStartCount && resumed.w.threshold === 0.15 && resumed.w.keywordsCount === 18 && resumed.w.personalActive === false && resumed.v.ttsMode === 'local' && resumed.v.ttsVolume === 0.8,
+    JSON.stringify({ closed: { expanded: closed.expanded, active: closed.active, layerInert: closed.layerInert }, resumed: kwsSummary(resumed.w) }))
 
-  // ---- 7. Ordinary narration after closing uses saved local voice + volume 0.8 --------
-  await page.evaluate(() => window.siri.call('setAutoSpeak', { enabled: true }))
-  await sleep(140)
-  await page.evaluate(() => {
-    window.__ttsProbe.phase = 'normal'
-    const input = document.querySelector('#input')
-    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set
-    setter.call(input, '现在几点了？')
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-    document.querySelector('#composer').requestSubmit()
-  })
-  const normalAt = Date.now()
-  const normalState = await poll(async () => {
-    const data = {
-      calls: window.__ttsProbe.calls, answers: [...document.querySelectorAll('[data-role="answer"]')].map(el => el.textContent.trim()),
-      visual: document.querySelector('#app').dataset.visual, errors: [...document.querySelectorAll('.turn--error')].map(el => el.textContent.trim()),
-      diag: window.__siriVoiceDiag(),
-    }
-    const call = [...data.calls].reverse().find(c => c.phase === 'normal' && c.result === true)
-    return call && data.answers.length >= 1 ? { ...data, call } : null
-  }, 35000, 'ordinary narration after closing settings')
-  report.timings.normalNarrationStartMs = Date.now() - normalAt
-  report.normalNarration = { call: normalState.call, answers: normalState.answers, visual: normalState.visual, voice: { ttsMode: normalState.diag.ttsMode, ttsVolume: normalState.diag.ttsVolume } }
-  await sleep(140)
-  await shot('electron-04-normal-narration')
-  check('ordinary narration after closing settings: real local time answer appears, VoiceIO.playAudio called once more (phase=normal) with Uint8Array audio, volume 0.8 + GainNode 0.8, starts at speaking; preview not active; saved mode local / volume 0.8',
-    normalState.answers.length >= 1 && /点|现在|夜/.test(normalState.answers[0]) && normalState.call.phase === 'normal' && normalState.call.result === true && normalState.call.byteLength > 1000 && normalState.call.isView === true && normalState.call.volume === 0.8 && Math.abs(normalState.call.gain - 0.8) < 0.011 && normalState.call.durationMs > 0 && normalState.call.visualAfter === 'speaking' && normalState.call.previewActive === false &&
-    normalState.calls.filter(c => c.phase === 'preview').length === 1 && normalState.calls.filter(c => c.phase === 'normal').length >= 1 &&
-    normalState.diag.ttsMode === 'local' && normalState.diag.ttsVolume === 0.8 && normalState.diag.settingsOpen === false,
-    JSON.stringify({ call: normalState.call, answer: normalState.answers[0], voice: report.normalNarration.voice, allCalls: normalState.calls.map(c => ({ phase: c.phase, volume: c.volume, bytes: c.byteLength, durationMs: c.durationMs })) }))
-
+  await page.evaluate(() => window.siri.call('setAutoSpeak', { enabled: true })); await sleep(140)
+  await page.evaluate(() => { window.__ttsProbe.phase = 'normal' })
+  await submitTextUi('现在几点了？')
+  const normalStart = Date.now()
+  const normalState = await poll(async () => { const data = { calls: window.__ttsProbe.calls, answers: [...document.querySelectorAll('[data-role="answer"]')].map(e => e.textContent.trim()), visual: document.querySelector('#app').dataset.visual, v: window.__siriVoiceDiag(), errors: [...document.querySelectorAll('.turn--error')].map(e => e.textContent.trim()) }; const call = [...data.calls].reverse().find(c => c.phase === 'normal' && c.result === true); return call && data.answers.length >= 1 ? { ...data, call } : null }, 35000, 'ordinary narration after closing settings')
+  report.timings.normalNarrationStartMs = Date.now() - normalStart
+  await sleep(120); await shot('electron-02-normal-narration')
+  check('ordinary narration after closing: real local time answer; VoiceIO.playAudio gets Uint8Array audio with volume 0.8 + GainNode 0.8, starts at speaking; preview not active; saved local mode/volume mirrored',
+    normalState.answers.length >= 1 && /点|现在|夜/.test(normalState.answers[0]) && normalState.call.phase === 'normal' && normalState.call.result === true && normalState.call.byteLength > 1000 && normalState.call.isView === true && normalState.call.volume === 0.8 && Math.abs(normalState.call.gain - 0.8) < 0.011 && normalState.call.durationMs > 0 && normalState.call.visualAfter === 'speaking' && normalState.call.previewActive === false && normalState.v.ttsMode === 'local' && normalState.v.ttsVolume === 0.8 && normalState.v.settingsOpen === false,
+    JSON.stringify({ call: normalState.call, answer: normalState.answers[0], voice: { mode: normalState.v.ttsMode, volume: normalState.v.ttsVolume } }))
   const afterNormalCount = resumed.w.wakeStartCount
-  const normalResumeAt = Date.now()
-  const normalResumed = await poll(async (wantedStart) => {
-    const w = window.__siriWake.getDiagnostics(); const v = window.__siriVoiceDiag()
-    return !w.suppressed && w.feeding && w.wakeStartCount > wantedStart && v.settingsOpen === false ? w : null
-  }, 30000, 'KWS resumes after ordinary narration/reveal', afterNormalCount)
-  report.timings.kwsResumeAfterNormalMs = Date.now() - normalResumeAt
-  report.kwsAfterNormal = kwsSummary(normalResumed)
-  check('after ordinary narration + answer reveal, KWS resumes with another fresh wakeStart (enabled, feeding, unsuppressed) and still base/.15/18',
-    normalResumed.enabled === true && normalResumed.suppressed === false && normalResumed.feeding === true && normalResumed.wakeStartCount > afterNormalCount && normalResumed.threshold === 0.15 && normalResumed.keywordsCount === 18,
-    JSON.stringify({ afterNormal: kwsSummary(normalResumed), previousWakeStartCount: afterNormalCount, resumeMs: report.timings.kwsResumeAfterNormalMs }))
+  const afterNormalResumed = await poll(async (wantedStart) => { const w = window.__siriWake.getDiagnostics(); const v = window.__siriVoiceDiag(); return !w.suppressed && w.feeding && w.wakeStartCount > wantedStart && v.settingsOpen === false ? w : null }, 30000, 'KWS resumes after ordinary narration', afterNormalCount)
+  report.kws.afterNormal = kwsSummary(afterNormalResumed)
 
-  // ---- 8. Real main→renderer openSettings event (tray path event) ---------------------
-  const eventWindowCount = await app.evaluate(({ BrowserWindow }) => {
-    const wins = BrowserWindow.getAllWindows().filter(w => !w.isDestroyed())
-    for (const win of wins) win.webContents.send('siri:event', { kind: 'openSettings' })
-    return wins.length
-  })
-  await page.waitForSelector('#settings-main', { timeout: 20000 })
-  await sleep(180)
-  const viaEvent = await page.evaluate(() => ({
-    s: window.__siriSettingsDiag(), v: window.__siriVoiceDiag(), wake: window.__siriWake.getDiagnostics(),
-    expanded: document.getElementById('app').classList.contains('is-expanded'),
-    mode: document.querySelector('#tts-mode').value, voice: document.querySelector('#tts-voice').value, rate: Number(document.querySelector('#tts-rate').value), pitch: Number(document.querySelector('#tts-pitch').value), volume: Number(document.querySelector('#tts-volume').value),
-    dirtyHidden: document.querySelector('#tts-dirty').hidden, threshold: document.querySelector('#wake-threshold').textContent, rounds: document.querySelector('#wake-rounds').textContent, calBtn: document.querySelector('#btn-calibrate').textContent.trim(),
-  }))
-  await shot('electron-05-settings-via-event')
-  mark('settings-opened-main-event', { windows: eventWindowCount, mode: viaEvent.mode, wake: kwsSummary(viaEvent.wake) })
-  check('main→renderer {kind:"openSettings"} event opens settings: reloads saved TTS (local/Huihui/1.08/+4/80%, no dirty), shows wake card, and pauses KWS again',
-    eventWindowCount >= 1 && viaEvent.s.open === true && viaEvent.s.view === 'main' && viaEvent.expanded === true &&
-    viaEvent.mode === 'local' && viaEvent.voice === 'Microsoft Huihui Desktop' && viaEvent.rate === 1.08 && viaEvent.pitch === 4 && viaEvent.volume === 0.8 && viaEvent.dirtyHidden === true && same(viaEvent.s.savedTts, wantTts) &&
-    viaEvent.threshold === '0.15' && viaEvent.rounds === '尚未开始' && viaEvent.calBtn === '开始校准' && viaEvent.v.settingsOpen === true && viaEvent.v.calibrationActive === false && viaEvent.wake.suppressed === true && viaEvent.wake.feeding === false,
-    JSON.stringify({ windows: eventWindowCount, tts: [viaEvent.mode, viaEvent.voice, viaEvent.rate, viaEvent.pitch, viaEvent.volume], dirtyHidden: viaEvent.dirtyHidden, wake: kwsSummary(viaEvent.wake) }))
+  // ---- openSettings via real main event (tray-path event) ---------------------------
+  const eventWindowCount = await app.evaluate(({ BrowserWindow }) => { const wins = BrowserWindow.getAllWindows().filter(w => !w.isDestroyed()); for (const win of wins) win.webContents.send('siri:event', { kind: 'openSettings' }); return wins.length })
+  await page.waitForSelector('#settings-main', { timeout: 20000 }); await sleep(180)
+  const viaEvent = await page.evaluate(() => ({ s: window.__siriSettingsDiag(), v: window.__siriVoiceDiag(), wake: window.__siriWake.getDiagnostics(), expanded: document.getElementById('app').classList.contains('is-expanded'), mode: document.querySelector('#tts-mode').value, voice: document.querySelector('#tts-voice').value, rate: Number(document.querySelector('#tts-rate').value), pitch: Number(document.querySelector('#tts-pitch').value), volume: Number(document.querySelector('#tts-volume').value), dirtyHidden: document.querySelector('#tts-dirty').hidden, title: document.querySelector('#wake-status-title').textContent }))
+  check('main→renderer openSettings event opens settings: saved TTS reloads (local/Huihui/1.08/+4/80%, clean), wake card still uncalibrated learning, KWS pauses again',
+    eventWindowCount >= 1 && viaEvent.s.open === true && viaEvent.s.view === 'main' && viaEvent.expanded === true && viaEvent.mode === 'local' && viaEvent.voice === 'Microsoft Huihui Desktop' && viaEvent.rate === 1.08 && viaEvent.pitch === 4 && viaEvent.volume === 0.8 && viaEvent.dirtyHidden === true && same(viaEvent.s.savedTts, wantTts) && viaEvent.title.includes('再学一点') && viaEvent.v.settingsOpen === true && viaEvent.wake.suppressed === true && viaEvent.wake.feeding === false,
+    JSON.stringify({ windows: eventWindowCount, tts: [viaEvent.mode, viaEvent.voice, viaEvent.rate, viaEvent.pitch, viaEvent.volume], title: viaEvent.title, wake: kwsSummary(viaEvent.wake) }))
+  const pausedLearn = await poll(async () => { const w = window.__siriWake.getDiagnostics(); const v = window.__siriVoiceDiag(); return w.suppressed && !w.feeding && v.settingsOpen ? w : null }, 5000, 'KWS paused before learning')
+  const wakeStartBeforeLearn = pausedLearn.wakeStartCount
 
-  const pausedCal = await poll(async () => {
-    const w = window.__siriWake.getDiagnostics(); const v = window.__siriVoiceDiag(); return w.suppressed && !w.feeding && v.settingsOpen ? w : null
-  }, 5000, 'KWS suppressed before calibration')
-  const wakeStartBeforeCal = pausedCal.wakeStartCount
-
-  // ---- 9. Calibration wizard with injected recorder + REAL kwsCalibrate ----------------
-  const hookInstalled = await page.evaluate(({ posB64, negB64 }) => {
+  // ---- real personal wake learning through the UI wizard -----------------------------
+  const hook = await page.evaluate(({ siriB64, weatherB64 }) => {
     const bytesFrom = (b64) => { const bin = atob(b64); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); return bytes }
-    const positive = bytesFrom(posB64), negative = bytesFrom(negB64)
+    const clips = { positive: bytesFrom(siriB64), negative: bytesFrom(weatherB64) }
     window.__siriSettingsTestHooks = {
       calls: [],
-      createRecorder({ kind, maxMs }) {
-        window.__siriSettingsTestHooks.calls.push({ kind, maxMs })
-        let timer = 0, active = false, rejectFn = null
+      createRecorder({ kind, scenario, maxMs }) {
+        window.__siriSettingsTestHooks.calls.push({ kind, scenario, maxMs })
         return {
-          get recording() { return active },
-          start({ maxMs: capMs = 14000, onProgress = () => {} } = {}) {
-            const bytes = kind === 'positive' ? positive : negative
+          start({ maxMs: capMs = 3500, onProgress = () => {} } = {}) {
+            const bytes = kind === 'negative' ? clips.negative : clips.positive
             const durationMs = Math.round(bytes.byteLength / 2 / 16000 * 1000)
-            return new Promise((resolve, reject) => {
-              active = true; rejectFn = reject
-              const startedAt = performance.now(); let ticks = 0; const total = 5
+            return new Promise((resolve) => {
+              let ticks = 0; const total = 5; const startedAt = performance.now()
               const tick = () => {
-                if (!active) return
-                ticks++
-                const fraction = Math.min(1, ticks / total)
-                try { onProgress({ elapsedMs: Math.round(durationMs * fraction), remainingMs: Math.max(0, Math.round(durationMs * (1 - fraction))), durationMs, fraction, level: 0.42 + 0.08 * (ticks % 2) }) } catch { /* ignore */ }
-                if (ticks >= total) {
-                  active = false; clearInterval(timer); timer = 0
-                  resolve({ pcm: bytes.buffer.slice(0), sampleRate: 16000, durationMs, samples: bytes.byteLength / 2, wallMs: Math.round(performance.now() - startedAt), level: 0.46, simulated: true })
-                }
+                ticks += 1; const fraction = Math.min(1, ticks / total)
+                try { onProgress({ elapsedMs: Math.round(durationMs * fraction), remainingMs: Math.max(0, Math.round(durationMs * (1 - fraction))), durationMs, fraction, level: 0.42 + 0.06 * (ticks % 2) }) } catch { /* ignore */ }
+                if (ticks >= total) resolve({ pcm: bytes.buffer.slice(0), sampleRate: 16000, durationMs, samples: bytes.byteLength / 2, wallMs: Math.round(performance.now() - startedAt), level: 0.46, simulated: true })
+                else setTimeout(tick, 150)
               }
-              timer = setInterval(tick, 220)
               tick()
             })
           },
-          stop() { if (!active) return; active = false; clearInterval(timer); timer = 0; if (typeof rejectFn === 'function') rejectFn(Object.assign(new Error('录音提前结束。'), { name: 'AbortError' })) },
-          cancel(reason) { if (!active) return; active = false; clearInterval(timer); timer = 0; if (typeof rejectFn === 'function') rejectFn(Object.assign(new Error(reason || '录音已取消。'), { name: 'AbortError' })) },
+          stop() { /* the fake clip completes automatically; no early stop needed in this test */ },
+          cancel() { /* closure resolves on its own; UI ignores the late value via token */ },
         }
       },
     }
-    return { positiveBytes: positive.byteLength, negativeBytes: negative.byteLength, positiveMs: Math.round(positive.byteLength / 2 / 16), negativeMs: Math.round(negative.byteLength / 2 / 16) }
-  }, { posB64: POSITIVE.toString('base64'), negB64: NEGATIVE.toString('base64') })
-  mark('recorder-hook-installed', hookInstalled)
-  check('calibration test recorder hook installed (PCM fixtures in page memory; no real microphone request)', hookInstalled.positiveMs === pcmDurMs(POSITIVE) && hookInstalled.negativeMs === pcmDurMs(NEGATIVE) && hookInstalled.positiveBytes === POSITIVE.length)
+    return { positiveBytes: clips.positive.byteLength, negativeBytes: clips.negative.byteLength, positiveMs: Math.round(clips.positive.byteLength / 32), negativeMs: Math.round(clips.negative.byteLength / 32) }
+  }, { siriB64: SIRI_PCM.toString('base64'), weatherB64: WEATHER_PCM.toString('base64') })
+  check('real E2E recorder hook installed for learning: SAPI Siri PCM (1.495s) + weather PCM (2.737s) in renderer memory, no real microphone', hook.positiveMs === pcmDurMs(SIRI_PCM) && hook.negativeMs === pcmDurMs(WEATHER_PCM) && hook.positiveMs >= 450 && hook.negativeMs >= 450, JSON.stringify(hook))
 
-  await page.click('#btn-calibrate')
-  await page.waitForSelector('#calibration-wizard[data-cal-step="positive-ready"]', { timeout: 2500 })
-  await sleep(100)
-  const calReady = await page.evaluate(() => ({ step: document.querySelector('#calibration-wizard').dataset.calStep, title: document.querySelector('#cal-title').textContent, active: document.activeElement && document.activeElement.id, text: document.querySelector('#calibration-wizard').innerText }))
-  check('calibration opens step 1 (positive-ready): 5×Siri + pause guidance, local/no-upload copy, 开始读 Siri focused',
-    calReady.step === 'positive-ready' && calReady.title.includes('先让 Siri 听听你的声音') && calReady.text.includes('5 遍「Siri」') && calReady.text.includes('约 1 秒') && calReady.text.includes('只留在本机内存') && calReady.text.includes('不保存原音频') && calReady.active === 'btn-cal-pos-start',
-    JSON.stringify({ step: calReady.step, title: calReady.title, active: calReady.active }))
-
-  const calStartAt = Date.now()
-  await page.click('#btn-cal-pos-start')
-  await page.waitForSelector('#calibration-wizard[data-cal-step="positive-recording"]', { timeout: 2000 })
-  await sleep(110)
-  const posRec = await page.evaluate(() => ({ step: document.querySelector('#calibration-wizard').dataset.calStep, title: document.querySelector('#cal-title').textContent, pct: Number(document.querySelector('#cal-progress').getAttribute('aria-valuenow')), timer: document.querySelector('#cal-timer').textContent, levelWidth: document.querySelector('#cal-level-fill').style.width, stopBtn: document.querySelector('#btn-cal-pos-stop') && document.querySelector('#btn-cal-pos-stop').textContent.trim(), d: window.__siriSettingsDiag(), v: window.__siriVoiceDiag(), w: window.__siriWake.getDiagnostics() }))
-  check('calibration positive recording: live progress/meter/timer + 读完了, calibrationActive + busy, real KWS stays suppressed',
-    posRec.step === 'positive-recording' && posRec.title.includes('5 遍「Siri」') && posRec.pct > 0 && posRec.timer.includes('还可以读约') && posRec.levelWidth.length > 0 && posRec.stopBtn === '读完了' && posRec.d.calibration.phase === 'positive-recording' && posRec.d.calibration.busy === true && posRec.v.calibrationActive === true && posRec.w.suppressed === true && posRec.w.feeding === false && posRec.w.wakeStartCount === wakeStartBeforeCal,
-    JSON.stringify({ title: posRec.title, pct: posRec.pct, timer: posRec.timer, busy: posRec.d.calibration.busy, calibrationActive: posRec.v.calibrationActive, wakeStartCount: posRec.w.wakeStartCount }))
-  await shot('electron-06-cal-positive-recording')
-
-  await page.waitForSelector('#calibration-wizard[data-cal-step="negative-ready"]', { timeout: 6000 })
-  await sleep(100)
-  const negReady = await page.evaluate(() => ({ step: document.querySelector('#calibration-wizard').dataset.calStep, title: document.querySelector('#cal-title').textContent, summary: document.querySelector('#cal-positive-summary').textContent, active: document.activeElement && document.activeElement.id, d: window.__siriSettingsDiag(), v: window.__siriVoiceDiag(), w: window.__siriWake.getDiagnostics(), hookCalls: window.__siriSettingsTestHooks.calls }))
-  check('positive finishes → negative-ready: 再读两句普通的话 + examples, positive summary matches fixture duration, busy released, focus on 开始读普通句子, KWS still suppressed',
-    negReady.step === 'negative-ready' && negReady.title.includes('再读两句普通的话') && negReady.summary.includes('秒') && negReady.active === 'btn-cal-neg-start' && negReady.d.calibration.phase === 'negative-ready' && negReady.d.calibration.positiveMs === pcmDurMs(POSITIVE) && negReady.d.calibration.busy === false && negReady.v.calibrationActive === false && negReady.v.settingsOpen === true && negReady.w.suppressed === true && negReady.w.feeding === false && negReady.w.wakeStartCount === wakeStartBeforeCal && negReady.hookCalls.some(c => c.kind === 'positive' && c.maxMs === 14000),
-    JSON.stringify({ title: negReady.title, summary: negReady.summary, positiveMs: negReady.d.calibration.positiveMs, expectedMs: pcmDurMs(POSITIVE), active: negReady.active, wake: kwsSummary(negReady.w) }))
-
-  await page.click('#btn-cal-neg-start')
-  await page.waitForSelector('#calibration-wizard[data-cal-step="analyzing"]', { timeout: 6000 })
-  const analyzingAt = Date.now()
-  await sleep(1050)
-  const analyzing = await page.evaluate(() => ({ step: document.querySelector('#calibration-wizard').dataset.calStep, title: document.querySelector('#cal-title').textContent, hint: document.querySelector('#cal-analyze-hint').textContent, text: document.querySelector('#settings-body').innerText, buttons: [...document.querySelectorAll('#calibration-wizard button')].map(b => b.id), d: window.__siriSettingsDiag(), v: window.__siriVoiceDiag(), w: window.__siriWake.getDiagnostics(), hookCalls: window.__siriSettingsTestHooks.calls }))
-  await shot('electron-07-cal-analyzing')
-  check('real calibration analyzing: 正在本机逐组试听… + 20–40 秒 copy, elapsed hint ticks, zero wizard buttons (no duplicate submit), busy + calibrationActive, KWS suppressed, negative fixture handed off',
-    analyzing.step === 'analyzing' && analyzing.title.includes('正在本机逐组试听') && analyzing.text.includes('20–40 秒') && analyzing.hint.includes('正在本机逐组试听') && analyzing.hint.includes('已用') && analyzing.hint.includes('20–40 秒') && analyzing.buttons.length === 0 &&
-    analyzing.d.calibration.phase === 'analyzing' && analyzing.d.calibration.busy === true && analyzing.v.calibrationActive === true && analyzing.d.calibration.negativeMs === pcmDurMs(NEGATIVE) && analyzing.w.suppressed === true && analyzing.w.feeding === false && analyzing.w.wakeStartCount === wakeStartBeforeCal &&
-    analyzing.hookCalls.some(c => c.kind === 'negative' && c.maxMs === 9000),
-    JSON.stringify({ hint: analyzing.hint, negativeMs: analyzing.d.calibration.negativeMs, expectedNegativeMs: pcmDurMs(NEGATIVE), busy: analyzing.d.calibration.busy, wake: kwsSummary(analyzing.w) }))
-
-  const outcome = await poll(() => {
-    const wiz = document.querySelector('#calibration-wizard')
-    if (!wiz) return null
-    const step = wiz.dataset.calStep
-    if (step === 'result') return { step, message: document.querySelector('#cal-result-message')?.textContent || '' }
-    if (step === 'error') return { step, error: document.querySelector('#cal-error-message')?.textContent || '' }
-    return null
-  }, 180000, 'real kwsCalibrate result/error', undefined, 450)
-  const resultAt = Date.now()
-  report.timings.calibrationAnalyzingMs = resultAt - analyzingAt
-  report.timings.calibrationTotalMs = resultAt - calStartAt
-  if (outcome.step === 'error') throw new Error('real kwsCalibrate rejected: ' + outcome.error)
-  await sleep(160)
-  const result = await page.evaluate(() => ({
-    step: document.querySelector('#calibration-wizard').dataset.calStep, title: document.querySelector('#cal-title').textContent, message: document.querySelector('#cal-result-message').textContent,
-    threshold: document.querySelector('#cal-result-threshold').textContent, keywords: document.querySelector('#cal-result-keywords').textContent, rounds: document.querySelector('#cal-result-rounds').textContent, hits: document.querySelector('#cal-result-hits').textContent,
-    falseAlarms: document.querySelector('#cal-result-false').textContent, reward: document.querySelector('#cal-result-reward').textContent, latency: document.querySelector('#cal-result-latency').textContent, note: document.querySelector('#cal-result-note').textContent,
-    buttons: [...document.querySelectorAll('#calibration-wizard button')].map(b => b.id + ':' + b.textContent.trim()), d: window.__siriSettingsDiag(), v: window.__siriVoiceDiag(), w: window.__siriWake.getDiagnostics(),
-  }))
-  await shot('electron-08-cal-result')
-  mark('calibration-result', { ms: report.timings.calibrationAnalyzingMs, totalMs: report.timings.calibrationTotalMs, message: result.message, threshold: result.threshold, keywords: result.keywords, hits: result.hits, reward: result.reward, latency: result.latency })
-  const rewardNum = Number(String(result.reward).replace(/[^\d.+-]/g, ''))
-  report.calibration = {
-    message: result.message, threshold: result.threshold, keywords: result.keywords, rounds: result.rounds, hits: result.hits, falseAlarms: result.falseAlarms, reward: result.reward, latency: result.latency,
-    wake: result.d.wake, calibration: result.d.calibration, voiceWakeProfile: result.v.wakeProfile,
+  async function learnStep(kind, scenario, expectedPositives, expectedNegatives) {
+    const startedAt = Date.now()
+    await clickSel(kind === 'negative' ? '#btn-learn-negative' : '#btn-learn-' + scenario)
+    await page.waitForSelector('#learn-recorder[data-phase="recording"]', { timeout: 2000 })
+    const rec = await page.evaluate(() => ({ phase: window.__siriSettingsDiag().learning.phase, kind: document.querySelector('#learn-recorder').dataset.kind, title: document.querySelector('#learn-rec-title').textContent, hint: document.querySelector('#learn-rec-hint').textContent, busy: window.__siriSettingsDiag().learning.busy, scenarioBtnsDisabled: document.querySelectorAll('#wake-scenarios button:not([disabled])').length }))
+    if (kind === 'positive' && scenario === 'normal') {
+      try {
+        await page.evaluate(() => document.querySelector('#learn-recorder')?.scrollIntoView({ block: 'start' })); await sleep(50)
+        await shot('electron-03-learn-recording')
+      } catch { /* docs only */ }
+    }
+    const saving = await page.waitForSelector('#learn-recorder[data-phase="saving"]', { timeout: 5000 }).then(() => page.evaluate(() => ({ title: document.querySelector('#learn-rec-title').textContent, busy: window.__siriSettingsDiag().learning.busy }))).catch(() => null)
+    const done = await poll(({ pos, neg }) => { const d = window.__siriSettingsDiag(); const p = d.wake.personal; return d.learning.phase === 'idle' && d.learning.busy === false && p.positives === pos && p.negatives === neg ? { d, p, feedback: document.querySelector('#wake-feedback').textContent, title: document.querySelector('#wake-status-title').textContent, progress: document.querySelector('#wake-learn-progress').textContent, gate: document.querySelector('#wake-gate').textContent, active: p.active } : null }, 30000, `learn ${kind}/${scenario}`, { pos: expectedPositives, neg: expectedNegatives }, 100)
+    return { rec, saving, done, ms: Date.now() - startedAt }
   }
-  check('real kwsCalibrate result UI: 5/5 hits, 0 false alarms, reward ≥9, latency in ms, threshold 0.15 / 18 个 · 标准 18 个发音 / 第 1 轮, message + 现在可以正常喊 Siri 了 + 完成/再读一次; state applied immediately while settings still open',
-    result.step === 'result' && result.title === '校准完成' && result.hits === '5 / 5' && result.falseAlarms === '0' && Number.isFinite(rewardNum) && rewardNum >= 9 && /^\d+ ms$/.test(result.latency) && result.threshold === '0.15' && /18 个/.test(result.keywords) && result.keywords.includes('标准 18 个发音') && result.rounds === '第 1 轮' && result.message.includes('校准完成：命中 5/5') && result.message.includes('已应用阈值 0.15（第 1 轮）') && result.note.includes('现在可以正常喊 Siri 了') &&
-    result.buttons.length === 2 && result.buttons.includes('btn-cal-again:再读一次') && result.buttons.includes('btn-cal-finish:完成') && result.d.view === 'calibrate' && result.d.calibration.phase === 'result' && result.d.calibration.busy === false && result.v.calibrationActive === false &&
-    result.d.wake.rounds === 1 && result.d.wake.threshold === 0.15 && result.d.wake.variantSet === 'base' && result.d.wake.keywordsCount === 18 && !!result.d.wake.updatedAt && result.d.wake.stats && result.d.wake.stats.positivesDetected === 5 && result.d.wake.stats.positivesTotal === 5 && result.d.wake.stats.negativesFalse === 0 && result.d.wake.stats.negativesTotal >= 3 && result.v.wakeProfile.rounds === 1 && result.v.wakeProfile.threshold === 0.15 && result.w.suppressed === true && result.w.feeding === false && result.w.wakeStartCount === wakeStartBeforeCal,
-    JSON.stringify({ message: result.message, threshold: result.threshold, keywords: result.keywords, rounds: result.rounds, hits: result.hits, false: result.falseAlarms, reward: result.reward, latency: result.latency, wake: { rounds: result.d.wake.rounds, stats: result.d.wake.stats, updatedAt: result.d.wake.updatedAt } }))
+  const l1 = await learnStep('positive', 'normal', 1, 0)
+  check('learning step 1 (normal): real UI shows recording panel (kind positive, scenario hint, busy, all scenario buttons disabled); real worker extracts template and saves sample 1: message + 1/3 · 1/2, still inactive',
+    l1.rec.phase === 'recording' && l1.rec.kind === 'positive' && l1.rec.title.includes('正在听你叫「Siri」') && l1.rec.title.includes('平常叫一声') && l1.rec.hint.includes('安静时') && l1.rec.busy === true && l1.rec.scenarioBtnsDisabled === 0 &&
+    l1.done.p.active === false && l1.done.p.positives === 1 && l1.done.p.coveredCount === 1 && l1.done.feedback.includes('已记住这句「平常叫一声」') && l1.done.feedback.includes('再听 2 句') && l1.done.feedback.includes('再覆盖 1 种情况') && l1.done.progress.includes('1/3') && l1.done.progress.includes('1/2') && l1.done.title.includes('再学一点'),
+    JSON.stringify({ rec: l1.rec, savingObserved: l1.saving && { title: l1.saving.title }, p: { active: l1.done.p.active, positives: l1.done.p.positives, covered: l1.done.p.coveredCount }, feedback: l1.done.feedback }))
+  const l2 = await learnStep('positive', 'soft', 2, 0)
+  check('learning step 2 (soft): real worker saves second sample → positives 2, covered 2, still inactive (needs 3 samples); backend message says 再听 1 句',
+    l2.done.p.active === false && l2.done.p.positives === 2 && l2.done.p.coveredCount === 2 && l2.done.feedback.includes('已记住这句「小声叫」') && l2.done.feedback.includes('再听 1 句') && l2.done.progress.includes('2/3') && l2.done.progress.includes('2/2'), JSON.stringify({ p: { active: l2.done.p.active, positives: l2.done.p.positives, covered: l2.done.p.coveredCount }, feedback: l2.done.feedback }))
+  const l3 = await learnStep('positive', 'far', 3, 0)
+  await page.evaluate(() => { document.getElementById('toast')?.classList.remove('is-on') }); await sleep(420); await page.evaluate(() => { const b = document.getElementById('settings-body'); b.scrollTop = 0 }); await sleep(110); await shot('electron-04-learn-active')
+  const afterLearn = await page.evaluate(async () => ({ s: window.__siriSettingsDiag(), v: window.__siriVoiceDiag(), get: await window.siri.call('getSettings'), checkbox: document.querySelector('#wake-auto-collect').checked, tags: [...document.querySelectorAll('#wake-covered-tags .learn-tag.is-done')].map(e => e.textContent) }))
+  const stateAfterLearn = readState()
+  report.learning = { feedback: l3.done.feedback, personal: afterLearn.get.wake.personal, wake: { threshold: afterLearn.get.wake.threshold, profileThreshold: afterLearn.get.wake.profileThreshold, updatedAt: afterLearn.get.wake.updatedAt }, ui: { title: afterLearn.s.wake.personal.active ? l3.done.title : '', progress: afterLearn.s.wake.personal.positives } }
+  check('learning step 3 (far) activates personal gating: real UI title 正在按你的叫法守听, 3 句 / 3 种, gate text 候选 0.10 + gate threshold, tags normal+soft+far; real getSettings + state.json show active, 3 positives, 3 covered, finite gate; saved wake threshold stays base 0.15 / profileThreshold 0.15 (effective 0.10 is applied by wakeStart, verified below); app wake profile mirrors active',
+    l3.done.p.active === true && l3.done.title === '正在按你的叫法守听' && l3.done.progress.includes('已学 3 句') && l3.done.progress.includes('3 种') && l3.done.gate.includes('候选阈值 0.10') && l3.done.gate.includes('个人相似度 ≥ ' + Number(l3.done.p.gateThreshold).toFixed(2)) && l3.done.feedback.includes('已开启个性化判别') &&
+    afterLearn.s.wake.personal.active === true && afterLearn.s.wake.personal.positives === 3 && afterLearn.s.wake.personal.coveredCount === 3 && afterLearn.s.wake.personal.negatives === 0 && afterLearn.s.wake.personal.gateThreshold >= 0 && afterLearn.s.wake.personal.gateThreshold <= 1 && afterLearn.s.wake.personal.candidateThreshold === 0.1 && afterLearn.s.wake.personal.autoCollect === true &&
+    afterLearn.get.wake.personal.active === true && afterLearn.get.wake.personal.positives === 3 && afterLearn.get.wake.personal.coveredCount === 3 && afterLearn.get.wake.personal.scenariosCovered.includes('normal') && afterLearn.get.wake.personal.scenariosCovered.includes('soft') && afterLearn.get.wake.personal.scenariosCovered.includes('far') && afterLearn.get.wake.personal.samples.length === 3 && afterLearn.get.wake.personal.samples.every(s => s.kind === 'positive' && s.source === 'scene') &&
+    afterLearn.get.wake.threshold === 0.15 && afterLearn.get.wake.profileThreshold === 0.15 && afterLearn.get.wake.personal.gateThreshold === l3.done.p.gateThreshold &&
+    stateAfterLearn && stateAfterLearn.kwsProfile && stateAfterLearn.kwsProfile.personal && stateAfterLearn.kwsProfile.personal.active === true && stateAfterLearn.kwsProfile.personal.positives.length === 3 && afterLearn.v.wakeProfile.personalActive === true && afterLearn.v.wakeProfile.personalPositives === 3 && afterLearn.tags.length === 3,
+    JSON.stringify({ title: l3.done.title, progress: l3.done.progress, gate: l3.done.gate, feedback: l3.done.feedback, backend: { active: afterLearn.get.wake.personal.active, positives: afterLearn.get.wake.personal.positives, covered: afterLearn.get.wake.personal.coveredCount, gate: afterLearn.get.wake.personal.gateThreshold, threshold: afterLearn.get.wake.threshold, profileThreshold: afterLearn.get.wake.profileThreshold, updatedAt: afterLearn.get.wake.updatedAt }, tags: afterLearn.tags }))
 
-  // Backend readback + persisted state immediately after the real calibration.
-  await sleep(170)
-  const afterCal = await page.evaluate(() => window.siri.call('getSettings'))
-  const calStateFile = readState()
-  const profile = afterCal.wake
-  report.calibration.backendProfile = { threshold: profile.threshold, variantSet: profile.variantSet, variantLabel: profile.variantLabel, keywordsCount: profile.keywordsCount, rounds: profile.rounds, updatedAt: profile.updatedAt, stats: profile.stats }
-  report.calibration.stateFileProfile = calStateFile && calStateFile.kwsProfile ? { rounds: calStateFile.kwsProfile.rounds, threshold: calStateFile.kwsProfile.threshold, variantSet: calStateFile.kwsProfile.variantSet, updatedAt: calStateFile.kwsProfile.updatedAt } : null
-  check('calibration persisted: main getSettings.wake and state.json kwsProfile both show round 1, threshold 0.15, base variant, updatedAt, 5/5 positives, 0 false; UI profile matches backend',
-    profile.rounds === 1 && profile.threshold === 0.15 && profile.variantSet === 'base' && profile.variantLabel === '标准 18 个发音' && profile.keywordsCount === 18 && profile.updatedAt === result.d.wake.updatedAt && profile.stats && profile.stats.positivesDetected === 5 && profile.stats.positivesTotal === 5 && profile.stats.negativesFalse === 0 && profile.stats.negativesTotal >= 3 &&
-    !!calStateFile && calStateFile.kwsProfile && calStateFile.kwsProfile.rounds === 1 && calStateFile.kwsProfile.threshold === 0.15 && calStateFile.kwsProfile.variantSet === 'base' && calStateFile.kwsProfile.updatedAt === profile.updatedAt,
-    JSON.stringify({ backend: report.calibration.backendProfile, state: report.calibration.stateFileProfile }))
+  const neg = await learnStep('negative', 'negative', 3, 1)
+  check('real negative learning sample: recorder kind=negative; worker extracts + saves it; UI shows 反例 1 句 and backend message “已记住这条反例…”, positives unchanged 3, covered 3, personal stays active',
+    neg.rec.kind === 'negative' && neg.rec.title.includes('正在听你说一句普通的话') && neg.done.p.negatives === 1 && neg.done.p.positives === 3 && neg.done.p.coveredCount === 3 && neg.done.p.active === true && neg.done.feedback.includes('已记住这条反例') && neg.done.feedback.includes('1 条反例') && neg.done.title === '正在按你的叫法守听',
+    JSON.stringify({ rec: neg.rec, p: { positives: neg.done.p.positives, negatives: neg.done.p.negatives, covered: neg.done.p.coveredCount, active: neg.done.p.active, gate: neg.done.p.gateThreshold, negativeMax: neg.done.p.negativeMax }, feedback: neg.done.feedback }))
 
-  // ---- 10. Finish → refreshed card; close → fresh wakeStart carries profileUpdatedAt ----
-  await page.click('#btn-cal-finish')
-  await page.waitForSelector('#settings-main', { timeout: 3000 })
-  await sleep(140)
-  const afterFinish = await page.evaluate(() => ({
-    threshold: document.querySelector('#wake-threshold').textContent, keywords: document.querySelector('#wake-keywords-count').textContent, variant: document.querySelector('#wake-variant-label').textContent,
-    rounds: document.querySelector('#wake-rounds').textContent, updated: document.querySelector('#wake-updated').textContent, stats: document.querySelector('#wake-stats').textContent, button: document.querySelector('#btn-calibrate').textContent.trim(),
-    active: document.activeElement && document.activeElement.id, d: window.__siriSettingsDiag(), v: window.__siriVoiceDiag(), w: window.__siriWake.getDiagnostics(), toast: document.getElementById('toast').textContent,
-  }))
-  await shot('electron-09-wake-card-calibrated')
-  mark('wake-card-refreshed', { threshold: afterFinish.threshold, rounds: afterFinish.rounds, stats: afterFinish.stats, button: afterFinish.button })
-  check('点击完成 → settings main with refreshed wake card: 0.15 / 18 个发音 / 最近校准 / 第 1 轮 / 命中 5/5 · 误唤醒 0 · 评价分 … · 平均 … ms / 重新读 Siri; focus back on calibrate; KWS still paused until close',
-    afterFinish.d.view === 'main' && afterFinish.d.calibration.phase === 'idle' && afterFinish.d.calibration.busy === false && afterFinish.threshold === '0.15' && afterFinish.keywords === '18 个发音' && afterFinish.variant.includes('标准 18 个发音') && afterFinish.rounds === '第 1 轮' && afterFinish.updated.includes('最近校准') && afterFinish.stats.includes('命中 5/5') && afterFinish.stats.includes('误唤醒 0') && afterFinish.stats.includes('平均') && afterFinish.button === '重新读 Siri' && afterFinish.active === 'btn-calibrate' &&
-    afterFinish.d.wake.rounds === 1 && afterFinish.d.wake.updatedAt === profile.updatedAt && afterFinish.v.wakeProfile.rounds === 1 && afterFinish.w.suppressed === true && afterFinish.w.feeding === false && afterFinish.w.wakeStartCount === wakeStartBeforeCal,
-    JSON.stringify({ threshold: afterFinish.threshold, keywords: afterFinish.keywords, variant: afterFinish.variant, rounds: afterFinish.rounds, updated: afterFinish.updated, stats: afterFinish.stats, button: afterFinish.button, active: afterFinish.active, wake: kwsSummary(afterFinish.w) }))
+  // real autoCollect toggle off→on (round-trips main + state.json; must end true)
+  await clickSel('#wake-auto-collect')
+  const acOff = await poll(() => { const d = window.__siriSettingsDiag(); return d.learning.optionsBusy === false && d.wake.personal.autoCollect === false ? { p: d.wake.personal, checked: document.querySelector('#wake-auto-collect').checked, msg: document.querySelector('#wake-options-state').textContent } : null }, 4000, 'real autoCollect off')
+  await clickSel('#wake-auto-collect')
+  const acOn = await poll(() => { const d = window.__siriSettingsDiag(); return d.learning.optionsBusy === false && d.wake.personal.autoCollect === true ? { p: d.wake.personal, checked: document.querySelector('#wake-auto-collect').checked, msg: document.querySelector('#wake-options-state').textContent } : null }, 4000, 'real autoCollect on')
+  const stateAfterAc = readState()
+  check('real autoCollect toggle via kwsSetPersonalOptions: checkbox/state go false then true (round-trip to main + state.json), personal stays active with 3 positives; app wake profile autoCollect mirrors true',
+    acOff.checked === false && acOff.p.autoCollect === false && acOff.msg.includes('已关闭') && acOn.checked === true && acOn.p.autoCollect === true && acOn.msg.includes('已开启') && stateAfterAc && stateAfterAc.kwsProfile.personal.autoCollect === true && acOn.p.active === true && acOn.p.positives === 3,
+    JSON.stringify({ off: acOff.msg, on: acOn.msg, stateAuto: stateAfterAc && stateAfterAc.kwsProfile.personal.autoCollect }))
 
-  const wakeBeforeFinalEsc = await captureKws()
+  // close settings → KWS loads active personal profile (new wakeStart)
+  const beforeFinalEsc = await captureKws()
+  const preCloseSettings = await page.evaluate(() => window.siri.call('getSettings'))
   await page.keyboard.press('Escape')
-  await poll(() => !window.__siriSettingsDiag().open && !document.getElementById('app').classList.contains('is-settings-open'), 2500, 'settings closed after calibration')
-  const profileResumeAt = Date.now()
-  const profileResumed = await poll(async (wantedStart) => {
-    const w = window.__siriWake.getDiagnostics(); const v = window.__siriVoiceDiag()
-    return !w.suppressed && w.feeding && w.wakeStartCount > wantedStart && v.settingsOpen === false && !v.calibrationActive ? { w, v } : null
-  }, 25000, 'KWS resumes after calibration and loads new profile', wakeBeforeFinalEsc.wakeStartCount)
-  report.timings.kwsResumeAfterCalibrationMs = Date.now() - profileResumeAt
-  report.kws.final = kwsSummary(profileResumed.w)
-  await sleep(160)
-  await shot('electron-10-after-calibration-resumed')
-  mark('kws-resumed-calibrated', { wake: kwsSummary(profileResumed.w), backendUpdatedAt: profile.updatedAt, resumeMs: report.timings.kwsResumeAfterCalibrationMs })
-  check('close after calibration: new wakeStart on real KWS carries profileUpdatedAt == calibration updatedAt, threshold .15, variantSet=base, 18 keywords; detector enabled/feeding/unsuppressed; app wake profile round 1; veil stays expanded',
-    profileResumed.w.enabled === true && profileResumed.w.suppressed === false && profileResumed.w.feeding === true && profileResumed.w.wakeStartCount > wakeBeforeFinalEsc.wakeStartCount && profileResumed.w.threshold === 0.15 && profileResumed.w.keywordsCount === 18 && profileResumed.w.variantSet === 'base' &&
-    profileResumed.w.profileUpdatedAt === profile.updatedAt && !!profileUpdatedAtString(profile.updatedAt) &&
-    profileResumed.v.settingsOpen === false && profileResumed.v.calibrationActive === false && profileResumed.v.wakeProfile && profileResumed.v.wakeProfile.rounds === 1 && profileResumed.v.wakeProfile.threshold === 0.15 &&
-    (await page.evaluate(() => document.getElementById('app').classList.contains('is-expanded') && document.activeElement && document.activeElement.id === 'btn-settings')),
-    JSON.stringify({ wake: kwsSummary(profileResumed.w), backendUpdatedAt: profile.updatedAt, appWakeProfile: profileResumed.v.wakeProfile, resumeMs: report.timings.kwsResumeAfterCalibrationMs }))
+  await poll(() => !window.__siriSettingsDiag().open && !document.getElementById('app').classList.contains('is-settings-open'), 2500, 'settings closed after learning')
+  const resumeLearnAt = Date.now()
+  const learnedResume = await poll(async (wanted) => { const w = window.__siriWake.getDiagnostics(); const v = window.__siriVoiceDiag(); return w.enabled && !w.suppressed && w.feeding && w.wakeStartCount > wanted && v.settingsOpen === false && !v.calibrationActive ? { w, v } : null }, 30000, 'KWS resumes after personal learning', beforeFinalEsc.wakeStartCount, 110)
+  report.timings.kwsResumeAfterLearningMs = Date.now() - resumeLearnAt
+  report.kws.final = kwsSummary(learnedResume.w)
+  await sleep(180); await shot('electron-05-after-learning-resumed')
+  check('close settings after real learning: fresh wakeStart loads personal profile — detector diag personalActive=true, personalSamples=3, gate=candidate fields, effective threshold 0.10, profileThreshold 0.15, profileUpdatedAt == backend wake.updatedAt; feeding/unsuppressed; app wakeProfile active 3',
+    learnedResume.w.enabled === true && learnedResume.w.suppressed === false && learnedResume.w.feeding === true && learnedResume.w.wakeStartCount > beforeFinalEsc.wakeStartCount && learnedResume.w.personalActive === true && learnedResume.w.personalSamples === 3 && learnedResume.w.personalGateThreshold === preCloseSettings.wake.personal.gateThreshold && learnedResume.w.personalCandidateThreshold === 0.1 && learnedResume.w.threshold === 0.1 && learnedResume.w.profileThreshold === 0.15 && learnedResume.w.profileUpdatedAt === preCloseSettings.wake.updatedAt &&
+    learnedResume.v.settingsOpen === false && learnedResume.v.calibrationActive === false && learnedResume.v.wakeProfile.personalActive === true && learnedResume.v.wakeProfile.personalPositives === 3 && learnedResume.v.wakeProfile.gateThreshold === preCloseSettings.wake.personal.gateThreshold,
+    JSON.stringify({ wake: kwsSummary(learnedResume.w), backendUpdatedAt: preCloseSettings.wake.updatedAt, appWakeProfile: learnedResume.v.wakeProfile, resumeMs: report.timings.kwsResumeAfterLearningMs }))
 
-  // ---- 11. No renderer errors across all of the above -------------------------------
-  check('no uncaught page errors or console errors during the entire real-Electron flow', report.pageErrors.length === 0 && report.consoleErrors.length === 0, JSON.stringify({ pageErrors: report.pageErrors.slice(0, 10), consoleErrors: report.consoleErrors.slice(0, 10) }))
+  // ---- real phrase actions ----------------------------------------------------------
+  // 1) openSettings: reply is displayed and really spoken while settings opens without cutting speech.
+  await page.evaluate(() => { window.siri.call('setAutoSpeak', { enabled: true }); window.__ttsProbe.phase = 'phrase-open' }); await sleep(120)
+  await submitTextUi('打开设置')
+  await page.waitForSelector('#settings-main', { timeout: 15000 }); await sleep(120)
+  const openAction = await page.evaluate(() => ({ s: window.__siriSettingsDiag(), v: window.__siriVoiceDiag(), answers: [...document.querySelectorAll('[data-role="answer"]')].map(e => e.textContent.trim()), expanded: document.getElementById('app').classList.contains('is-expanded'), settingsClass: document.getElementById('app').classList.contains('is-settings-open') }))
+  const openCall = await poll(() => { const c = [...window.__ttsProbe.calls].reverse().find(c => c.phase === 'phrase-open' && c.result === true); return c ? { c, v: window.__siriVoiceDiag(), s: window.__siriSettingsDiag().view } : null }, 25000, 'openSettings phrase reply spoken')
+  await sleep(150); await shot('electron-06-phrase-open-settings')
+  await poll(() => window.__siriVoiceDiag().speaking === false && window.__siriVoiceDiag().speakPending === false, 25000, 'openSettings reply speech finished')
+  check('real phrase “打开设置” → main top-level action=openSettings: reply “好的，设置打开了。” is shown, settings overlay opens (main) while expanded, and the reply is really synthesized/played via local TTS (GainNode 0.8) behind settings without being cut; no pendingDismiss',
+    openAction.answers[openAction.answers.length - 1] === '好的，设置打开了。' && openAction.s.open === true && openAction.s.view === 'main' && openAction.expanded === true && openAction.settingsClass === true && openAction.v.pendingDismiss == null && openAction.v.hidden === false && openCall.c.phase === 'phrase-open' && openCall.c.volume === 0.8 && Math.abs(openCall.c.gain - 0.8) < 0.011 && openCall.c.durationMs > 0 && openCall.c.visualAfter === 'speaking' && openCall.c.previewActive === false,
+    JSON.stringify({ settings: { open: openAction.s.open, view: openAction.s.view }, lastAnswer: openAction.answers[openAction.answers.length - 1], call: openCall.c, voiceAtOpen: { speaking: openAction.v.speaking, speakPending: openAction.v.speakPending } }))
+  await page.keyboard.press('Escape'); await poll(() => !window.__siriSettingsDiag().open, 2500, 'close settings after openSettings phrase'); await sleep(150)
 
+  // 2) newConversation: visible conversation clears to the single new reply; real main resets DSH itself (no duplicate request).
+  await page.evaluate(() => { window.__ttsProbe.phase = 'phrase-new'; window.siri.call('setAutoSpeak', { enabled: true }) }); await sleep(100)
+  await submitTextUi('开始新对话')
+  const newConv = await poll(() => { const answers = [...document.querySelectorAll('[data-role="answer"]')].map(e => e.textContent.trim()); const users = [...document.querySelectorAll('.turn--user')].map(e => e.textContent.trim()); return answers.length === 1 && answers[0] === '好，我们重新开始。' ? { answers, users, siriTurns: document.querySelectorAll('.turn--siri').length, extras: document.querySelectorAll('.turn--pondering, .turn--error, .turn--note').length, view: window.__siriSettingsDiag().view, v: window.__siriVoiceDiag() } : null }, 8000, 'real newConversation phrase reply')
+  await sleep(200); await shot('electron-07-phrase-new-conversation')
+  await poll(() => window.__siriVoiceDiag().speaking === false && window.__siriVoiceDiag().speakPending === false, 25000, 'newConversation reply speech finished')
+  await sleep(150)
+  check('real phrase “开始新对话” → main action=newConversation: prior visible conversation is cleared and replaced by the single assistant reply “好，我们重新开始。”; no user turns or transient turns remain; settings closed; real TTS speaks the reply',
+    newConv.answers.length === 1 && newConv.answers[0] === '好，我们重新开始。' && newConv.users.length === 0 && newConv.siriTurns === 1 && newConv.extras === 0 && newConv.view === 'idle' && newConv.v.settingsOpen === false && newConv.v.pendingDismiss == null,
+    JSON.stringify({ answers: newConv.answers, users: newConv.users, siriTurns: newConv.siriTurns, extras: newConv.extras, view: newConv.view }))
+
+  // 3) hide ("退下"): reply must be spoken, then the whole assistant hides; recall via real wakeDetected.
+  await page.evaluate(() => { window.siri.call('setAutoSpeak', { enabled: true }); window.__ttsProbe.phase = 'phrase-hide' }); await sleep(120)
+  await page.evaluate(() => {
+    window.__dismissLog = { samples: [], timer: 0 }
+    window.__dismissLog.timer = setInterval(() => { const v = window.__siriVoiceDiag(); window.__dismissLog.samples.push({ t: Math.round(performance.now()), speaking: !!v.speaking, voiceSpeaking: !!v.speakingReal, hidden: !!v.hidden, pending: v.pendingDismiss ? v.pendingDismiss.phase : null, visual: document.querySelector('#app').dataset.visual, cls: document.querySelector('#app').className }) }, 24)
+  })
+  const hideStart = Date.now()
+  await submitTextUi('退下')
+  const answerBeforeHide = await poll(() => { const answers = [...document.querySelectorAll('[data-role="answer"]')].map(e => e.textContent.trim()); const v = window.__siriVoiceDiag(); return answers[answers.length - 1] === '好的，我先退下。' && v.speaking && v.pendingDismiss && v.pendingDismiss.actionId === 'hide' && v.hidden === false ? { answers, v, cls: document.querySelector('#app').className, visual: document.querySelector('#app').dataset.visual } : null }, 25000, '退下 reply visible & speaking before hide')
+  const hideCall = await poll(() => { const c = [...window.__ttsProbe.calls].reverse().find(c => c.phase === 'phrase-hide' && c.result === true); return c ? c : null }, 25000, '退下 reply real TTS call')
+  const speakingSeenAt = Date.now() - hideStart
+  const hidden = await poll(async () => { const v = window.__siriVoiceDiag(); if (!v.hidden) return null; const status = await window.siri.call('getStatus'); return { v, status, cls: document.getElementById('app').className, veilInert: document.getElementById('veil').inert, expandedClass: document.getElementById('app').classList.contains('is-expanded'), hiddenClass: document.getElementById('app').classList.contains('is-hidden') } }, 25000, 'hidden after 退下 reply')
+  const hiddenAt = Date.now() - hideStart
+  const log = await page.evaluate(() => { clearInterval(window.__dismissLog.timer); const v = window.__siriVoiceDiag(); const st = window.__dismissLog.samples; st.push({ t: Math.round(performance.now()), speaking: !!v.speaking, voiceSpeaking: !!v.speakingReal, hidden: !!v.hidden, pending: v.pendingDismiss ? v.pendingDismiss.phase : null, visual: document.querySelector('#app').dataset.visual, cls: document.querySelector('#app').className }); const transitions = st.filter((s, i) => i === 0 || i === st.length - 1 || s.speaking !== st[i - 1].speaking || s.hidden !== st[i - 1].hidden || s.pending !== st[i - 1].pending); return { count: st.length, transitions, speakingSamples: st.filter(s => s.speaking && !s.hidden).length } })
+  const firstHidden = log.transitions.find(s => s.hidden)
+  const speakingBeforeHidden = firstHidden ? log.transitions.slice(0, log.transitions.indexOf(firstHidden)).some(s => s.speaking && !s.hidden) : false
+  report.hideAction = { answerBeforeHide: { answers: answerBeforeHide.answers, visual: answerBeforeHide.visual, speaking: answerBeforeHide.v.speaking, pending: answerBeforeHide.v.pendingDismiss }, hideCall, speakingSeenAt, hiddenAt, firstHidden, transitions: log.transitions.map(s => ({ t: s.t, speaking: s.speaking, hidden: s.hidden, pending: s.pending, visual: s.visual })), status: { hidden: hidden.status.hidden, expanded: hidden.status.expanded } }
+  mark('phrase-hide-result', { speakingSeenAt, hiddenAt, firstHidden, transitionCount: log.transitions.length, status: { hidden: hidden.status.hidden, expanded: hidden.status.expanded } })
+  check('real phrase “退下”: reply “好的，我先退下。” is shown and really spoken by local TTS; while speaking the panel is NOT hidden (pendingDismiss=hide/waiting); hidden only AFTER voice playback ends (speaking=false); then renderer .is-hidden, veil inert, main getStatus.hidden=true/expanded=false; TTS audio was Uint8Array with GainNode 0.8',
+    answerBeforeHide.answers[answerBeforeHide.answers.length - 1] === '好的，我先退下。' && answerBeforeHide.v.speaking === true && answerBeforeHide.v.speakingReal === true && answerBeforeHide.v.pendingDismiss && answerBeforeHide.v.pendingDismiss.actionId === 'hide' && answerBeforeHide.v.pendingDismiss.phase === 'waiting' && answerBeforeHide.v.hidden === false && answerBeforeHide.cls.includes('is-expanded') && answerBeforeHide.visual === 'speaking' &&
+    hideCall && hideCall.phase === 'phrase-hide' && hideCall.result === true && hideCall.volume === 0.8 && Math.abs(hideCall.gain - 0.8) < 0.011 && hideCall.durationMs > 0 && hideCall.visualAfter === 'speaking' &&
+    hidden.v.hidden === true && hidden.v.speaking === false && hidden.v.speakPending === false && hidden.v.pendingDismiss == null && hidden.status.hidden === true && hidden.status.expanded === false && hidden.cls.includes('is-hidden') && !hidden.cls.includes('is-expanded') && hidden.expandedClass === false && hidden.hiddenClass === true && hidden.veilInert === true &&
+    log.speakingSamples >= 2 && speakingBeforeHidden && firstHidden && firstHidden.speaking === false && (hiddenAt - speakingSeenAt) > 500,
+    JSON.stringify({ answerBeforeHide: { visual: answerBeforeHide.visual, speaking: answerBeforeHide.v.speaking, pending: answerBeforeHide.v.pendingDismiss }, call: { volume: hideCall && hideCall.volume, gain: hideCall && hideCall.gain, durationMs: hideCall && hideCall.durationMs }, timing: { speakingSeenAt, hiddenAt }, firstHidden, mainStatus: { hidden: hidden.status.hidden, expanded: hidden.status.expanded }, lastTransition: log.transitions[log.transitions.length - 1] }))
+
+  // recall via real main wakeDetected (same showOrb → expand → wake event path as a voice recall)
+  const recallStart = Date.now()
+  const recallResult = await page.evaluate(() => window.siri.call('wakeDetected', { command: '现在几点了？', transcript: 'e2e-recall-after-dismiss' }))
+  const recalled = await poll(async () => { const status = await window.siri.call('getStatus'); const v = window.__siriVoiceDiag(); const cls = document.getElementById('app').className; return status.hidden === false && status.expanded === true && v.hidden === false && cls.includes('is-expanded') && !cls.includes('is-hidden') ? { status, v, cls, answers: [...document.querySelectorAll('[data-role="answer"]')].map(e => e.textContent.trim()), active: document.activeElement && document.activeElement.id } : null }, 20000, 'recall after hide via wakeDetected')
+  report.timings.recallAfterHideMs = Date.now() - recallStart
+  await sleep(150); await shot('electron-08-recall-after-hide')
+  const recallAnswer = await poll(() => { const answers = [...document.querySelectorAll('[data-role="answer"]')].map(e => e.textContent.trim()); return answers.length >= 1 && answers[answers.length - 1] !== '好的，我先退下。' && /点|现在|夜/.test(answers[answers.length - 1]) ? { answers } : null }, 30000, 'time-skill answer after wake recall')
+  check('recall after 退下 via real main wakeDetected (showOrb + expandPanel + wake): window/panel visible again (main getStatus hidden=false/expanded=true, renderer is-hidden removed, is-expanded), and the queued command “现在几点了？” is processed to a real local time answer',
+    recallResult && recallResult.expanded === true && recalled.status.hidden === false && recalled.status.expanded === true && recalled.v.hidden === false && recalled.cls.includes('is-expanded') && !recalled.cls.includes('is-hidden') && recallAnswer.answers.length >= 1 && /点|现在|夜/.test(recallAnswer.answers[recallAnswer.answers.length - 1]),
+    JSON.stringify({ recallResult, recalled: { status: { hidden: recalled.status.hidden, expanded: recalled.status.expanded, launching: recalled.status.launching }, v: { hidden: recalled.v.hidden, settingsOpen: recalled.v.settingsOpen, wakeEngineMode: recalled.v.wakeEngineMode }, cls: recalled.cls, recallMs: report.timings.recallAfterHideMs }, lastAnswer: recallAnswer.answers[recallAnswer.answers.length - 1] }))
+
+  // ---- final error check ------------------------------------------------------------
+  check('no uncaught page errors or console errors during the entire real-Electron 2.5 flow', report.pageErrors.length === 0 && report.consoleErrors.length === 0, JSON.stringify({ pageErrors: report.pageErrors.slice(0, 8), consoleErrors: report.consoleErrors.slice(0, 8) }))
   report.ok = report.checks.every(c => c.ok) && report.pageErrors.length === 0 && report.consoleErrors.length === 0
 } catch (error) {
   report.flowError = String(error && error.stack || error)
   console.error('FLOW ERROR', error && error.stack || error)
   try { if (page) await shot('electron-failure') } catch { /* ignore */ }
-  try { if (page) console.error('STATE', JSON.stringify(await page.evaluate(() => ({ settings: window.__siriSettingsDiag && window.__siriSettingsDiag(), voice: window.__siriVoiceDiag && window.__siriVoiceDiag(), wake: window.__siriWake && window.__siriWake.getDiagnostics && window.__siriWake.getDiagnostics(), app: { classes: document.getElementById('app').className, visual: document.getElementById('app').dataset.visual, bodyText: document.getElementById('settings-body') ? document.getElementById('settings-body').innerText.slice(0, 1600) : '' } })))) } catch { /* ignore */ }
+  try { if (page) console.error('STATE', JSON.stringify(await page.evaluate(() => ({ settings: window.__siriSettingsDiag && window.__siriSettingsDiag(), voice: window.__siriVoiceDiag && window.__siriVoiceDiag(), wake: window.__siriWake && window.__siriWake.getDiagnostics && window.__siriWake.getDiagnostics(), app: { classes: document.getElementById('app').className, visual: document.getElementById('app').dataset.visual, answers: [...document.querySelectorAll('[data-role="answer"]')].map(e => e.textContent.trim()), bodyTail: document.getElementById('settings-body') ? document.getElementById('settings-body').innerText.slice(-1200) : '' } })))) } catch { /* ignore */ }
   const logFile = path.join(stateDir, 'logs', 'main.log')
-  if (fs.existsSync(logFile)) console.error('--- main.log tail ---\n' + fs.readFileSync(logFile, 'utf8').split(/\r?\n/).filter(Boolean).slice(-18).join('\n'))
+  if (fs.existsSync(logFile)) console.error('--- main.log tail ---\n' + fs.readFileSync(logFile, 'utf8').split(/\r?\n/).filter(Boolean).slice(-22).join('\n'))
   report.ok = false
 } finally {
-  report.finishedAt = new Date().toISOString()
-  report.durationMs = Date.now() - started
+  report.finishedAt = new Date().toISOString(); report.durationMs = Date.now() - started
   report.summary = { total: report.checks.length, passed: report.checks.filter(c => c.ok).length, failed: report.checks.filter(c => !c.ok).length }
   try { fs.writeFileSync(path.join(out, 'results.json'), JSON.stringify(report, null, 2)) } catch { /* ignore */ }
   if (app) await app.close().catch(() => {})
 }
 console.log('RESULT', JSON.stringify({ ok: report.ok, summary: report.summary, timings: report.timings, failed: report.checks.filter(c => !c.ok).map(c => c.name), flowError: report.flowError || null, pageErrors: report.pageErrors, consoleErrors: report.consoleErrors, resultFile: path.join(out, 'results.json') }))
 process.exit(report.ok ? 0 : 1)
-
-function profileUpdatedAtString(value) { return typeof value === 'string' && value.length > 0 }

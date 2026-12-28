@@ -81,6 +81,13 @@
       this.keywordsCount = 18
       this.chunkMs = 80
       this.useWorklet = false
+      this.variantSet = ''
+      this.profileUpdatedAt = ''
+      this.profileThreshold = null
+      this.personalActive = false
+      this.personalSamples = 0
+      this.personalGateThreshold = null
+      this.personalCandidateThreshold = null
 
       this.capture = null
       this.captureOpenedAt = 0
@@ -176,6 +183,11 @@
         wakeFeedCount: this._wakeFeedCount,
         feedFailures: this._feedFailures,
         threshold: this.threshold,
+        profileThreshold: this.profileThreshold == null ? this.threshold : this.profileThreshold,
+        personalActive: !!this.personalActive,
+        personalSamples: Number(this.personalSamples) || 0,
+        personalGateThreshold: this.personalGateThreshold == null ? null : Number(this.personalGateThreshold),
+        personalCandidateThreshold: this.personalCandidateThreshold == null ? null : Number(this.personalCandidateThreshold),
         keywordsCount: this.keywordsCount,
         variantSet: this.variantSet || '',
         profileUpdatedAt: this.profileUpdatedAt || '',
@@ -351,6 +363,15 @@
           if (Number.isFinite(Number(info.chunkMs))) this.chunkMs = Number(info.chunkMs)
           if (typeof info.variantSet === 'string') this.variantSet = info.variantSet
           if (typeof info.profileUpdatedAt === 'string') this.profileUpdatedAt = info.profileUpdatedAt
+          if (Number.isFinite(Number(info.profileThreshold))) this.profileThreshold = Number(info.profileThreshold)
+          if (typeof info.personalActive === 'boolean') this.personalActive = info.personalActive
+          else if (info.personal && typeof info.personal === 'object' && typeof info.personal.active === 'boolean') this.personalActive = info.personal.active
+          if (Number.isFinite(Number(info.personalSamples))) this.personalSamples = Number(info.personalSamples)
+          else if (info.personal && typeof info.personal === 'object' && Number.isFinite(Number(info.personal.samples))) this.personalSamples = Number(info.personal.samples)
+          if (info.personalGateThreshold === null || info.personalGateThreshold === undefined) this.personalGateThreshold = info.personal && Number.isFinite(Number(info.personal.gateThreshold)) ? Number(info.personal.gateThreshold) : null
+          else if (Number.isFinite(Number(info.personalGateThreshold))) this.personalGateThreshold = Number(info.personalGateThreshold)
+          if (info.personalCandidateThreshold === null || info.personalCandidateThreshold === undefined) this.personalCandidateThreshold = info.personal && Number.isFinite(Number(info.personal.candidateThreshold)) ? Number(info.personal.candidateThreshold) : null
+          else if (Number.isFinite(Number(info.personalCandidateThreshold))) this.personalCandidateThreshold = Number(info.personalCandidateThreshold)
         }
 
         let capture = this.capture
@@ -550,15 +571,25 @@
       this.lastKeyword = clean
       this.lastTranscript = clean
       this.lastKeywordAt = at
+      // Siri 2.5: the worker may attach a compact personal-wake template when the
+      // utterance was accepted by the personal gate and autoCollect is on. Pass it
+      // through untouched for main to keep as pending daily feedback; never persist
+      // raw audio or feature data here.
+      const personalTemplate = result && result.personal && typeof result.personal === 'object' && result.personal.template != null
+        ? result.personal.template
+        : (result && result.personalTemplate != null ? result.personalTemplate : null)
       this.lastDetection = {
         keyword: clean,
         keywordAt: at,
         audioMs: Number.isFinite(Number(result && result.audioMs)) ? Number(result.audioMs) : null,
         startTime: result && Number.isFinite(Number(result.startTime)) ? Number(result.startTime) : null,
         feedMs: result && Number.isFinite(Number(result.ms)) ? Number(result.ms) : null,
+        personalTemplatePresent: personalTemplate != null,
       }
       try {
-        this.onWake({ command: '', transcript: clean, matched: clean, keyword: clean, source: 'kws', engine: this.engine })
+        const evt = { command: '', transcript: clean, matched: clean, keyword: clean, source: 'kws', engine: this.engine }
+        if (personalTemplate != null) evt.personalTemplate = personalTemplate
+        this.onWake(evt)
       } catch (error) {
         this.lastError = errorMessage(error)
       }

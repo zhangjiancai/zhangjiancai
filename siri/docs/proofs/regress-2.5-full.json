@@ -1,0 +1,277 @@
+{
+  "startedAt": "2026-12-28T15:15:52.022Z",
+  "steps": [
+    {
+      "name": "window-created",
+      "atMs": 1456,
+      "inner": [
+        240,
+        240
+      ]
+    },
+    {
+      "name": "launch-landed",
+      "atMs": 6052,
+      "inner": [
+        240,
+        240
+      ],
+      "expanded": false,
+      "visual": "idle",
+      "state": "idle",
+      "status": "静候",
+      "link": "正在连接 DSH",
+      "veil": {
+        "x": 30,
+        "y": 162,
+        "w": 185,
+        "h": 50
+      },
+      "orb": {
+        "x": 0,
+        "y": 0,
+        "w": 240,
+        "h": 240
+      },
+      "answers": [],
+      "turns": [],
+      "toast": "",
+      "inputValue": "",
+      "inputDisabled": false
+    },
+    {
+      "name": "dsh-and-stt-ready",
+      "atMs": 17533,
+      "link": "DSH 在线 · 语音就绪"
+    },
+    {
+      "name": "veil-open",
+      "atMs": 20179,
+      "inner": [
+        520,
+        700
+      ],
+      "expanded": true,
+      "visual": "idle",
+      "state": "idle",
+      "status": "静候",
+      "link": "DSH 在线 · 语音就绪",
+      "veil": {
+        "x": 24,
+        "y": 176,
+        "w": 472,
+        "h": 512
+      },
+      "orb": {
+        "x": 280,
+        "y": 0,
+        "w": 240,
+        "h": 240
+      },
+      "answers": [],
+      "turns": [],
+      "toast": "",
+      "inputValue": "",
+      "inputDisabled": false
+    },
+    {
+      "name": "local-answer",
+      "atMs": 23780,
+      "answer": "晚上好，现在是 23 点 16 分。"
+    },
+    {
+      "name": "dsh-answer",
+      "atMs": 30210,
+      "answer": "杭州是西湖畔的千年古都，也是以数字经济闻名的创新之城。",
+      "elapsedMs": 6430
+    },
+    {
+      "name": "speaking",
+      "atMs": 33912,
+      "visual": "speaking"
+    },
+    {
+      "name": "follow-up-answer",
+      "atMs": 40159,
+      "answer": "春秋两季最好，三到五月和九到十一月，天气舒服，西湖边的景色也正当时。夏天闷热又常下雨，冬天湿冷，不过梅花和断桥残雪也挺有味道。",
+      "elapsedMs": 1341
+    },
+    {
+      "name": "listening",
+      "atMs": 59279,
+      "link": "DSH 在线 · 语音就绪",
+      "toast": ""
+    },
+    {
+      "name": "recognizing",
+      "atMs": 61615
+    },
+    {
+      "name": "voice-answer",
+      "atMs": 62113,
+      "transcript": "中国的首都是哪里？",
+      "answer": "北京。",
+      "inputCleared": true
+    },
+    {
+      "name": "collapsed",
+      "atMs": 66464,
+      "inner": [
+        240,
+        240
+      ],
+      "expanded": false,
+      "visual": "idle",
+      "state": "idle",
+      "status": "静候",
+      "link": "DSH 在线 · 语音就绪",
+      "veil": {
+        "x": 30,
+        "y": 162,
+        "w": 185,
+        "h": 50
+      },
+      "orb": {
+        "x": 0,
+        "y": 0,
+        "w": 240,
+        "h": 240
+      },
+      "answers": [
+        "晚上好，现在是 23 点 16 分。",
+        "杭州是西湖畔的千年古都，也是以数字经济闻名的创新之城。",
+        "春秋两季最好，三到五月和九到十一月，天气舒服，西湖边的景色也正当时。夏天闷热又常下雨，冬天湿冷，不过梅花和断桥残雪也挺有味道。",
+        "北京。"
+      ],
+      "turns": [
+        {
+          "cls": "turn turn--user",
+          "text": "现在几点"
+        },
+        {
+          "cls": "turn turn--siri turn--complete is-past",
+          "text": "晚上好，现在是 23 点 16 分。23:16 · 即答"
+        },
+        {
+          "cls": "turn turn--user",
+          "text": "用一句话介绍杭州，不超过三十个字。"
+        },
+        {
+          "cls": "turn turn--siri turn--complete is-past",
+          "text": "杭州是西湖畔的千年古都，也是以数字经济闻名的创新之城。23:16"
+        },
+        {
+          "cls": "turn turn--user",
+          "text": "那里最适合什么时候去？"
+        },
+        {
+          "cls": "turn turn--siri turn--complete is-past",
+          "text": "春秋两季最好，三到五月和九到十一月，天气舒服，西湖边的景色也正当时。夏天闷热又常下雨，冬天湿冷，不过梅花和断桥残雪也挺有味道。23:16"
+        },
+        {
+          "cls": "turn turn--user",
+          "text": "中国的首都是哪里？"
+        },
+        {
+          "cls": "turn turn--siri is-current turn--complete",
+          "text": "北京。23:16"
+        }
+      ],
+      "toast": "",
+      "inputValue": "",
+      "inputDisabled": false
+    },
+    {
+      "name": "relaunched",
+      "atMs": 70465,
+      "inner": [
+        240,
+        240
+      ],
+      "expanded": false,
+      "visual": "idle",
+      "state": "idle",
+      "status": "静候",
+      "link": "DSH 在线 · 语音就绪",
+      "veil": {
+        "x": 30,
+        "y": 162,
+        "w": 185,
+        "h": 50
+      },
+      "orb": {
+        "x": 0,
+        "y": 0,
+        "w": 240,
+        "h": 240
+      },
+      "answers": [
+        "晚上好，现在是 23 点 16 分。",
+        "杭州是西湖畔的千年古都，也是以数字经济闻名的创新之城。",
+        "春秋两季最好，三到五月和九到十一月，天气舒服，西湖边的景色也正当时。夏天闷热又常下雨，冬天湿冷，不过梅花和断桥残雪也挺有味道。",
+        "北京。"
+      ],
+      "turns": [
+        {
+          "cls": "turn turn--user",
+          "text": "现在几点"
+        },
+        {
+          "cls": "turn turn--siri turn--complete is-past",
+          "text": "晚上好，现在是 23 点 16 分。23:16 · 即答"
+        },
+        {
+          "cls": "turn turn--user",
+          "text": "用一句话介绍杭州，不超过三十个字。"
+        },
+        {
+          "cls": "turn turn--siri turn--complete is-past",
+          "text": "杭州是西湖畔的千年古都，也是以数字经济闻名的创新之城。23:16"
+        },
+        {
+          "cls": "turn turn--user",
+          "text": "那里最适合什么时候去？"
+        },
+        {
+          "cls": "turn turn--siri turn--complete is-past",
+          "text": "春秋两季最好，三到五月和九到十一月，天气舒服，西湖边的景色也正当时。夏天闷热又常下雨，冬天湿冷，不过梅花和断桥残雪也挺有味道。23:16"
+        },
+        {
+          "cls": "turn turn--user",
+          "text": "中国的首都是哪里？"
+        },
+        {
+          "cls": "turn turn--siri is-current turn--complete",
+          "text": "北京。23:16"
+        }
+      ],
+      "toast": "",
+      "inputValue": "",
+      "inputDisabled": false
+    }
+  ],
+  "pageErrors": [],
+  "consoleErrors": [],
+  "shots": [
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\01-birth.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\02-flight.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\03-landed.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\04-idle-ready.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\05-veil-open.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\06-local-answer.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\07-thinking.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\08-answer-revealing.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\09-speaking.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\09b-follow-up.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\10-listening.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\11-recognizing.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\12-voice-answer.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\13-collapsed.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\14-relaunch-birth.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\15-relaunch-flight.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\16-relaunch-landed.png"
+  ],
+  "finishedAt": "2026-12-28T15:17:02.488Z",
+  "totalMs": 70466,
+  "ok": true
+}

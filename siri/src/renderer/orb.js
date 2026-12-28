@@ -98,6 +98,39 @@ const BIRTH_DURATION = 2.95;
 // 但每帧只推进 1/1.42，实际诞生时长约 4.2 秒；环境自转/呼吸放慢 1.3 倍。
 const BIRTH_TIME_SCALE = 1.42;
 const AMBIENT_TEMPO = 1.3;
+// Siri 2.5 — 自转相位积分：
+// 旧实现把环/花瓣/微尘/星芒/声纹弧的角度写成 `t × 可变转速系数`。状态切换时系数在平滑变化，
+// 角速度多出 `t × d(系数)/dt` 的一脚，运行越久越夸张。现在每层维护自己的「累计相位 + 角速度」：
+//   phase += omega × ambientRate(≈1/(1.3×motionScale)) × realDt
+//   omega  以临界阻尼弹簧追向由当前平滑参数算出的目标角速度（story 时间，倍率大 → 加速也更慢）
+//   ambientRate 在倍率/降低动效切换时做 0.16s 真实时间缓动（角度连续不跳变，速度短缓动）
+// 周期性的呼吸/闪烁/摇摆仍允许直接使用环境时间 t。
+const ROTATION_SMOOTH_TIME = 0.20;       // story 秒：角速度临界阻尼缓入/缓出（90% ≈ 0.39 story s）
+const ROTATION_RATE_SMOOTH_TIME = 0.16;  // 真实秒：运行中切档（motionScale）时环境时间流速的短暂缓动
+const REDUCED_AMBIENT_RATE = 0.18;       // prefers-reduced-motion：沿用 2.1 的慢环境相
+
+// 临界阻尼弹簧推进一步（把角速度 omegaArr[i] 平滑到 target）。accArr[i] 为角速度对角速度的导数估计。
+// 数学形式来自 critical damped spring 的闭式步进，避免大步长发散；小过冲时夹到目标。
+function stepAngularVelocity(omegaArr, accArr, i, target, dt, smoothTime) {
+  const cur = omegaArr[i];
+  const acc = accArr[i];
+  if (Math.abs(target - cur) < 1e-9 && Math.abs(acc) < 1e-9) {
+    omegaArr[i] = target;
+    accArr[i] = 0;
+    return;
+  }
+  const w = 2 / smoothTime;
+  const x = w * dt;
+  const ex = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+  const change = cur - target;
+  const temp = (acc + w * change) * dt;
+  let nextAcc = (acc - w * temp) * ex;
+  let out = target + (change + temp) * ex;
+  if ((target - cur > 0) === (out > target)) { out = target; nextAcc = 0; }
+  if (Math.abs(out - target) < 1e-9 && Math.abs(nextAcc) < 1e-7) { out = target; nextAcc = 0; }
+  omegaArr[i] = out;
+  accArr[i] = nextAcc;
+}
 
 function makeGlowSprite(rgb) {
   const size = 96;
@@ -163,6 +196,7 @@ class OrbEngine {
       orchid: makeGlowSprite(RGB.orchid), azure: makeGlowSprite(RGB.azure),
     };
     this._seedParticles();
+    this._initRotation();
     this._resize();
     if (typeof ResizeObserver !== 'undefined') {
       this._ro = new ResizeObserver(() => this._resize());
@@ -187,6 +221,7 @@ class OrbEngine {
   setReducedMotion(value) {
     this.reduced = !!value;
     if (this.reduced && this.birthState.active) this.birthState = { active: false, t: BIRTH_DURATION };
+    if (this.rot && !this.running) this.rot.rate = this._rotationRateTarget();
   }
 
   /**
@@ -197,6 +232,9 @@ class OrbEngine {
   setMotionScale(scale) {
     const n = Number(scale);
     this.motionScale = Number.isFinite(n) && n > 0 ? Math.min(6, Math.max(0.25, n)) : 1;
+    // 运行中切档由 _updateRotation 对 rotRate 做 0.16s 真实时间缓动（速度平滑、相位不跳）；
+    // 尚未启动 / 已停息时（如 app 在首帧前设置默认 1.9×）直接对齐稳态节奏，避免首帧无谓缓变。
+    if (this.rot && !this.running) this.rot.rate = this._rotationRateTarget();
     return this.motionScale;
   }
 
@@ -238,6 +276,111 @@ class OrbEngine {
     this.levelMic = clamp(Number(mic) || 0);
     this.levelSpeech = clamp(Number(speech) || 0);
     this.signalWave = wave || null;
+  }
+
+  /* -------- Siri 2.5 · 自转相位积分（所有旋转通道） -------- */
+
+  _rotationRateTarget() {
+    if (this.reduced) return REDUCED_AMBIENT_RATE;
+    return 1 / ((this.motionScale || 1) * AMBIENT_TEMPO);
+  }
+
+  /** 由当前平滑状态参数推导的「环境时间角速度」（rad / 环境秒）。稳态数值与 2.2 的 t×系数一致。 */
+  _rotationTargets(p = this.p) {
+    const swirl = clamp(p.swirl);
+    const spin = p.spin;
+    return {
+      ringHead: this.rings.map((def) => def.speed * def.dir * (1 + spin * 1.9 + swirl * 2.8) * 1.35),
+      ringBead: this.rings.map((def) => def.speed * def.dir * (2.6 + swirl * 3.2)),
+      motes: this.motes.map((m) => m.speed * (0.32 + spin * 0.72) * (1 + swirl * 1.5)),
+      dust: this.innerDust.map((d) => d.speed * (0.5 + spin * 0.7) * (1 + swirl * 1.8)),
+      petals: [spin * 0.62],
+      wisps: [spin * 1.14],
+      rays: [0.17 + swirl * 2.2],
+      vortex: [2.7],
+      // 聆听时两缕慢转光弧：k=0 → +0.42，k=1 → −0.59（与旧公式 (0.42 + k×0.17)×(k?−1:1) 一致）
+      voiceArcs: [0.42, -0.59],
+    };
+  }
+
+  _initRotation() {
+    const targets = this._rotationTargets(this.p);
+    // 以 2.2 的初始环境时间 t=13.7 作为固定种子：启动瞬间的相位与旧版一致，不产生视觉跳变。
+    const seedTime = 13.7;
+    const make = (arr) => ({
+      phase: Float64Array.from(arr, (w) => seedTime * w),
+      omega: Float64Array.from(arr),
+      acc: new Float64Array(arr.length),
+    });
+    this.rot = {
+      rate: this._rotationRateTarget(),
+      ringHead: make(targets.ringHead), ringBead: make(targets.ringBead),
+      motes: make(targets.motes), innerDust: make(targets.dust),
+      petals: make(targets.petals), wisps: make(targets.wisps),
+      rays: make(targets.rays), vortex: make(targets.vortex), voiceArcs: make(targets.voiceArcs),
+    };
+  }
+
+  /**
+   * 每帧推进所有旋转相位（在 _update 之后调用，使用更新后的 p）。
+   * storyDt：已按 motionScale 放慢的剧情步长（临界阻尼弹簧 / 起步加速度也随倍率变缓）。
+   * realDt：真实帧步长（用于环境时间流速 rotRate 的短缓动与相位累计，保证切档速度平滑）。
+   */
+  _updateRotation(storyDt, realDt) {
+    const rot = this.rot;
+    if (!rot) return;
+    const rateTarget = this._rotationRateTarget();
+    rot.rate += (rateTarget - rot.rate) * (1 - Math.exp(-realDt / ROTATION_RATE_SMOOTH_TIME));
+    if (Math.abs(rateTarget - rot.rate) < 1e-6) rot.rate = rateTarget;
+    const targets = this._rotationTargets(this.p);
+    const advance = (channel, targetArr) => {
+      const phase = channel.phase, omega = channel.omega, acc = channel.acc;
+      for (let i = 0; i < omega.length; i++) {
+        stepAngularVelocity(omega, acc, i, targetArr[i], storyDt, ROTATION_SMOOTH_TIME);
+        phase[i] += omega[i] * rot.rate * realDt;
+      }
+    };
+    advance(rot.ringHead, targets.ringHead);
+    advance(rot.ringBead, targets.ringBead);
+    advance(rot.motes, targets.motes);
+    advance(rot.innerDust, targets.dust);
+    advance(rot.petals, targets.petals);
+    advance(rot.wisps, targets.wisps);
+    advance(rot.rays, targets.rays);
+    advance(rot.vortex, targets.vortex);
+    advance(rot.voiceArcs, targets.voiceArcs);
+  }
+
+  /**
+   * Siri 2.5 · 只读旋转诊断（E2E / 回归用；不做任何修改，只在调用时分配快照）。
+   * phase 为累计相位（rad）；omega 为环境时间角速度（rad/环境秒）；realOmega = omega×rotRate（rad/真实秒）；
+   * targetOmega 为当前平滑状态参数对应的目标角速度；accel 为临界阻尼弹簧的角加速度状态。
+   */
+  rotationDiag() {
+    const rot = this.rot;
+    if (!rot) return null;
+    const targets = this._rotationTargets(this.p);
+    const rate = rot.rate;
+    const pack = (channel, targetArr) => Array.from(channel.omega, (w, i) => ({
+      phase: channel.phase[i], omega: w, accel: channel.acc[i], targetOmega: targetArr[i], realOmega: w * rate,
+    }));
+    return {
+      motionScale: this.motionScale, reduced: this.reduced,
+      rotRate: rate, rotRateTarget: this._rotationRateTarget(),
+      smoothTime: ROTATION_SMOOTH_TIME, rateSmoothTime: ROTATION_RATE_SMOOTH_TIME,
+      ambientTempo: AMBIENT_TEMPO, storyT: this.t,
+      layers: {
+        ringHead: pack(rot.ringHead, targets.ringHead),
+        ringBead: pack(rot.ringBead, targets.ringBead),
+        motes: pack(rot.motes, targets.motes),
+        innerDust: pack(rot.innerDust, targets.dust),
+        petals: pack(rot.petals, targets.petals),
+        wisps: pack(rot.wisps, targets.wisps),
+        rays: pack(rot.rays, targets.rays),
+        vortex: pack(rot.vortex, targets.vortex),
+        voiceArcs: pack(rot.voiceArcs, targets.voiceArcs),
+      },
+    };
   }
 
   /** 重新开始诞生：0 → 星火 → 爆开 → 能量丝花瓣舒展 → 回弹落定 */
@@ -324,6 +467,7 @@ class OrbEngine {
     const ts = this.reduced ? dt * 0.18 : mdt / AMBIENT_TEMPO;
     this.t += ts;
     this._update(mdt, ts);
+    this._updateRotation(mdt, dt);
     this._draw();
   }
 
@@ -738,7 +882,7 @@ class OrbEngine {
       const arcs = swirl > 0.5 ? 2 : 1;
       for (let a = 0; a < arcs; a++) {
         const span = lerp(1.25, 2.0, swirl) * (a === 0 ? 1 : 0.56);
-        const head = t * def.speed * def.dir * (1 + p.spin * 1.9 + swirl * 2.8) * 1.35 + def.phase + a * 2.66;
+        const head = this.rot.ringHead.phase[idx] + def.phase + a * 2.66;
         const segs = 26;
         for (let s = 0; s < segs; s++) {
           const u0 = s / segs;
@@ -769,7 +913,7 @@ class OrbEngine {
       if (swirl > 0.3 && front) {
         const beads = 3;
         for (let b = 0; b < beads; b++) {
-          const ba = t * def.speed * def.dir * (2.6 + swirl * 3.2) + b * (TAU / beads) + idx * 1.3;
+          const ba = this.rot.ringBead.phase[idx] + b * (TAU / beads) + idx * 1.3;
           if (Math.sin(ba) <= 0) continue;
           const bp = ringPoint(ba, rad, tilt, flat);
           const sz = 7 + 6 * swirl + 2 * Math.sin(t * 4 + b + idx);
@@ -794,8 +938,7 @@ class OrbEngine {
       const isFront = i % 2 === 0;
       if (isFront !== front) continue;
       if (!front && !m.inner) continue; // 后侧只画内圈微尘，避免抢戏
-      const spin = 0.32 + p.spin * 0.72;
-      const ang = m.a0 + t * m.speed * spin * (1 + swirl * 1.5);
+      const ang = m.a0 + this.rot.motes.phase[i];
       let rad = m.baseR;
       rad = lerp(rad * 0.42 + 14, rad, easeOutCubic(introSpread));
       rad *= 1 - swirl * 0.16;
@@ -973,7 +1116,7 @@ class OrbEngine {
       }
       if (open <= 0.02) continue;
       const dir = k % 2 === 0 ? 1 : -1;
-      const base = seed[k] + t * p.spin * 0.62 * dir + Math.sin(t * 0.27 + k * 1.7) * 0.16 + gx * 0.14;
+      const base = seed[k] + dir * this.rot.petals.phase[0] + Math.sin(t * 0.27 + k * 1.7) * 0.16 + gx * 0.14;
       const sweep = lerp(1.04 + 0.12 * Math.sin(t * 0.5 + k), TAU * 1.7 + 0.35 * Math.sin(t * 1.3 + k), swirl);
       const rMin = lerp(0.12, 0.43, swirl);
       const rAmp = lerp(0.79, 0.42, swirl) * p.bloom * (1 + sp * 0.14 + mc * 0.08);
@@ -1040,7 +1183,7 @@ class OrbEngine {
       }
       if (open <= 0.02) continue;
       const dir = k % 2 === 0 ? 1 : -1;
-      const base = k * (TAU / 3) + 0.9 + t * p.spin * 1.14 * dir + Math.sin(t * 0.4 + k * 2.1) * 0.2 + gx * 0.17;
+      const base = k * (TAU / 3) + 0.9 + dir * this.rot.wisps.phase[0] + Math.sin(t * 0.4 + k * 2.1) * 0.2 + gx * 0.17;
       const sweep = lerp(1.78 + 0.2 * Math.sin(t * 0.45 + k), TAU * 1.45, swirl);
       const wN = 22;
       const pts = new Float32Array((wN + 1) * 2);
@@ -1078,7 +1221,7 @@ class OrbEngine {
       ctx.globalAlpha = clamp(0.4 * swirl * E);
       ctx.lineWidth = 0.95 + swirl * 0.9;
       const arcR = Rg * 0.865;
-      const a0 = t * 2.7;
+      const a0 = this.rot.vortex.phase[0];
       ctx.beginPath(); ctx.arc(0, 0, arcR, a0, a0 + 1.25 + swirl * 1.6); ctx.stroke();
       ctx.globalAlpha = clamp(0.28 * swirl);
       ctx.lineWidth = 0.8;
@@ -1096,7 +1239,7 @@ class OrbEngine {
     const gx = this.gaze.x, gy = this.gaze.y;
     for (let i = 0; i < this.innerDust.length; i++) {
       const d = this.innerDust[i];
-      const ang = d.a0 + t * d.speed * (0.5 + p.spin * 0.7) * (1 + swirl * 1.8);
+      const ang = d.a0 + this.rot.innerDust.phase[i];
       let br = d.baseR;
       br = lerp(br, 0.7 + 0.09 * Math.sin(i * 1.9 + t * 1.4), swirl * 0.55);
       const rad = Rg * br + Math.sin(t * 0.9 + d.phase) * 1.6;
@@ -1134,7 +1277,7 @@ class OrbEngine {
     ctx.beginPath(); ctx.arc(cx, cy, cin * 3.0, 0, TAU); ctx.fill();
 
     // 星芒
-    const rayRot = t * (0.17 + swirl * 2.2) + (p.violet - 0.4) * 0.8;
+    const rayRot = this.rot.rays.phase[0] + (p.violet - 0.4) * 0.8;
     const rayN = 8;
     ctx.lineCap = 'round';
     for (let i = 0; i < rayN; i++) {
@@ -1239,7 +1382,7 @@ class OrbEngine {
       }
       // 两缕慢转的光弧，让声纹圆不那么规整
       for (let k = 0; k < 2; k++) {
-        const a0 = t * (0.42 + k * 0.17) * (k ? -1 : 1) + k * 2.4;
+        const a0 = this.rot.voiceArcs.phase[k] + k * 2.4;
         ctx.strokeStyle = rgba(mix(col.primary, RGB.ice, 0.4), 0.3 * amt * alphaIn);
         ctx.lineWidth = 1.1;
         ctx.beginPath(); ctx.arc(0, 0, baseR + 26 + k * 5 + 1.5 * Math.sin(t * 0.9 + k), a0, a0 + 0.95 + 0.25 * Math.sin(t * 0.7 + k)); ctx.stroke();

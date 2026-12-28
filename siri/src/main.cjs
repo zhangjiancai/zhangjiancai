@@ -24,12 +24,15 @@ const { createLogger } = require('./main/core/logger.cjs')
 const { JsonStore } = require('./main/core/store.cjs')
 const { ServiceContainer } = require('./main/core/service-container.cjs')
 const {
-  DEFAULT_KWS_THRESHOLD, KWS_VARIANT_SETS, normalizeKwsProfile, defaultKwsProfile,
+  DEFAULT_KWS_THRESHOLD, KWS_VARIANT_SETS, WAKE_SCENARIOS, normalizeKwsProfile, defaultKwsProfile,
   DEFAULT_TTS_SETTINGS, normalizeTtsSettings, publicTtsSettings, publicTtsDefaults,
 } = require('./main/core/settings.cjs')
+const wakePersonal = require('./voice/wake-personal.cjs')
+const phrases = require('./main/automation/phrases.cjs')
 const { WindowService } = require('./main/services/window.service.cjs')
 const { BrainService } = require('./main/services/brain.service.cjs')
 const { SttService } = require('./main/services/stt.service.cjs')
+const { pcmToBuffer } = require('./main/services/stt.service.cjs')
 const { KwsService } = require('./main/services/kws.service.cjs')
 const { SpeechService } = require('./main/services/speech.service.cjs')
 
@@ -143,6 +146,7 @@ let automationService = null
 let lastWakeError = null
 let pendingWakeDuringLaunch = null
 let pendingOpenSettings = false
+let pendingDailyTemplate = null
 
 function info() {
   const w = winSrv?.describe() || { expanded: false, hidden: false, launching: false }
@@ -157,6 +161,11 @@ function info() {
     kwsThreshold: (normalizeKwsProfile(state?.kwsProfile) || defaultKwsProfile()).threshold,
     kwsVariantSet: (normalizeKwsProfile(state?.kwsProfile) || defaultKwsProfile()).variantSet,
     kwsCalibratedAt: normalizeKwsProfile(state?.kwsProfile)?.updatedAt || null,
+    kwsPersonalActive: !!normalizeKwsProfile(state?.kwsProfile)?.personal?.active,
+    kwsPersonalSamples: normalizeKwsProfile(state?.kwsProfile)?.personal?.positives?.length || 0,
+    kwsEffectiveThreshold: normalizeKwsProfile(state?.kwsProfile)?.personal?.active
+      ? Math.min(normalizeKwsProfile(state?.kwsProfile).threshold, wakePersonal.CANDIDATE_THRESHOLD)
+      : (normalizeKwsProfile(state?.kwsProfile) || defaultKwsProfile()).threshold,
     brainState: brainSvc?.ready ? 'ready' : brainSvc?.starting ? 'warming' : 'offline',
     sttState: sttSvc?.ready ? 'ready' : sttSvc?.starting ? 'warming' : 'offline',
     kwsState: kwsSvc?.ready ? 'ready' : kwsSvc?.starting ? 'warming' : 'offline',
@@ -198,11 +207,14 @@ function savedKwsProfile() {
 
 function wakeSettingsPublic() {
   const profile = savedKwsProfile()
+  const personal = wakePersonal.publicPersonal(profile.personal || null)
   const info = kwsSvc?.info || {}
   return {
     engine: info.engine || 'sherpa-onnx-kws',
     model: info.model || 'sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20',
     threshold: profile.threshold,
+    effectiveThreshold: personal.active ? Math.min(profile.threshold, personal.candidateThreshold) : profile.threshold,
+    profileThreshold: profile.threshold,
     variantSet: profile.variantSet,
     variantLabel: profile.variantLabel,
     keywordsCount: profile.keywordsCount,
@@ -214,6 +226,8 @@ function wakeSettingsPublic() {
     state: kwsSvc?.ready ? 'ready' : kwsSvc?.starting ? 'warming' : 'offline',
     variantSets: KWS_VARIANT_SETS.map(({ id, label, keywordsCount }) => ({ id, label, keywordsCount })),
     history: Array.isArray(state.kwsProfileHistory) ? state.kwsProfileHistory.slice(-5) : [],
+    personal,
+    scenarios: WAKE_SCENARIOS.map(s => ({ ...s })),
   }
 }
 
@@ -223,8 +237,17 @@ async function getSettingsPayload() {
     version: app.getVersion(),
     wake: wakeSettingsPublic(),
     tts: publicTtsSettings(savedTtsSettings(), { localVoices }),
+    phrases: phrases.publicPhraseSettings(state.phraseSettings),
     defaults: { tts: publicTtsDefaults() },
   }
+}
+
+async function setPhraseActions(payload) {
+  const next = phrases.normalizePhraseSettings(payload, { strict: true })
+  state.phraseSettings = next
+  store.save(state)
+  logInfo('phrase actions saved', next)
+  return { ok: true, phrases: phrases.publicPhraseSettings(next) }
 }
 
 async function setTtsSettings(payload) {
@@ -258,6 +281,7 @@ async function calibrateWakeProfile(payload) {
     updatedAt: now,
     rounds,
     stats: result.profile.stats,
+    personal: previous?.personal || null,
   })
   if (!profile || !Number.isFinite(profile.threshold) || !KWS_VARIANT_SETS.some(v => v.id === profile.variantSet)) {
     throw new Error('校准结果格式无效，旧设置保持不变。')
@@ -275,7 +299,134 @@ async function calibrateWakeProfile(payload) {
   })
   const stats = profile.stats
   const message = result.message || `校准完成：命中 ${stats?.positivesDetected ?? 0}/${stats?.positivesTotal ?? 0}，误唤醒 0；已应用阈值 ${profile.threshold}（第 ${rounds} 轮）`
-  return { ok: true, applied: true, profile: { ...profile }, message, evaluation: result.evaluation || null }
+  return { ok: true, applied: true, profile: { ...profile, personal: wakePersonal.publicPersonal(profile.personal || null) }, message, evaluation: result.evaluation || null }
+}
+
+// ---------------------------------------------------------------------------
+// Siri 2.5 · 个性化唤醒学习（学用户在不同情况下的叫法）
+// ---------------------------------------------------------------------------
+
+function scenarioLabelFor(scenario) {
+  const found = WAKE_SCENARIOS.find(s => s.id === scenario)
+  return found?.label || wakePersonal.SCENARIO_LABELS[scenario] || '你的叫法'
+}
+
+function publicLearnedSample(sample, kind) {
+  return {
+    id: sample.id, kind, scenario: sample.scenario, scenarioLabel: sample.scenarioLabel,
+    createdAt: sample.createdAt, ms: sample.ms, frames: sample.frames, source: sample.source,
+  }
+}
+
+function personalLearnMessage(personal, kind, scenarioLabel, justActivated) {
+  if (kind === 'negative') {
+    return personal.negatives
+      ? `已记住这条反例。现在有 ${personal.negatives} 条反例，能更稳地挡住不像你的声音。`
+      : '已记住这条反例。'
+  }
+  if (justActivated) {
+    return `已记住这句「${scenarioLabel}」。现在学过 ${personal.positives} 句、${personal.coveredCount} 种情况，已开启个性化判别：之后会按你的叫法来认「Siri」。`
+  }
+  if (personal.active) {
+    return `已记住这句「${scenarioLabel}」。现在学过 ${personal.positives} 句、${personal.coveredCount} 种情况，我会继续按你的叫法听。`
+  }
+  const needSamples = Math.max(0, personal.minPositives - personal.positives)
+  const needScenes = Math.max(0, personal.minScenarios - personal.coveredCount)
+  const missing = []
+  if (needSamples > 0) missing.push(`再听 ${needSamples} 句`)
+  if (needScenes > 0) missing.push(`再覆盖 ${needScenes} 种情况`)
+  return `已记住这句「${scenarioLabel}」。现在有 ${personal.positives} 句、${personal.coveredCount} 种情况；${missing.length ? missing.join('、') + '，' : ''}就可以按你的方式认你了。`
+}
+
+async function learnWakeSample(payload) {
+  const kind = payload?.kind === 'negative' ? 'negative' : 'positive'
+  let scenario = 'negative'
+  let scenarioLabel = wakePersonal.SCENARIO_LABELS.negative
+  if (kind === 'positive') {
+    scenario = String(payload?.scenario || '')
+    const meta = WAKE_SCENARIOS.find(s => s.id === scenario)
+    if (!meta) throw new Error('没有这种学习情况，请重新选择。')
+    scenarioLabel = meta.label
+  }
+  const pcm = pcmToBuffer(payload?.pcm)
+  if (!pcm.length || pcm.length % 2 !== 0) throw new Error('没有收到学习录音，请再录一次。')
+  const result = await kwsSvc.extractSample({ pcm, kind, sampleRate: 16000 })
+  if (!result?.ok || !result.sample) throw new Error(result?.message || '没有听到可学习的声音，请再录一次。')
+  const previous = savedKwsProfile()
+  const now = new Date().toISOString()
+  const wasActive = !!previous.personal?.active
+  const nextPersonal = wakePersonal.addSample(previous.personal || null, result.sample, {
+    kind, scenario, scenarioLabel, createdAt: now,
+  })
+  const profile = normalizeKwsProfile({ ...previous, updatedAt: now, personal: nextPersonal })
+  if (!profile?.personal) throw new Error('学习结果无效，旧样本保持不变。')
+  state.kwsProfile = profile
+  store.save(state)
+  const publicPersonal = wakePersonal.publicPersonal(profile.personal)
+  const justActivated = !wasActive && publicPersonal.active
+  const kindLabel = kind === 'negative' ? 'negative' : 'positive'
+  const sample = [...profile.personal.positives, ...profile.personal.negatives].reverse().find(s => s.createdAt === now) || null
+  const message = personalLearnMessage(publicPersonal, kind, scenarioLabel, justActivated)
+  logInfo('KWS personal sample learned', {
+    kind, scenario, positives: publicPersonal.positives, negatives: publicPersonal.negatives,
+    coveredCount: publicPersonal.coveredCount, active: publicPersonal.active, gateThreshold: publicPersonal.gateThreshold,
+    frames: result.sample.frames, ms: result.sample.ms,
+  })
+  return {
+    ok: true, applied: true,
+    sample: sample ? publicLearnedSample(sample, kindLabel) : null,
+    personal: publicPersonal,
+    message,
+  }
+}
+
+async function resetWakePersonal() {
+  const previous = savedKwsProfile()
+  const now = new Date().toISOString()
+  const next = normalizeKwsProfile({ ...previous, updatedAt: now, personal: null })
+  state.kwsProfile = next || defaultKwsProfile()
+  store.save(state)
+  pendingDailyTemplate = null
+  logInfo('KWS personal samples cleared')
+  return { ok: true, applied: true, wake: wakeSettingsPublic() }
+}
+
+async function setWakePersonalOptions(payload) {
+  if (typeof payload?.autoCollect !== 'boolean') throw new Error('日常继续学开关只能是开或关。')
+  const previous = savedKwsProfile()
+  const personal = wakePersonal.setAutoCollect(previous.personal || null, payload.autoCollect)
+  const profile = normalizeKwsProfile({ ...previous, personal })
+  if (!profile?.personal) throw new Error('保存学习偏好失败，请再试一次。')
+  state.kwsProfile = profile
+  store.save(state)
+  logInfo('KWS personal options saved', { autoCollect: profile.personal.autoCollect })
+  return { ok: true, personal: wakePersonal.publicPersonal(profile.personal) }
+}
+
+/** Daily learning: only commit the acoustic template after the user actually follows the wake with a request. */
+function maybeCommitDailySample() {
+  const pending = pendingDailyTemplate
+  pendingDailyTemplate = null
+  if (!pending || Date.now() - pending.at > 30000) return
+  const profile = savedKwsProfile()
+  const personal = profile.personal
+  if (!personal?.active || personal.autoCollect === false) return
+  try {
+    const now = new Date().toISOString()
+    const nextPersonal = wakePersonal.addSample(personal, pending.template, {
+      kind: 'positive', scenario: 'daily', scenarioLabel: wakePersonal.SCENARIO_LABELS.daily, source: 'daily', createdAt: now,
+    })
+    const nextProfile = normalizeKwsProfile({ ...profile, updatedAt: now, personal: nextPersonal })
+    if (!nextProfile?.personal) return
+    state.kwsProfile = nextProfile
+    store.save(state)
+    logInfo('KWS daily sample learned', {
+      positives: nextPersonal.positives.length, coveredCount: wakePersonal.publicPersonal(nextPersonal).coveredCount,
+      gateThreshold: nextPersonal.gateThreshold, source: 'daily-wake',
+    })
+  } catch (error) {
+    logInfo('KWS daily sample skipped:', error?.message || String(error))
+  }
 }
 
 function emit(payload) { winSrv?.send(payload) }
@@ -381,13 +532,59 @@ function wireBrain() {
   })
 }
 
+/** Siri 2.5 · 固定短语动作：main 先按用户自定义短语匹配，命中即走安全本地动作。 */
+async function runPhraseAction(id, hit) {
+  const action = phrases.getPhraseAction(hit?.actionId)
+  if (!action) return null
+  activeAskIds.delete(id)
+  if (action.id === 'newConversation') {
+    // 重置 DSH 会话与在途请求；当前的短语答复随后由 publishAnswer 发出。
+    clearDoneTimers()
+    stopSpeech('new-session')
+    brainSvc.cancelAll()
+    state.sessionId = null
+    store.save(state)
+    for (const pendingId of [...activeAskIds]) {
+      activeAskIds.delete(pendingId)
+      emit({ kind: 'cancelled', id: pendingId })
+    }
+    brainSvc.newSession()
+  }
+  logInfo('routed to phrase action', { action: action.id, phrase: hit.phrase })
+  publishAnswer({
+    id,
+    text: action.reply,
+    sessionId: state.sessionId || null,
+    ms: 0,
+    local: true,
+    skillId: 'phrases',
+    action: action.id,
+    actionId: action.id,
+  })
+  return { id, local: true, action: action.id, skillId: 'phrases' }
+}
+
 async function handleAsk(payload) {
   const text = String(payload?.text || '').trim()
   if (!text) throw new Error('说点什么吧，我在听。')
   if (text.length > 4000) throw new Error('这段话有点长，精简到 4000 字以内再发给我好吗？')
+  // Siri 2.5：刚才若是一次带特征模板的日常唤醒，用户又确实接着发了指令，
+  // 这才把那次的声音特征留作新的“日常叫醒”样本（原音频仍不落盘）。
+  try { maybeCommitDailySample() } catch (error) { logInfo('KWS daily sample skipped:', error?.message || String(error)) }
   const id = crypto.randomUUID()
   activeAskIds.add(id)
   clearDoneTimers()
+
+  // 固定短语动作优先于通用技能/DSH；用户自定义短语可以覆盖普通指令。
+  try {
+    const phraseHit = phrases.matchPhraseAction(text, state.phraseSettings)
+    if (phraseHit) {
+      const result = await runPhraseAction(id, phraseHit)
+      if (result) return result
+    }
+  } catch (error) {
+    logInfo('phrase action failed:', error?.message || String(error))
+  }
 
   if (automation) {
     let local = null
@@ -482,6 +679,11 @@ function openSettingsFromTray() {
 
 function handleWakeDetected(payload) {
   if (!state.wakeEnabled) return { ignored: true, reason: 'wake-disabled' }
+  const wakeProfileNow = savedKwsProfile()
+  const incomingTemplate = payload?.personalTemplate
+  pendingDailyTemplate = incomingTemplate && wakeProfileNow.personal?.active && wakeProfileNow.personal.autoCollect !== false
+    ? { template: incomingTemplate, at: Date.now() }
+    : null
   let command = String(payload?.command || '').trim().slice(0, 1500)
   command = command.replace(/^[,，、。.!！?？\s]+/, '').trim()
   if (winSrv.isLaunching()) {
@@ -686,6 +888,14 @@ async function handleCall(type, payload) {
       return await previewTtsSettings(payload)
     case 'kwsCalibrate':
       return await calibrateWakeProfile(payload)
+    case 'kwsLearnSample':
+      return await learnWakeSample(payload)
+    case 'kwsResetPersonal':
+      return await resetWakePersonal()
+    case 'kwsSetPersonalOptions':
+      return await setWakePersonalOptions(payload)
+    case 'setPhraseActions':
+      return await setPhraseActions(payload)
     case 'stopSpeech':
       stopSpeech(payload?.reason || 'user')
       return { ok: true }
@@ -711,7 +921,7 @@ async function handleCall(type, payload) {
       emitReadySoon()
       return { ok: true }
     case 'hideOrb':
-      return winSrv.hideOrb(payload?.reason || 'auto')
+      return winSrv.hideOrb(payload?.reason || 'auto', { force: !!payload?.force, instant: !!payload?.instant })
     case 'getStatus':
       return { ...info(), services: container?.status() || {} }
     case 'relaunch':
@@ -826,6 +1036,7 @@ async function boot() {
   state.voiceName = state.tts.edgeVoice
   state.kwsProfile = normalizeKwsProfile(state.kwsProfile)
   if (!Array.isArray(state.kwsProfileHistory)) state.kwsProfileHistory = []
+  state.phraseSettings = phrases.normalizePhraseSettings(state.phraseSettings, { strict: false })
   if (typeof state.wakeEnabled !== 'boolean') state.wakeEnabled = config.wake.enabledByDefault
   if (typeof state.autoHideEnabled !== 'boolean') state.autoHideEnabled = true
   if (process.env.SIRI_WAKE_ENABLED === '0' || process.env.SIRI_WAKE_ENABLED === 'false') state.wakeEnabled = false

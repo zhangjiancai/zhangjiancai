@@ -236,6 +236,29 @@ class KwsService extends EventEmitter {
     return result
   }
 
+  /**
+   * Siri 2.5 personal wake learning: ask the worker to extract one compact
+   * acoustic template (MFCC sequence, no audio) from a short 16 kHz PCM clip.
+   * Main appends it to the persisted personal model; this call does not gate
+   * wake detection by itself.
+   */
+  async extractSample(payload) {
+    if (!payload?.pcm) throw new Error('没有收到学习录音，请再录一次。')
+    const pcm = pcmToBuffer(payload.pcm)
+    if (!pcm.length || pcm.length % 2 !== 0) throw new Error('学习录音格式不对，请再录一次。')
+    if (pcm.length < 16000 * 2 * 0.45) throw new Error(payload.kind === 'negative' ? '这条反例太短了，再录一次吧。' : '这句太短了。自然叫一声「Siri」，再试一次。')
+    if (pcm.length > 16000 * 2 * 8) throw new Error('这句录音太长了，每一句请控制在 8 秒以内。')
+    if (Number(payload?.sampleRate || 16000) !== 16000) throw new Error('学习录音必须是 16 kHz 单声道。')
+    if (!this.proc) this.start()
+    await this._waitReady(this.readyTimeoutMs)
+    return await this._request({
+      type: 'extractSample',
+      pcm16base64: pcm.toString('base64'),
+      sampleRate: 16000,
+      kind: payload?.kind === 'negative' ? 'negative' : 'positive',
+    }, 30000)
+  }
+
   _request(message, timeoutMs) {
     const id = 'kws-' + crypto.randomUUID()
     return new Promise((resolve, reject) => {

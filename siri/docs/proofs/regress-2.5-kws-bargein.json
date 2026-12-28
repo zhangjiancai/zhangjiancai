@@ -1,0 +1,109 @@
+{
+  "ok": true,
+  "steps": [
+    {
+      "name": "baseline-listening",
+      "atMs": 15268,
+      "wake": {
+        "suppressed": false,
+        "feeding": true,
+        "holding": false,
+        "wakeFeedCount": 72,
+        "wakeStartCount": 1
+      }
+    },
+    {
+      "name": "thinking",
+      "atMs": 16520,
+      "seedResult": {
+        "expanded": true,
+        "wasHidden": true
+      },
+      "visual": "thinking",
+      "wakeStart": {
+        "suppressed": false,
+        "feeding": true,
+        "holding": false,
+        "wakeFeedCount": 73,
+        "wakeStartCount": 2
+      },
+      "wakeLater": {
+        "suppressed": false,
+        "feeding": true,
+        "holding": false,
+        "wakeFeedCount": 81,
+        "wakeStartCount": 2
+      },
+      "thinkingFeedDelta": 8
+    },
+    {
+      "name": "bargein-listening",
+      "atMs": 19400,
+      "visual": "listening",
+      "wake": {
+        "suppressed": true,
+        "feeding": false,
+        "holding": true,
+        "wakeFeedCount": 82,
+        "wakeStartCount": 3
+      },
+      "captureStarts": 1
+    },
+    {
+      "name": "resumed-after-bargein",
+      "atMs": 26457,
+      "visual": "idle",
+      "answers": 0,
+      "wake": {
+        "suppressed": false,
+        "feeding": true,
+        "holding": false,
+        "wakeFeedCount": 82,
+        "wakeStartCount": 4
+      }
+    },
+    {
+      "name": "tts-speaking",
+      "atMs": 28982,
+      "wake": {
+        "suppressed": true,
+        "feeding": false,
+        "holding": true,
+        "wakeFeedCount": 82,
+        "wakeStartCount": 5
+      },
+      "laterFeed": 82
+    },
+    {
+      "name": "resumed-after-tts",
+      "atMs": 32306,
+      "wake": {
+        "suppressed": false,
+        "feeding": true,
+        "holding": false,
+        "wakeFeedCount": 82,
+        "wakeStartCount": 6
+      }
+    }
+  ],
+  "pageErrors": [],
+  "assertions": {
+    "wasThinkingWhenBargeIn": true,
+    "kwsKeptListeningWhileThinking": true,
+    "bareWakeBargedInDuringThinking": true,
+    "bargeInCancelledPendingAnswer": true,
+    "ttsStillSuppressesKws": true,
+    "resumesAfterTtsAndReveal": true,
+    "noPageErrors": true
+  },
+  "timings": {
+    "thinkingFeedDelta": 8,
+    "feedCountAtSpeaking": 82,
+    "feedCountSpeakingLater": 82
+  },
+  "brainReady": {
+    "brain": true,
+    "brainState": "ready"
+  },
+  "finishedAt": "2026-12-28T15:11:38.344Z"
+}

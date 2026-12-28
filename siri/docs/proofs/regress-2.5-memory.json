@@ -1,0 +1,43 @@
+{
+  "ok": true,
+  "steps": [
+    {
+      "name": "remember-answer",
+      "atMs": 25843,
+      "answer": "记住了，你最喜欢的城市是杭州，我已经把它写进备忘里了。"
+    },
+    {
+      "name": "relaunch-state",
+      "atMs": 39901,
+      "expanded": false,
+      "inner": [
+        240,
+        240
+      ],
+      "turns": 2,
+      "thread": "我最喜欢的城市是杭州，请记住它。记住了，你最喜欢的城市是杭州，我已经把它写进备忘里了。23:17"
+    },
+    {
+      "name": "after-relaunch-answer",
+      "atMs": 41287,
+      "answer": "你最喜欢的城市是杭州，我上次记下的。"
+    },
+    {
+      "name": "first-session-id",
+      "atMs": 49208,
+      "sessionId": "session-6697aac2f274486982f0251579a14a68"
+    },
+    {
+      "name": "cold-resume-answer",
+      "atMs": 76132,
+      "answer": "你最喜欢的城市是杭州。"
+    }
+  ],
+  "pageErrors": [],
+  "relaunchKeptConversation": true,
+  "contextAfterRelaunch": true,
+  "sessionAfterFirst": "session-6697aac2f274486982f0251579a14a68",
+  "contextAfterColdRestart": true,
+  "sessionAfterSecond": "session-6697aac2f274486982f0251579a14a68",
+  "sessionStable": true
+}

@@ -323,7 +323,7 @@ test('default config works when config is omitted, and callbacks observe outcome
 test('spoken-copy corpus through the real router (fake OS) stays short, clean and path-free', async (t) => {
   const { automation, launcher, system } = makeAutomation(t, { launcherOptions: { apps: APPS } })
   const handledPrompts = [
-    '你好', '嗨，Siri', '你是谁', '你叫什么名字', '你能做什么', '你会什么', '帮助', '谢谢', '退下', '晚安',
+    '你好', '嗨，Siri', '你是谁', '你叫什么名字', '你能做什么', '你会什么', '帮助', '谢谢', '晚安',
     '你能打开电脑上的程序吗', '你可以帮我开程序吗',
     '现在几点', '今天几号', '今天星期几', '今天几号星期几', '报时',
     '打开设置', '打开终端', '打开资源管理器', '打开记事本', '打开计算器', '打开画图', '打开浏览器', '打开Edge', '打开 Microsoft Edge',
@@ -355,7 +355,10 @@ test('spoken-copy corpus through the real router (fake OS) stays short, clean an
     assert.ok(!/[A-Za-z]:\\\\/u.test(json), `deferral leaks a drive path for ${prompt}: ${json}`)
     assert.ok(!/Program Files|WindowsApps|AppData/u.test(json), `deferral leaks a filesystem path for ${prompt}: ${json}`)
   }
-  const fallbackPrompts = ['杭州今天天气怎么样', '查一下杭州天气', '帮我写一首诗', '关机', '重启电脑', '怎么锁屏', '打开网页为什么这么慢', '怎么打开任务管理器？', '如何打开这个文件', '打开是什么意思']
+  // 退下/再见/拜拜 etc. are fixed-phrase actions matched by phrases.cjs in the
+  // main process BEFORE automation; the automation router alone leaves them to
+  // DSH (no stale identity dismiss handling, no launcher/system side effects).
+  const fallbackPrompts = ['杭州今天天气怎么样', '查一下杭州天气', '帮我写一首诗', '关机', '重启电脑', '怎么锁屏', '打开网页为什么这么慢', '怎么打开任务管理器？', '如何打开这个文件', '打开是什么意思', '退下', '拜拜', '先这样吧', '再见啦']
   for (const prompt of fallbackPrompts) {
     const before = launcher.calls.length
     const beforeLocks = system.calls.length

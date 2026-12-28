@@ -318,10 +318,49 @@ class WindowService extends EventEmitter {
 
   /* --------------------------- hide / wake visuals ------------------------ */
 
-  /** Fade the whole transparent window to zero opacity. Pointer is released immediately. */
-  hideOrb(reason = 'auto', { instant = false } = {}) {
-    if (!this.win || this.win.isDestroyed() || this.isHidden()) return { ok: false }
-    if (this.expanded) return { ok: false, reason: 'expanded' }
+  /**
+   * Fade the whole transparent window to zero opacity. Pointer is released immediately.
+   *
+   * force:false (default) preserves the original auto-hide semantics: a request
+   * while the veil is expanded is refused with { ok:false, reason:'expanded' }.
+   *
+   * force:true is the explicit "hide the entire assistant" path (fixed-phrase
+   * hide / 退下): it may hide while expanded, clears the pending shrink timer,
+   * marks the veil collapsed, tells the renderer to collapse (so its panel state
+   * matches the window again), and returns the window to collapsed bounds while
+   * opacity is zero when the fade completes. showOrb()/expandPanel() then
+   * recover normally. Repeated calls while hidden or fading are harmless
+   * ({ ok:true, already:true }) and never throw.
+   */
+  hideOrb(reason = 'auto', { instant = false, force = false } = {}) {
+    const forced = !!force
+    if (!this.win || this.win.isDestroyed()) return { ok: false }
+    if (this.hidden || this.hiding) return forced ? { ok: true, already: true } : { ok: false }
+    if (this.expanded && !forced) return { ok: false, reason: 'expanded' }
+
+    let resetBoundsOnFinish = false
+    if (forced) {
+      if (this.collapseTimer) { clearTimeout(this.collapseTimer); this.collapseTimer = null; resetBoundsOnFinish = true }
+      if (this.expanded) {
+        resetBoundsOnFinish = true
+        this.expanded = false
+        this.hitRegions = null
+        try { this.win.blur() } catch { /* ignore */ }
+        try { this.win.setFocusable(false) } catch { /* ignore */ }
+        // The renderer collapses its veil UI to match the collapsed window. We
+        // deliberately do NOT emit the internal 'collapsed' event here: main's
+        // listener stops speech for ordinary collapses, and the whole point of
+        // "先应一声再消失" is that the reply is not cut off by the hide.
+        this.send({ kind: 'collapse', reason })
+      }
+      if (this.dragging) {
+        this.dragging = false
+        this.dragOffset = null
+        this.dragAnchor = null
+        this.send({ kind: 'drag', active: false, anchor: this.getAnchor() })
+      }
+    }
+
     if (this.fadeTimer) { clearInterval(this.fadeTimer); this.fadeTimer = null }
     this.hidden = true
     this.hiding = true
@@ -329,6 +368,9 @@ class WindowService extends EventEmitter {
     const duration = instant ? 0 : this.config.timing.orbFadeMs
     const finish = () => {
       this.hiding = false
+      if (resetBoundsOnFinish && this.win && !this.win.isDestroyed()) {
+        try { this.win.setBounds(geo.boundsFor(this.anchor, false), false) } catch { /* ignore */ }
+      }
       try { this.win?.setOpacity(0) } catch { /* ignore */ }
       this.send({ kind: 'hidden', reason })
       this._notifyState()
