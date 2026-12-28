@@ -1,0 +1,416 @@
+{
+  "generatedAt": "2026-12-28T16:44:11.321Z",
+  "version": "Siri 2.6",
+  "browser": "Google Chrome headless",
+  "mode": "MOCK_MODE file://",
+  "viewports": [
+    "520x700@1.5",
+    "320x640@1.5"
+  ],
+  "summary": {
+    "total": 68,
+    "passed": 68,
+    "failed": 0
+  },
+  "results": [
+    {
+      "name": "gear: 6 dock controls fit on one line, ≥1px gaps, inside row; title/aria/i-gear present",
+      "ok": true,
+      "detail": "{\"gaps\":[6,2,1,1,1],\"spread\":1.5,\"gear\":{\"s\":\"#btn-settings\",\"left\":389.6,\"right\":416.6,\"top\":581.4,\"bottom\":608.4,\"w\":27,\"h\":27}}"
+    },
+    {
+      "name": "open: loading “正在读取设置…” + is-settings-open + head/thread/dock/orb inert + focus on close",
+      "ok": true,
+      "detail": "{\"view\":\"loading\",\"active\":\"settings-close\"}"
+    },
+    {
+      "name": "main: 学我的叫法 + 朗读驱动 + 短语动作 + 语音历史 render; panel inside 520×700; vertical scroll; no horizontal overflow; focus inside",
+      "ok": true,
+      "detail": "{\"panel\":{\"left\":38,\"right\":484,\"top\":190,\"bottom\":676,\"width\":446,\"height\":486},\"body\":[444,444,3134,408],\"focus\":\"settings-close\"}"
+    },
+    {
+      "name": "wake learning initial UI: “让 Siri 学我的叫法”, no fixed script/wizard, explicit local-only privacy, inactive progress 0/3 & 0/2, 9 scenario cards, optional negative, autoCollect on, reset disabled",
+      "ok": true,
+      "detail": "{\"title\":\"让 Siri 学我的叫法\",\"statusTitle\":\"再学一点，让 Siri 记住你的叫法\",\"progress\":\"再学一点：已学 0/3 句 · 已覆盖 0/2 种情况\",\"metrics\":{\"pos\":\"0 句\",\"covered\":\"0 / 9\",\"gate\":\"再学一点\",\"gateLine\":\"当前基础阈值 0.15 · 学够 3 句并覆盖 2 种情况后自动改用你的叫法门控\"},\"cards\":9,\"oldCal\":false}"
+    },
+    {
+      "name": "TTS default (regression): auto + 14 edge voices (Xiaoxiao) / 0.93× / +0 Hz / 100% / clean + correct bounds",
+      "ok": true,
+      "detail": "{\"mode\":\"auto\",\"voice\":\"zh-CN-XiaoxiaoNeural\",\"edge\":14,\"outputs\":[\"0.93×\",\"+0 Hz\",\"100%\"]}"
+    },
+    {
+      "name": "TTS mode=local: 3 Windows voices (Huihui default), offline hint, pitch disabled + 不支持音调 hint, dirty shown; saved unchanged",
+      "ok": true,
+      "detail": "{\"voices\":[\"Microsoft Huihui Desktop\",\"Microsoft Zira Desktop\",\"Microsoft David Desktop\"],\"pitchDisabled\":true}"
+    },
+    {
+      "name": "TTS mode switches keep independent picks: local=Zira, edge=Yunxi; pitch re-enables on edge; voice hint updates",
+      "ok": true,
+      "detail": "{\"afterLocalToEdge\":\"zh-CN-XiaoxiaoNeural\",\"backLocal\":\"Microsoft Zira Desktop\",\"backEdge\":\"zh-CN-YunxiNeural\"}"
+    },
+    {
+      "name": "TTS sliders: 1.08× / +6 Hz / 80% outputs + aria-valuetext + draft update, dirty marked, not yet saved",
+      "ok": true,
+      "detail": "{\"outputs\":[\"1.08×\",\"+6 Hz\",\"80%\"]}"
+    },
+    {
+      "name": "TTS preview (regression): draft sent & real mock WAV playing, volume 0.8 + GainNode 0.8, button 停止试听, orb speaking, saved unchanged",
+      "ok": true,
+      "detail": "{\"call\":{\"byteLength\":33644,\"volume\":0.8,\"isView\":true,\"tag\":\"Uint8Array\"},\"gain\":0.800000011920929,\"durationMs\":1050}"
+    },
+    {
+      "name": "TTS preview stop: button back to 试听, voice cleared, orb idle, draft kept, saved untouched",
+      "ok": true,
+      "detail": "{\"visual\":\"idle\",\"btn\":\"试听\"}"
+    },
+    {
+      "name": "TTS editing rate during preview cancels playback immediately and returns button to 试听",
+      "ok": true,
+      "detail": "{\"output\":\"1.10×\"}"
+    },
+    {
+      "name": "TTS preview failure: inline 试听失败：… + Chinese toast, no playback, draft retained",
+      "ok": true,
+      "detail": "{\"inline\":\"试听失败：试听服务暂时不可用\"}"
+    },
+    {
+      "name": "TTS save: 已保存 + dirty cleared + focus save; settingsUI, app, mock store and getSettings readback match draft",
+      "ok": true,
+      "detail": "{\"saved\":{\"mode\":\"edge\",\"edgeVoice\":\"zh-CN-YunxiNeural\",\"localVoice\":\"Microsoft Zira Desktop\",\"rate\":1.08,\"pitchHz\":6,\"volume\":0.8},\"feedback\":\"已保存\"}"
+    },
+    {
+      "name": "TTS save failure: inline Chinese error (role=alert), draft 1.15 + dirty kept, saved/app/mock stay 1.08, button re-enabled",
+      "ok": true,
+      "detail": "{\"feedback\":\"保存失败：这台设备暂时不能写入设置。\",\"draft\":1.15,\"saved\":1.08}"
+    },
+    {
+      "name": "TTS restore defaults fills draft only: controls/outputs reset, dirty shown, pitch enabled, says not saved; saved/app/mock unchanged",
+      "ok": true,
+      "detail": "{\"feedback\":\"已填入默认值，尚未保存。\"}"
+    },
+    {
+      "name": "TTS defaults saved: UI/app/mock all auto + Xiaoxiao + Huihui + 0.93× + 0Hz + 100%, dirty cleared",
+      "ok": true,
+      "detail": "{\"ui\":{\"mode\":\"auto\",\"edgeVoice\":\"zh-CN-XiaoxiaoNeural\",\"localVoice\":\"Microsoft Huihui Desktop\",\"rate\":0.93,\"pitchHz\":0,\"volume\":1},\"app\":{\"mode\":\"auto\",\"edgeVoice\":\"zh-CN-XiaoxiaoNeural\",\"localVoice\":\"Microsoft Huihui Desktop\",\"rate\":0.93,\"pitchHz\":0,\"volume\":1},\"mock\":{\"mode\":\"auto\",\"edgeVoice\":\"zh-CN-XiaoxiaoNeural\",\"localVoice\":\"Microsoft Huihui Desktop\",\"rate\":0.93,\"pitchHz\":0,\"volume\":1}}"
+    },
+    {
+      "name": "phrases UI initial: 3 actions (退下/打开 Siri 设置/开始新对话) with labels, descriptions, replies and default phrase chips; dirty hidden; save/restore controls; matching/conflict guidance",
+      "ok": true,
+      "detail": "{\"labels\":[\"退下 · 隐藏助手\",\"打开 Siri 设置\",\"开始新对话\"],\"hideChips\":[\"退下\",\"没事了\",\"先退下吧\",\"你退下吧\"]}"
+    },
+    {
+      "name": "phrases local validation: empty add → 短语不能为空 (focus input); enter 先歇着吧 adds chip + dirty + 5/24 + clears input; duplicate 退下 rejected in same action; >24 chars rejected; cross-action duplicate 退下 rejected in openSettings; draft unchanged",
+      "ok": true,
+      "detail": "{\"emptyErrOk\":true,\"addOk\":true,\"dupOk\":true,\"longOk\":true,\"crossOk\":true,\"err\":\"每条短语最多 24 个字。\",\"crossErr\":\"这句短语已经在「退下 · 隐藏助手」里了，请只保留一个。\"}"
+    },
+    {
+      "name": "phrases delete chip × removes 你退下吧 from draft; 先歇着吧 retained; dirty stays; count 4/24",
+      "ok": true,
+      "detail": "{\"chips\":[\"退下\",\"没事了\",\"先退下吧\",\"先歇着吧\"]}"
+    },
+    {
+      "name": "phrase save backend error: Chinese message inline (role=alert), draft/chips retained + dirty, mock saved values unchanged, save button re-enabled",
+      "ok": true,
+      "detail": "{\"feedback\":\"「退下 · 隐藏助手」里有重复的短语，请检查后再保存。\",\"draft\":[\"退下\",\"没事了\",\"先退下吧\",\"先歇着吧\"],\"saved\":[\"退下\",\"没事了\",\"先退下吧\",\"你退下吧\"]}"
+    },
+    {
+      "name": "phrase save success: 已保存, dirty cleared, focus save; chips/draft/saved/mock/getSettings readback all include 先歇着吧 and exclude 你退下吧",
+      "ok": true,
+      "detail": "{\"saved\":[\"退下\",\"没事了\",\"先退下吧\",\"先歇着吧\"],\"readback\":[\"退下\",\"没事了\",\"先退下吧\",\"先歇着吧\"]}"
+    },
+    {
+      "name": "phrase restore default (hide): chips back to 4 defaults, custom removed, dirty shown, neutral 尚未保存 feedback, saved/mock still custom until saved",
+      "ok": true,
+      "detail": "{\"chips\":[\"退下\",\"没事了\",\"先退下吧\",\"你退下吧\"],\"feedback\":\"已填入「退下 · 隐藏助手」的默认短语，尚未保存。\"}"
+    },
+    {
+      "name": "phrase defaults saved: saved/mock/readback hide = 4 defaults, dirty cleared",
+      "ok": true,
+      "detail": "{\"hide\":[\"退下\",\"没事了\",\"先退下吧\",\"你退下吧\"],\"mock\":[\"退下\",\"没事了\",\"先退下吧\",\"你退下吧\"],\"readback\":[\"退下\",\"没事了\",\"先退下吧\",\"你退下吧\"],\"dirty\":false}"
+    },
+    {
+      "name": "learning recording: one active scenario opens recorder panel with kind=positive, scenario hint, live progress/timer/level + 说完了/取消; other scenario buttons disabled; busy/calibrationActive true",
+      "ok": true,
+      "detail": "{\"title\":\"正在听你叫「Siri」 · 平常叫一声\",\"pct\":10,\"timer\":\"还可以叫约 4 秒\",\"enabled\":0}"
+    },
+    {
+      "name": "learning saving: “正在记住这句叫法…” local-feature notice, no extra submit buttons while backend call in flight, busy retained",
+      "ok": true,
+      "detail": "{\"phase\":\"saving\",\"title\":\"正在记住这句叫法…\",\"text\":\"正在记住这句叫法…\\n\\n正在本机提取声学特征，不上传。若开启了「语音历史」，这段录音也会在本机另存一份原声；请稍等这一小会儿。\",\"buttons\":0,\"busy\":true}"
+    },
+    {
+      "name": "first learned sample: saves automatically (no 保存 for learning), backend message shown, 1/3 & 1/2 progress, normal card 已录 1 句 / 再录一句, covered tag, still inactive",
+      "ok": true,
+      "detail": "{\"feedback\":\"已记住这句「平常叫一声」。已学 1/3 句，覆盖 1/2 种情况。\",\"progress\":\"再学一点：已学 1/3 句 · 已覆盖 1/2 种情况\",\"tags\":[\"平常叫一声\"]}"
+    },
+    {
+      "name": "second sample (soft): 2/3 句 · 2/2 情况, still inactive — both minimums are required (backend progress drives UI), soft card 已录 1 句",
+      "ok": true,
+      "detail": "{\"p\":{\"active\":false,\"positives\":2,\"covered\":2},\"progress\":\"再学一点：已学 2/3 句 · 已覆盖 2/2 种情况\"}"
+    },
+    {
+      "name": "third scenario activates personal gate: “正在按你的叫法守听”, 已学 3 句/覆盖 3 种, 候选 0.10 + 个人相似度 ≥ 0.62, tags normal+soft+far, gate 已开启; app wake profile mirrors active",
+      "ok": true,
+      "detail": "{\"title\":\"正在按你的叫法守听\",\"progress\":\"已学 3 句，覆盖 3 种情况\",\"gate\":\"候选阈值 0.10 + 个人相似度 ≥ 0.62\",\"tags\":[\"平常叫一声\",\"小声叫\",\"隔远一点\"],\"thresholds\":{\"threshold\":0.15,\"effectiveThreshold\":0.1,\"profileThreshold\":0.15,\"candidate\":0.1,\"gate\":0.62},\"voicePersonal\":{\"threshold\":0.15,\"profileThreshold\":0.15,\"variantSet\":\"base\",\"variantLabel\":\"标准 18 个发音\",\"keywordsCount\":18,\"rounds\":0,\"updatedAt\":null,\"personalActive\":true,\"personalPositives\":3,\"personalCovered\":3,\"gateThreshold\":0.62,\"candidateThreshold\":0.1}}"
+    },
+    {
+      "name": "same scenario can be recorded again: normal card 已录 2 句, sampled count 4, active stays on — more samples keep improving",
+      "ok": true,
+      "detail": "{\"count\":\"已录 2 句\",\"positives\":4}"
+    },
+    {
+      "name": "optional negative recording: recorder panel kind=negative explains “不是叫它的话/别的设备”; success shows 已学反例 1 句 (metric + count), message, active state preserved",
+      "ok": true,
+      "detail": "{\"rec\":{\"kind\":\"negative\",\"title\":\"正在听你说一句普通的话…\",\"hint\":\"说一句不是叫它的话，或让别人／别的设备说一声 Siri。说完点「说完了」，最长约 3.5 秒。\"},\"count\":\"已学反例 1 句\",\"msg\":\"已记下这条反例（共 1 句），帮 Siri 分辨什么时候不是你在叫它。\"}"
+    },
+    {
+      "name": "learning failure: backend Chinese message inline as role=alert, counts unchanged, controls re-enabled, TTS/phrases untouched, active cleared",
+      "ok": true,
+      "detail": "{\"error\":\"没听到足够清晰的声音，再录一句吧\",\"positives\":4,\"enabled\":9}"
+    },
+    {
+      "name": "retry after failure succeeds: fast card 已录 1 句, positives 5, covered 4, error cleared, success message shown",
+      "ok": true,
+      "detail": "{\"positives\":5,\"covered\":4,\"msg\":\"已记住这句「着急时叫」。现在有 5 句样本、覆盖 4 种情况——可以继续录，样本越多越懂你。\"}"
+    },
+    {
+      "name": "cancelling a recording: returns to idle, busy cleared, all 9 scenario controls re-enabled, no sample added and no stray save after 800ms",
+      "ok": true,
+      "detail": "{\"cancelled\":{\"enabled\":9,\"feedback\":\"\"},\"after\":{\"phase\":\"idle\",\"busy\":false,\"samples\":6}}"
+    },
+    {
+      "name": "autoCollect switch: off persists (checkbox + state + 已关闭 message); failure shows Chinese inline alert and rolls back checkbox/state to off; retry on persists + 已开启 message",
+      "ok": true,
+      "detail": "{\"off\":\"已关闭：日常叫醒时不再继续学习。\",\"toggleErr\":{\"p\":{\"active\":true,\"quality\":\"active\",\"positives\":5,\"negatives\":1,\"coveredCount\":4,\"scenariosCovered\":[\"normal\",\"soft\",\"far\",\"fast\"],\"samples\":[{\"id\":\"mock-learn-1\",\"kind\":\"positive\",\"scenario\":\"normal\",\"scenarioLabel\":\"平常叫一声\",\"createdAt\":\"2026-12-28T16:43:17.245Z\",\"ms\":3500,\"frames\":350,\"source\":\"scene\"},{\"id\":\"mock-learn-2\",\"kind\":\"positive\",\"scenario\":\"soft\",\"scenarioLabel\":\"小声叫\",\"createdAt\":\"2026-12-28T16:43:18.143Z\",\"ms\":3500,\"frames\":350,\"source\":\"scene\"},{\"id\":\"mock-learn-3\",\"kind\":\"positive\",\"scenario\":\"far\",\"scenarioLabel\":\"隔远一点\",\"createdAt\":\"2026-12-28T16:43:19.014Z\",\"ms\":3500,\"frames\":350,\"source\":\"scene\"},{\"id\":\"mock-learn-4\",\"kind\":\"positive\",\"scenario\":\"normal\",\"scenarioLabel\":\"平常叫一声\",\"createdAt\":\"2026-12-28T16:43:20.977Z\",\"ms\":3500,\"frames\":350,\"source\":\"scene\"},{\"id\":\"mock-learn-5\",\"kind\":\"negative\",\"scenario\":\"negative\",\"scenarioLabel\":\"不是叫它的话\",\"createdAt\":\"2026-12-28T16:43:21.846Z\",\"ms\":3500,\"frames\":350,\"source\":\"negative\"},{\"id\":\"mock-learn-6\",\"kind\":\"positive\",\"scenario\":\"fast\",\"scenarioLabel\":\"着急时叫\",\"createdAt\":\"2026-12-28T16:43:23.377Z\",\"ms\":3500,\"frames\":350,\"source\":\"scene\"}],\"gateThreshold\":0.62,\"candidateThreshold\":0.1,\"minPositives\":3,\"minScenarios\":2,\"minIntra\":0.6,\"intraMin\":0.76,\"intraMedian\":0.84,\"negativeMax\":0.44,\"autoCollect\":false,\"updatedAt\":\"2026-12-28T16:43:23.377Z\"},\"checked\":false,\"error\":\"这个开关暂时没能保存，请稍后再试。\",\"errClass\":\"learn-options__state is-error\",\"role\":\"alert\",\"mock\":false},\"onAgain\":{\"state\":\"已开启：日常叫醒并接着说指令时，会在本机继续学习你的叫法。\",\"checked\":true}}"
+    },
+    {
+      "name": "clear learned voice needs explicit inline confirmation: first click shows counts (5 positives, 1 negative) + cancel/confirm + focus confirm; 先不删 hides it and keeps all samples",
+      "ok": true,
+      "detail": "{\"text\":\"确定清空已学的 5 句正例和 1 句反例吗？清空后 Siri 会回到默认唤醒方式；朗读设置和短语动作不会受影响。\\n\\n先不删\\n确认清空\",\"focus\":\"btn-wake-reset-confirm\"}"
+    },
+    {
+      "name": "confirm clear: learning resets to inactive (0 positives, 0 negatives, no samples, gate closed), UI returns to “再学一点” 0/3·0/2, reset disabled, message shown; TTS + phrases unchanged; autoCollect stays on",
+      "ok": true,
+      "detail": "{\"title\":\"再学一点，让 Siri 记住你的叫法\",\"progress\":\"再学一点：已学 0/3 句 · 已覆盖 0/2 种情况\",\"gate\":\"当前基础阈值 0.15 · 学够 3 句并覆盖 2 种情况后自动改用你的叫法门控\",\"feedback\":\"已清空学过的声音。Siri 会重新从默认唤醒方式开始；朗读设置和短语动作没有改动。\",\"ttsSame\":true,\"phrasesSame\":true}"
+    },
+    {
+      "name": "unsaved phrase draft + Esc: no silent close; inline guard offers 继续编辑/放弃修改并关闭 with focus on 继续编辑; keep editing preserves draft + dirty",
+      "ok": true,
+      "detail": "{\"guard1\":{\"text\":\"有修改还没保存\\n现在关闭会丢掉刚才的修改。\\n\\n继续编辑\\n放弃修改并关闭\",\"focus\":\"btn-leave-keep\"},\"guardKeep\":{\"open\":true,\"guard\":false,\"chips\":[\"退下\",\"没事了\",\"先退下吧\",\"你退下吧\",\"再歇会儿\"],\"dirty\":true,\"focus\":\"settings-close\"}}"
+    },
+    {
+      "name": "discard via × guard closes only settings (veil expanded, focus gear); reopen via gear loads saved data: saved hide defaults (without unsaved 再歇会儿), TTS defaults, learning reset inactive, dirty hidden",
+      "ok": true,
+      "detail": "{\"closed\":{\"open\":false,\"expanded\":true,\"hidden\":false,\"active\":\"btn-settings\",\"appSettingsClass\":false,\"veilInert\":false},\"reopened\":{\"chips\":[\"退下\",\"没事了\",\"先退下吧\",\"你退下吧\"],\"tts\":{\"mode\":\"auto\",\"edgeVoice\":\"zh-CN-XiaoxiaoNeural\",\"localVoice\":\"Microsoft Huihui Desktop\",\"rate\":0.93,\"pitchHz\":0,\"volume\":1},\"title\":\"再学一点，让 Siri 记住你的叫法\",\"mode\":\"auto\"}}"
+    },
+    {
+      "name": "clean settings close with Esc (no dirty): closes immediately without guard, veil stays expanded, focus returns to gear",
+      "ok": true,
+      "detail": "{\"expanded\":true,\"hidden\":false,\"active\":\"btn-settings\",\"guard\":false,\"veilInert\":false}"
+    },
+    {
+      "name": "only top-level evt.action is honoured: an answer with legacy nested data.action=\"hide\" is shown normally and never queues a dismiss or hides the panel",
+      "ok": true,
+      "detail": "{\"lastAnswer\":\"只是普通回答，不会退下。\",\"hidden\":false,\"pending\":null}"
+    },
+    {
+      "name": "“退下” with autoSpeak OFF: reply text is shown first, pendingDismiss queued (phase=dwell), not hidden immediately",
+      "ok": true,
+      "detail": "{\"answerAt\":357,\"pending\":{\"actionId\":\"hide\",\"phase\":\"dwell\",\"answerId\":\"mock-1\"}}"
+    },
+    {
+      "name": "no-voice hide: after ~650ms dwell the whole panel hides (state.hidden, mock hidden, .is-hidden/.is-expanded cleared, veil inert), pendingDismiss cleared, answer text retained",
+      "ok": true,
+      "detail": "{\"dwellMs\":639,\"cls\":\"app is-hidden\",\"mockHidden\":true}"
+    },
+    {
+      "name": "recall after force hide via expand: hidden flag/mock cleared, panel expanded again, orb/toolbar back (.is-hidden removed)",
+      "ok": true,
+      "detail": "{\"hidden\":false,\"expanded\":true,\"mockHidden\":false}"
+    },
+    {
+      "name": "“退下” with autoSpeak ON: reply is visible & speaking (visual=speaking, pendingDismiss=waiting, not hidden); hide happens only AFTER speech ends (first hidden sample has speaking=false, >1s after speaking started)",
+      "ok": true,
+      "detail": "{\"speakingSeenAt\":326,\"hideSpeechAt\":2323,\"timeline\":[{\"t\":28274,\"speaking\":false,\"hidden\":false,\"pending\":null},{\"t\":28579,\"speaking\":true,\"hidden\":false,\"pending\":\"waiting\"},{\"t\":30428,\"speaking\":false,\"hidden\":false,\"pending\":\"dwell\"},{\"t\":30580,\"speaking\":false,\"hidden\":true,\"pending\":null}],\"timelineCount\":194}"
+    },
+    {
+      "name": "recall after hide via openSettings event: hidden/expanded restored and settings opens in one go (mock hidden cleared)",
+      "ok": true,
+      "detail": "{\"hidden\":false,\"expanded\":true,\"view\":\"main\"}"
+    },
+    {
+      "name": "new interaction during pending hide cancels it: typing in the input clears pendingDismiss immediately, lets speech finish, and never hides the still-open panel (no delayed stray dismiss)",
+      "ok": true,
+      "detail": "{\"afterTyping\":{\"hidden\":false,\"pending\":null,\"value\":\"等一下\"},\"afterCancel\":{\"hidden\":false,\"expanded\":true,\"pending\":null,\"mockHidden\":false}}"
+    },
+    {
+      "name": "openSettings phrase action: normal reply “好的，设置打开了。” shown, settings overlay opens (main view), panel stays expanded, speech still playing behind settings (not cut), no pendingDismiss",
+      "ok": true,
+      "detail": "{\"view\":\"main\",\"speaking\":true,\"settingsOpen\":true,\"lastAnswer\":\"好的，设置打开了。\"}"
+    },
+    {
+      "name": "newConversation phrase action: visible conversation is cleared then shows only Siri’s new reply “好，我们重新开始。”; no user turns, no pondering/error leftovers; renderer sends NO duplicate newSession request",
+      "ok": true,
+      "detail": "{\"before\":{\"turns\":9,\"userTurns\":4},\"after\":{\"turns\":[{\"role\":\"assistant\",\"length\":9}],\"answers\":[\"好，我们重新开始。\"],\"users\":[],\"calls\":{\"ask\":1,\"speak\":1}}}"
+    },
+    {
+      "name": "320×640 main: panel inside viewport, no document/body/panel/descendant horizontal overflow at top OR bottom; scenarios single-column cards inside panel; TTS/phrases/wake controls all present and inside",
+      "ok": true,
+      "detail": "{\"top\":{\"bad\":[],\"sw\":[320,254,254,226],\"panel\":{\"left\":33,\"right\":289,\"top\":185,\"bottom\":621,\"width\":256},\"grid\":\"226px\",\"cardW\":226,\"controls\":[{\"s\":\"#tts-mode\",\"exists\":true,\"w\":202,\"h\":34,\"right\":263},{\"s\":\"#tts-voice\",\"exists\":true,\"w\":202,\"h\":34,\"right\":263},{\"s\":\"#tts-rate\",\"exists\":true,\"w\":151,\"h\":20,\"right\":212},{\"s\":\"#tts-pitch\",\"exists\":true,\"w\":151,\"h\":20,\"right\":212},{\"s\":\"#tts-volume\",\"exists\":true,\"w\":151,\"h\":20,\"right\":212},{\"s\":\"#btn-tts-preview\",\"exists\":true,\"w\":49.6,\"h\":34,\"right\":98.6},{\"s\":\"#btn-tts-save\",\"exists\":true,\"w\":73.2,\"h\":34,\"right\":178.8},{\"s\":\"#btn-phrase-add-hide\",\"exists\":true,\"w\":43.1,\"h\":29,\"right\":264},{\"s\":\"#btn-phrases-save\",\"exists\":true,\"w\":73.2,\"h\":34,\"right\":275},{\"s\":\"#btn-learn-normal\",\"exists\":true,\"w\":57.3,\"h\":26,\"right\":264},{\"s\":\"#wake-auto-collect\",\"exists\":true,\"w\":1,\"h\":1,\"right\":54}]},\"bottom\":{\"scrollTop\":4106,\"bad\":[],\"sw\":[320,254,254]}}"
+    },
+    {
+      "name": "320×640 learning flow completes end-to-end: 录这一句 → mock recorder → real mock KWS sample → 1/3 & 1/2, normal card 已录 1 句, message shown; still no horizontal overflow at top",
+      "ok": true,
+      "detail": "{\"p\":{\"positives\":1,\"covered\":1},\"feedback\":\"已记住这句「平常叫一声」。已学 1/3 句，覆盖 1/2 种情况。\",\"count\":\"已录 1 句\",\"bad\":[],\"sw\":[320,254,254]}"
+    },
+    {
+      "name": "noise guard pure predicate: The./The。/spacing+punctuation variants + short fallback garbage are noise; normal Chinese/English questions, 停/退下/打开, short whitelisted commands and Chinese fallback clips are NOT blocked",
+      "ok": true,
+      "detail": "{\"noiseOk\":true,\"normalOk\":true,\"fallbackNoiseOk\":true,\"fallbackKeepOk\":true,\"silenceOk\":true,\"note\":\"刚才只录到一点杂音，没听清。等轻音结束后再说一遍，好吗？\",\"normalFailures\":[],\"noiseFailures\":[]}"
+    },
+    {
+      "name": "VoiceIO “The.” path: source=command on transcribe; result rejected before DSH (no user/answer turn), non-intrusive note mentions 杂音 + retry hint, input/composer cleared and listening state recovered",
+      "ok": true,
+      "detail": "{\"guard\":1,\"users\":0,\"lastNote\":\"刚才只录到一点杂音，没听清。等轻音结束后再说一遍，好吗？\",\"payload\":{\"source\":\"command\",\"hasPcm\":false}}"
+    },
+    {
+      "name": "normal short command “停” is NOT intercepted: noiseGuardCount unchanged, source=command, it becomes the user turn and receives an answer",
+      "ok": true,
+      "detail": "{\"guard\":1,\"users\":1,\"last\":\"停\"}"
+    },
+    {
+      "name": "voice history section (initial, 520): default enabled, real mock counts 3 interactions/2 learning/1.80 MB, privacy + WAV explanation, open/clear buttons, long dir ellipsized without page/body overflow",
+      "ok": true,
+      "detail": "{\"stats\":\"已保存 3 次语音交互 · 2 条学习录音 · 1.80 MB\",\"path\":[1121,372],\"sw\":[520,444,444],\"dirTitleMatch\":true}"
+    },
+    {
+      "name": "history toggle off: during save checkbox optimistic unchecked + disabled and both buttons disabled; success persists false in mock/UI, 已关闭 feedback, controls re-enabled, focus restored; stats/files untouched",
+      "ok": true,
+      "detail": "{\"saving\":{\"checked\":false,\"disabled\":true,\"openDisabled\":true,\"mock\":true},\"off\":{\"feedback\":\"已关闭：之后不再保存新的语音历史；已经保存的文件还保留着，可随时清空。\",\"active\":\"voice-history-enabled\",\"mock\":false}}"
+    },
+    {
+      "name": "history toggle failure: backend Chinese error inline + role=alert + toast; checkbox rolls back to saved off, mock remains off, stats untouched, focus restored",
+      "ok": true,
+      "detail": "{\"checked\":false,\"feedback\":\"语音历史开关暂时没能保存。\",\"active\":\"voice-history-enabled\",\"toast\":\"语音历史开关暂时没能保存。\"}"
+    },
+    {
+      "name": "history toggle retry on: success persists true in UI + mock, 已开启 feedback and stats preserved",
+      "ok": true,
+      "detail": "{\"checked\":true,\"feedback\":\"已开启：之后会继续在本机保存语音历史。\",\"mock\":{\"enabled\":true,\"dir\":\"C:\\\\Users\\\\zjc20\\\\AppData\\\\Roaming\\\\Siri\\\\very-long-history-folder-very-long-history-folder-very-long-history-folder-very-long-history-folder-very-long-history-folder-very-long-history-folder-very-long-history-folder-very-long-history-folder-voice-history\",\"interactions\":3,\"learning\":2,\"entries\":5,\"bytes\":1887436,\"maxInteractions\":200,\"maxLearning\":100}}"
+    },
+    {
+      "name": "open history folder failure: inline alert + toast shown, no navigation/state loss, counts/switch/dir unchanged, focus stays on open button",
+      "ok": true,
+      "detail": "{\"feedback\":\"系统没能打开历史文件夹。\",\"active\":\"btn-history-open\",\"toast\":\"系统没能打开历史文件夹。\"}"
+    },
+    {
+      "name": "open history folder success: busy state says 正在打开… and disables controls; resolves with 已打开 feedback, re-enables, counts/switch unchanged, focus back on open",
+      "ok": true,
+      "detail": "{\"opening\":{\"text\":\"正在打开…\",\"disabled\":true,\"toggleDisabled\":true,\"clearDisabled\":true},\"done\":{\"feedback\":\"已打开语音历史文件夹。\",\"role\":\"status\",\"cls\":\"tts-feedback history-feedback is-ok\",\"active\":\"btn-history-open\",\"button\":\"打开历史文件夹\"}}"
+    },
+    {
+      "name": "clear history is a two-step inline confirm: shows 3 interactions/2 learning + irreversible warning + keep switch/features note, focuses 确认清空; 先不清空 cancels without deleting and returns focus",
+      "ok": true,
+      "detail": "{\"confirm\":\"确定清空本机保存的 3 次语音交互和 2 条学习录音吗？清空后无法恢复；保存开关和学过的声音特征不会改变。\\n\\n先不清空\\n确认清空\",\"focus\":\"btn-history-clear-confirm\",\"cancel\":{\"visible\":false,\"counts\":{\"enabled\":true,\"dir\":\"C:\\\\Users\\\\zjc20\\\\AppData\\\\Roaming\\\\Siri\\\\very-long-history-folder-very-long-history-folder-very-long-history-folder-very-long-history-folder-very-long-history-folder-very-long-history-folder-very-long-history-folder-very-long-history-folder-voice-history\",\"interactions\":3,\"learning\":2,\"entries\":5,\"bytes\":1887436,\"maxInteractions\":200,\"maxLearning\":100},\"active\":\"btn-history-clear\"}}"
+    },
+    {
+      "name": "clear history failure: Chinese error inline + toast, confirm stays open for retry, counts/switch unchanged, focus on 确认清空, files not reported cleared",
+      "ok": true,
+      "detail": "{\"feedback\":\"语音历史文件夹正忙，没能清空。\",\"confirmStill\":true,\"stats\":\"已保存 3 次语音交互 · 2 条学习录音 · 1.80 MB\",\"mock\":{\"enabled\":true,\"dir\":\"C:\\\\Users\\\\zjc20\\\\AppData\\\\Roaming\\\\Siri\\\\very-long-history-folder-very-long-history-folder-very-long-history-folder-very-long-history-folder-very-long-history-folder-very-long-history-folder-very-long-history-folder-very-long-history-folder-voice-history\",\"interactions\":3,\"learning\":2,\"entries\":5,\"bytes\":1887436,\"maxInteractions\":200,\"maxLearning\":100}}"
+    },
+    {
+      "name": "clear history success: busy disables confirm/cancel/toggle and says 正在清空…; counts become 0/0/0 MB, clear disabled, switch stays ON, mock zeroed, feedback says switch kept and features untouched, confirm closed/focus moves to open",
+      "ok": true,
+      "detail": "{\"clearing\":{\"text\":\"正在清空…\",\"disabled\":true,\"cancelDisabled\":true,\"toggleDisabled\":true},\"stats\":\"已保存 0 次语音交互 · 0 条学习录音 · 0 MB\",\"active\":\"btn-history-open\",\"mock\":{\"enabled\":true,\"dir\":\"C:\\\\Users\\\\zjc20\\\\AppData\\\\Roaming\\\\Siri\\\\very-long-history-folder-very-long-history-folder-very-long-history-folder-very-long-history-folder-very-long-history-folder-very-long-history-folder-very-long-history-folder-very-long-history-folder-voice-history\",\"interactions\":0,\"learning\":0,\"entries\":0,\"bytes\":0,\"maxInteractions\":200,\"maxLearning\":100},\"feedback\":\"已清空保存的语音历史。保存开关保持开启；学过的声音特征和朗读、短语设置没有改动。\"}"
+    },
+    {
+      "name": "old backend missing voiceHistory degrades safely: settings still load main with 4 sections, inline note instead of broken controls, wake/TTS/phrases remain usable, no overflow",
+      "ok": true,
+      "detail": "{\"view\":\"main\",\"sections\":[\"wake\",\"tts\",\"phrases\",\"voiceHistory\"],\"unavailable\":\"这一版后端还没有提供语音历史。其它设置仍可正常使用，更新 Siri 后这里会出现开关和统计。\",\"controls\":{\"checkbox\":false,\"openBtn\":false}}"
+    },
+    {
+      "name": "restored voiceHistory after backend upgrade: section renders real controls again with prior zero counts/switch on",
+      "ok": true,
+      "detail": "{\"available\":true,\"checkbox\":true,\"stats\":\"已保存 0 次语音交互 · 0 条学习录音 · 0 MB\"}"
+    },
+    {
+      "name": "personal quality inconsistent appears as soon as 3 samples/2+ scenarios are present but consistency is low: NOT active (gate off, generic threshold), keeps counts/samples, no misleading 100% bars, clear button enabled, explains without shame",
+      "ok": true,
+      "detail": "{\"p\":{\"active\":false,\"quality\":\"inconsistent\",\"positives\":3,\"covered\":3},\"title\":\"这些叫法还没法稳定认出你\",\"gate\":\"当前仍用通用唤醒 · 阈值 0.15 · 个人门控未开启\",\"warning\":\"!\\n样本差异有点大，暂时没启用个人门控\\n\\n这些叫法样本彼此差异有点大，还没法稳定认出你。现在仍用通用唤醒（阈值 0.15）。建议清空已学的声音，再按情景卡重录：每次只叫一声 Siri，尽量在同一安静环境；暂时也可以继续用通用唤醒。\\n\\n已学的 3 句和覆盖的 3 种情况都保留着，没有丢；只是它们彼此不够像，不会用来自动拦截你的呼唤。\"}"
+    },
+    {
+      "name": "inconsistent with 8 positive samples/8 covered: all 8 kept (not active, quality inconsistent), counts still shown 8 句 / 8 种, warning + threshold 0.15 + re-record advice + clear button readable; active state not falsely claimed",
+      "ok": true,
+      "detail": "{\"p\":{\"positives\":8,\"covered\":8,\"active\":false,\"quality\":\"inconsistent\"},\"counts\":[\"8 句\",\"8 / 9\"],\"title\":\"这些叫法还没法稳定认出你\",\"tags\":8}"
+    },
+    {
+      "name": "320px inconsistent + voice history: no document/body/panel horizontal overflow, warning fits panel and stays readable (~10px text), compact history card/buttons fit and long dir ellipsizes in place",
+      "ok": true,
+      "detail": "{\"inconsistent\":{\"sw\":[320,254,254],\"bad\":[],\"warning\":{\"left\":61,\"right\":263,\"width\":202,\"text\":\"!\\n样本差异有点大，暂时没启用个人门控\\n\\n这些叫法样本彼此差异有点大，还没法稳定认出你。现在仍用通用唤醒（阈值 0.15）。建议清空已学的声音，再按情景卡重录：每次只叫一声 Siri，尽量在同一安静环境；暂时也可以继续用通用唤醒。\\n\\n已学的 8 句和覆盖的 8 种情况都保留着，没有丢；只是它们彼此不够像，不会用来自动拦截你的呼唤。\",\"visible\":true},\"font\":10.1},\"history\":{\"sw\":[320,254,254],\"bad\":[],\"path\":{\"scroll\":1121,\"client\":204,\"left\":60,\"right\":264},\"buttons\":[{\"s\":\"#btn-history-open\",\"left\":60,\"right\":264,\"visible\":true,\"disabled\":false},{\"s\":\"#btn-history-clear\",\"left\":60,\"right\":264,\"visible\":true,\"disabled\":true}]}}"
+    },
+    {
+      "name": "no pageerror / console error during the entire 520 and 320 flows",
+      "ok": true,
+      "detail": "[]"
+    }
+  ],
+  "errors": [],
+  "screenshots": [
+    {
+      "name": "settings-520-main.png",
+      "path": "captures/settings-520-main.png"
+    },
+    {
+      "name": "settings-520-tts.png",
+      "path": "captures/settings-520-tts.png"
+    },
+    {
+      "name": "settings-520-tts-preview.png",
+      "path": "captures/settings-520-tts-preview.png"
+    },
+    {
+      "name": "settings-520-phrases.png",
+      "path": "captures/settings-520-phrases.png"
+    },
+    {
+      "name": "settings-520-learn-recording.png",
+      "path": "captures/settings-520-learn-recording.png"
+    },
+    {
+      "name": "settings-520-learn-active.png",
+      "path": "captures/settings-520-learn-active.png"
+    },
+    {
+      "name": "settings-320-main.png",
+      "path": "captures/settings-320-main.png"
+    },
+    {
+      "name": "settings-320-phrases.png",
+      "path": "captures/settings-320-phrases.png"
+    },
+    {
+      "name": "settings-320-learn.png",
+      "path": "captures/settings-320-learn.png"
+    },
+    {
+      "name": "settings-520-history-confirm.png",
+      "path": "captures/settings-520-history-confirm.png"
+    },
+    {
+      "name": "settings-520-history-empty.png",
+      "path": "captures/settings-520-history-empty.png"
+    },
+    {
+      "name": "settings-520-inconsistent.png",
+      "path": "captures/settings-520-inconsistent.png"
+    },
+    {
+      "name": "settings-320-inconsistent.png",
+      "path": "captures/settings-320-inconsistent.png"
+    },
+    {
+      "name": "settings-320-history.png",
+      "path": "captures/settings-320-history.png"
+    }
+  ]
+}

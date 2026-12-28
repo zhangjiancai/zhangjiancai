@@ -174,10 +174,10 @@ class KwsService extends EventEmitter {
     })
   }
 
-  async wakeStart(profile = null) {
+  async wakeStart(profile = null, options = {}) {
     if (!this.proc) this.start()
     await this._waitReady(this.readyTimeoutMs)
-    const result = await this._request({ type: 'wakeStart', profile: profile || null }, 20000)
+    const result = await this._request({ type: 'wakeStart', profile: profile || null, history: options?.history === true }, 20000)
     // wakeStart may rebuild the KeywordSpotter when the saved calibration profile
     // changed (threshold / keyword set); keep health/info in sync for diagnostics.
     if (this.info && result && typeof result === 'object') {

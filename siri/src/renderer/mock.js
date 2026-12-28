@@ -181,6 +181,7 @@ function createMockBridge() {
   let seq = 0;
   let activeAsk = null;
   let nextTranscript = 0;
+  let lastTranscribePayload = null;
   let closed = false;
   let hidden = false;
   // --- Siri 2.4 settings state ---
@@ -196,6 +197,7 @@ function createMockBridge() {
   let previewSeq = 0;
   let learnDelay = 320;
   let phraseDelay = 60;
+  let historyDelay = 60;
   const failNextMap = new Map();
   // --- Siri 2.5 settings state ---
   let phraseValues = Object.fromEntries(MOCK_PHRASE_DEFAULT_ACTIONS.map((action) => [action.id, [...action.defaults]]));
@@ -207,6 +209,17 @@ function createMockBridge() {
   let personalIntraMin = null;
   let personalIntraMedian = null;
   let personalNegativeMax = null;
+  let personalInconsistent = false;
+  let voiceHistoryMissing = false;
+  let voiceHistory = {
+    enabled: true,
+    dir: 'C:\\Users\\zjc20\\AppData\\Roaming\\Siri\\voice-history',
+    interactions: 3,
+    learning: 2,
+    bytes: 1887436,
+    maxInteractions: 200,
+    maxLearning: 100,
+  };
 
   const emit = (evt) => {
     for (const fn of [...listeners]) {
@@ -253,22 +266,36 @@ function createMockBridge() {
     });
     return { values: Object.fromEntries(actions.map((a) => [a.id, [...a.phrases]])), actions };
   };
+  const voiceHistoryView = () => ({
+    enabled: !!voiceHistory.enabled,
+    dir: String(voiceHistory.dir || ''),
+    interactions: Math.max(0, Number(voiceHistory.interactions) || 0),
+    learning: Math.max(0, Number(voiceHistory.learning) || 0),
+    entries: Math.max(0, Number(voiceHistory.interactions) || 0) + Math.max(0, Number(voiceHistory.learning) || 0),
+    bytes: Math.max(0, Number(voiceHistory.bytes) || 0),
+    maxInteractions: Math.max(1, Number(voiceHistory.maxInteractions) || 200),
+    maxLearning: Math.max(1, Number(voiceHistory.maxLearning) || 100),
+  });
   function personalView() {
     const positiveSamples = learnedSamples.filter((s) => s.kind === 'positive');
     const negativeSamples = learnedSamples.filter((s) => s.kind === 'negative');
     const scenariosCovered = [...new Set(positiveSamples.filter((s) => s.source === 'scene').map((s) => s.scenario))];
     const positiveCount = positiveSamples.length;
     const negativeCount = negativeSamples.length;
-    const active = positiveCount >= 3 && scenariosCovered.length >= 2;
+    const enough = positiveCount >= 3 && scenariosCovered.length >= 2;
+    const inconsistent = enough && personalInconsistent;
+    const active = enough && !personalInconsistent;
+    const quality = active ? 'active' : (enough ? 'inconsistent' : 'insufficient');
     return {
-      active, positives: positiveCount, negatives: negativeCount,
+      active, quality, positives: positiveCount, negatives: negativeCount,
       coveredCount: scenariosCovered.length, scenariosCovered,
       samples: learnedSamples.map((s) => ({ ...s })),
       gateThreshold: active ? (personalGateThreshold || 0.62) : null,
       candidateThreshold: 0.10,
       minPositives: 3, minScenarios: 2,
-      intraMin: active ? (personalIntraMin || 0.76) : null,
-      intraMedian: active ? (personalIntraMedian || 0.84) : null,
+      minIntra: 0.60,
+      intraMin: active ? (personalIntraMin || 0.76) : (inconsistent ? 0.512 : null),
+      intraMedian: active ? (personalIntraMedian || 0.84) : (inconsistent ? 0.534 : null),
       negativeMax: active && negativeCount > 0 ? (personalNegativeMax || 0.44) : null,
       autoCollect: personalAutoCollect,
       updatedAt: personalUpdatedAt,
@@ -392,7 +419,28 @@ function createMockBridge() {
       switch (type) {
         case 'getSettings':
           await delay(settingsDelay);
-          return { version: '2.5.0-mock', wake: wakeView(), tts: ttsView(), phrases: phraseView(), defaults: { tts: { ...MOCK_TTS_DEFAULT } } };
+          {
+            const settings = { version: '2.6.0-mock', wake: wakeView(), tts: ttsView(), phrases: phraseView(), defaults: { tts: { ...MOCK_TTS_DEFAULT } } };
+            if (!voiceHistoryMissing) settings.voiceHistory = voiceHistoryView();
+            return settings;
+          }
+        case 'setVoiceHistoryEnabled': {
+          if (typeof payload.enabled !== 'boolean') throw new Error('语音历史开关只能是开或关。');
+          await delay(historyDelay);
+          voiceHistory.enabled = payload.enabled;
+          return { ok: true, voiceHistory: voiceHistoryView() };
+        }
+        case 'clearVoiceHistory': {
+          await delay(historyDelay);
+          voiceHistory.interactions = 0;
+          voiceHistory.learning = 0;
+          voiceHistory.bytes = 0;
+          return { ok: true, voiceHistory: voiceHistoryView() };
+        }
+        case 'openVoiceHistoryFolder': {
+          await delay(historyDelay);
+          return { ok: true, dir: voiceHistory.dir };
+        }
         case 'setPhraseActions': {
           const rawValues = payload && payload.values && typeof payload.values === 'object' ? payload.values : payload;
           const next = validateMockPhrases(rawValues);
@@ -427,6 +475,7 @@ function createMockBridge() {
           if (kind === 'negative') message = `已记下这条反例（共 ${personal.negatives} 句），帮 Siri 分辨什么时候不是你在叫它。`;
           else if (personal.active && !before.active) message = `已学会你的叫法：${personal.positives} 句样本，覆盖 ${personal.coveredCount} 种情况。之后会按你的叫法守听；还可以继续录更多情况。`;
           else if (personal.active) message = `已记住这句「${label}」。现在有 ${personal.positives} 句样本、覆盖 ${personal.coveredCount} 种情况——可以继续录，样本越多越懂你。`;
+          else if (personal.quality === 'inconsistent') message = `已记住这句「${label}」。现在有 ${personal.positives} 句样本、覆盖 ${personal.coveredCount} 种情况，但这些叫法彼此差异有点大，暂时仍用通用唤醒；可以清空已学的声音后按情景卡重录。`;
           else message = `已记住这句「${label}」。已学 ${personal.positives}/${personal.minPositives} 句，覆盖 ${personal.coveredCount}/${personal.minScenarios} 种情况。`;
           return { ok: true, applied: true, sample: { ...sample }, personal, message };
         }
@@ -443,6 +492,7 @@ function createMockBridge() {
           personalIntraMin = null;
           personalIntraMedian = null;
           personalNegativeMax = null;
+          personalInconsistent = false;
           personalUpdatedAt = new Date().toISOString();
           return { ok: true, applied: true, wake: wakeView() };
         }
@@ -626,10 +676,13 @@ function createMockBridge() {
           return { ok: true, motion: motionView() };
         }
         case 'transcribe': {
+          lastTranscribePayload = payload && typeof payload === 'object' ? { ...payload } : payload;
           await delay(560);
-          const text = MOCK_TRANSCRIPTS[nextTranscript % MOCK_TRANSCRIPTS.length];
+          const entry = MOCK_TRANSCRIPTS[nextTranscript % MOCK_TRANSCRIPTS.length];
+          const text = typeof entry === 'string' ? entry : String((entry && entry.text) || '');
+          const meta = entry && typeof entry === 'object' && entry.meta && typeof entry.meta === 'object' ? entry.meta : {};
           nextTranscript += 1;
-          return { text, ms: 560, mock: true };
+          return { text, ms: 560, mock: true, ...meta };
         }
         case 'newSession': {
           clearTimers();
@@ -668,7 +721,12 @@ function createMockBridge() {
     setAutoSpeak(value) { autoSpeak = !!value; },
     setMotionPreset(value) { if (MOTION_PRESETS.some((p) => p.key === value)) motionPresetKey = value; },
     get motionPreset() { return motionPresetKey; },
-    setNextTranscript(text) { MOCK_TRANSCRIPTS[nextTranscript % MOCK_TRANSCRIPTS.length] = String(text); },
+    setNextTranscript(text, meta = null) {
+      MOCK_TRANSCRIPTS[nextTranscript % MOCK_TRANSCRIPTS.length] = meta && typeof meta === 'object'
+        ? { text: String(text), meta: { ...meta } }
+        : String(text);
+    },
+    getLastTranscribePayload() { return lastTranscribePayload ? { ...lastTranscribePayload } : null; },
     interruptAsk() {
       clearTimers();
       activeAsk = null;
@@ -696,10 +754,24 @@ function createMockBridge() {
     setPreviewDelay(ms) { previewDelay = Math.max(0, Number(ms) || 0); },
     setLearnDelay(ms) { learnDelay = Math.max(0, Number(ms) || 0); },
     setPhraseDelay(ms) { phraseDelay = Math.max(0, Number(ms) || 0); },
+    setHistoryDelay(ms) { historyDelay = Math.max(0, Number(ms) || 0); },
     getTtsSettings() { return { ...ttsSettings }; },
     getWakeProfile() { return { ...wakeProfile, stats: wakeProfile.stats ? { ...wakeProfile.stats } : null }; },
     getPhrases() { return phraseView(); },
     getPersonal() { return personalView(); },
+    getVoiceHistory() { return voiceHistoryView(); },
+    setVoiceHistory(patch = {}) {
+      if (patch && typeof patch === 'object') {
+        if (typeof patch.enabled === 'boolean') voiceHistory.enabled = patch.enabled;
+        if (typeof patch.dir === 'string') voiceHistory.dir = patch.dir;
+        for (const key of ['interactions', 'learning', 'bytes']) {
+          if (Number.isFinite(Number(patch[key]))) voiceHistory[key] = Math.max(0, Math.floor(Number(patch[key])));
+        }
+      }
+      return voiceHistoryView();
+    },
+    setVoiceHistoryMissing(on) { voiceHistoryMissing = !!on; },
+    setPersonalInconsistent(on) { personalInconsistent = !!on; },
     closing() { closed = true; clearTimers(); },
   };
 

@@ -19,6 +19,44 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/* Siri 2.6 · 「The.」噪声幻觉防护（纯函数，预览可直接调用） */
+const NOISE_TRANSCRIPT_NOTE = '刚才只录到一点杂音，没听清。等轻音结束后再说一遍，好吗？';
+const NOISE_SINGLE_WORDS = new Set(['the', 'a', 'an', 'uh', 'um', 'hmm', 'mm', 'you']);
+// `fallbackUsed` means the STT VAD found no speech and SenseVoice decoded the
+// whole clip anyway. Short Latin fragments are then usually hallucinations, but
+// keep common short English commands (and every Chinese command) usable.
+const SHORT_COMMAND_WORDS = new Set([
+  'stop', 'hide', 'open', 'close', 'quit', 'exit', 'play', 'pause', 'mute', 'help',
+  'time', 'date', 'next', 'back', 'home', 'new', 'yes', 'no', 'ok', 'okay', 'bye',
+]);
+
+function compactNoiseTranscript(text) {
+  return String(text == null ? '' : text).normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '');
+}
+
+function isLikelyNoiseTranscript(text, meta = {}) {
+  const raw = String(text == null ? '' : text).normalize('NFKC').trim();
+  if (!raw) return true;
+  const compact = compactNoiseTranscript(raw);
+  if (!compact) return true;
+  if (NOISE_SINGLE_WORDS.has(compact)) return true;
+  const info = meta && typeof meta === 'object' ? meta : {};
+  if (info.silence === true) return true;
+  if (info.fallbackUsed && compact.length <= 4) {
+    if (/\p{Script=Han}/u.test(raw)) return false;
+    if (SHORT_COMMAND_WORDS.has(compact)) return false;
+    return true;
+  }
+  return false;
+}
+if (typeof window !== 'undefined') {
+  window.__siriNoiseGuard = {
+    isLikelyNoiseTranscript,
+    compactNoiseTranscript,
+    NOISE_TRANSCRIPT_NOTE,
+  };
+}
+
 const MOCK_MODE = !window.siri;
 const bridge = window.siri || createMockBridge();
 
@@ -244,6 +282,16 @@ const wakeRuntime = {
   lastWakeAckAt: 0,
   lastWakeAck: null,
   lastPersonalTemplateAt: 0,
+  lastLegacyWakeAudioAt: 0,
+  // Siri 2.6: transient microphone failures retry KWS with bounded backoff.
+  recoveryAttempts: 0,
+  recoveryTimer: 0,
+  recoveryStableTimer: 0,
+  recoveryInFlight: false,
+  recoveryResult: '',
+  nextRecoveryAt: 0,
+  lastRecoveryAt: 0,
+  kwsRecoverable: false,
 };
 
 function onSpeechStart() {
@@ -396,6 +444,10 @@ function dispatchWakeSignal(det, evt, mode) {
   const payload = isKws
     ? { command: '', transcript: String((evt && (evt.keyword || evt.transcript)) || ''), matchedKeyword: String((evt && evt.keyword) || '') }
     : { command: (evt && evt.command) || '', transcript: (evt && evt.transcript) || '' }
+  if (!isKws && evt && typeof evt.wakeAudioBase64 === 'string' && evt.wakeAudioBase64) {
+    payload.wakeAudioBase64 = evt.wakeAudioBase64
+    wakeRuntime.lastLegacyWakeAudioAt = performance.now()
+  }
   if (isKws && evt && evt.personalTemplate != null) {
     payload.personalTemplate = evt.personalTemplate
     wakeRuntime.lastPersonalTemplateAt = performance.now()
@@ -421,6 +473,166 @@ function dispatchWakeSignal(det, evt, mode) {
     console.warn('[siri] wakeDetected failed', error)
     try { det.cancelHold?.() } catch { /* ignore */ }
   }
+  return true
+}
+
+/* --------------------------------------------------------------------------
+ * Siri 2.6 · 临时麦克风故障后的 KWS 自动恢复
+ *
+ * KWS is primary. A transient microphone failure (track ended / device removed /
+ * not readable) falls back to legacy ASR immediately, then retries KWS after
+ * 2s → 5s → 15s. Permanent failures (missing model/encoder, initialization)
+ * stay on legacy without retrying, so the fallback E2E remains deterministic.
+ * ------------------------------------------------------------------------ */
+const WAKE_RECOVERY_DELAYS = [2000, 5000, 15000]
+const WAKE_KWS_STABLE_MS = 8000
+
+function isTransientWakeError(error) {
+  const message = String((error && error.message) || error || '').trim()
+  if (!message) return false
+  const mic = /(麦克风|microphone|TrackEnded|track[ _-]?ended|NotReadable|NotAllowed|连接中断|disconnected|device|音频设备|音频上下文|audio[ _-]?context|Could not start|stream ended|permission|权限)/i
+  if (!mic.test(message)) return false
+  // A model/component failure that merely mentions a device must not enter the
+  // retry loop; real encoder/model errors never contain these microphone words.
+  if (/(模型|model|encoder|decoder|joiner|组件|模块|初始化|not found|missing|找不到|不存在)/i.test(message)
+      && !/(麦克风|microphone|TrackEnded|NotReadable|连接中断)/i.test(message)) return false
+  return true
+}
+if (typeof window !== 'undefined') {
+  window.__siriWakeRecoveryDebug = { isTransientWakeError, delaysMs: WAKE_RECOVERY_DELAYS.slice() }
+}
+
+function clearWakeRecoveryTimer() {
+  if (wakeRuntime.recoveryTimer) { clearTimeout(wakeRuntime.recoveryTimer); wakeRuntime.recoveryTimer = 0 }
+  wakeRuntime.nextRecoveryAt = 0
+}
+
+function clearWakeStableTimer() {
+  if (wakeRuntime.recoveryStableTimer) { clearTimeout(wakeRuntime.recoveryStableTimer); wakeRuntime.recoveryStableTimer = 0 }
+}
+
+function scheduleKwsRecovery() {
+  if (wakeRuntime.recoveryTimer) return
+  if (MOCK_MODE || wakeRuntime.forceLegacy || window.__siriForceLegacyWake === true) return
+  if (wakeRuntime.mode !== 'legacy' || !wakeRuntime.kwsRecoverable || !state.wakeEnabled) return
+  if (wakeRuntime.recoveryAttempts >= WAKE_RECOVERY_DELAYS.length) {
+    wakeRuntime.recoveryResult = 'exhausted'
+    return
+  }
+  const wait = WAKE_RECOVERY_DELAYS[wakeRuntime.recoveryAttempts] || WAKE_RECOVERY_DELAYS[WAKE_RECOVERY_DELAYS.length - 1]
+  wakeRuntime.nextRecoveryAt = performance.now() + wait
+  wakeRuntime.recoveryTimer = setTimeout(() => {
+    wakeRuntime.recoveryTimer = 0
+    wakeRuntime.nextRecoveryAt = 0
+    attemptKwsRecovery()
+  }, wait)
+}
+
+function buildKwsWakeDetector() {
+  const KwsClass = SiriWakeKws && SiriWakeKws.AcousticWakeDetector
+  if (typeof KwsClass !== 'function') throw new Error('KWS 模块不可用')
+  let det = null
+  det = new KwsClass({
+    bridge,
+    config: { maxQueueFrames: 4, maxConsecutiveFeedFailures: 2 },
+    onWake: (evt) => {
+      if (wakeDetector !== det) return
+      dispatchWakeSignal(det, evt, 'kws')
+    },
+    onError: (error) => fallbackFromAcousticWake(det, error),
+    onState: (s) => {
+      if (wakeDetector !== det) return
+      state.wakeState = s
+    },
+  })
+  return det
+}
+
+function armKwsStableTimer(det) {
+  clearWakeStableTimer()
+  wakeRuntime.recoveryStableTimer = setTimeout(() => {
+    wakeRuntime.recoveryStableTimer = 0
+    if (wakeDetector !== det || wakeRuntime.mode !== 'kws') return
+    // Once the recovered stream has stayed healthy for a while, the next
+    // interruption is a fresh episode and gets its own 2s→5s→15s budget.
+    wakeRuntime.recoveryAttempts = 0
+    wakeRuntime.kwsRecoverable = false
+    wakeRuntime.recoveryResult = 'stable'
+  }, WAKE_KWS_STABLE_MS)
+}
+
+function attemptKwsRecovery() {
+  wakeRuntime.recoveryTimer = 0
+  wakeRuntime.nextRecoveryAt = 0
+  if (MOCK_MODE || wakeRuntime.forceLegacy || window.__siriForceLegacyWake === true) return false
+  if (wakeRuntime.mode !== 'legacy' || !wakeDetector || !wakeRuntime.kwsRecoverable || wakeRuntime.recoveryInFlight) return false
+  if (!state.wakeEnabled) return false
+  if (wakeRuntime.recoveryAttempts >= WAKE_RECOVERY_DELAYS.length) {
+    wakeRuntime.recoveryResult = 'exhausted'
+    return false
+  }
+  const legacy = wakeDetector
+  wakeRuntime.recoveryAttempts += 1
+  wakeRuntime.lastRecoveryAt = performance.now()
+  wakeRuntime.recoveryInFlight = true
+  wakeRuntime.recoveryResult = 'retrying'
+  clearWakeStableTimer()
+  // Stop legacy capture BEFORE a new KWS stream can open the microphone.
+  wakeDetector = null
+  try { Promise.resolve(legacy.setEnabled(false)).catch(() => {}) } catch { /* ignore */ }
+  let next = null
+  let buildError = ''
+  try { next = buildKwsWakeDetector() } catch (error) { buildError = cleanErrorMessage(error) }
+  if (!next) {
+    wakeRuntime.lastRecoveryError = buildError
+    wakeRuntime.recoveryInFlight = false
+    wakeRuntime.recoveryResult = 'failed'
+    wakeDetector = legacy
+    wakeRuntime.mode = 'legacy'
+    window.__siriWake = legacy
+    window.__siriWakeMode = 'legacy-fallback'
+    state.wakeState = legacy.state || 'off'
+    updateWakeSuppression()
+    try { Promise.resolve(legacy.setEnabled(!!state.wakeEnabled)).catch(() => {}) } catch { /* ignore */ }
+    scheduleKwsRecovery()
+    return false
+  }
+  wakeRuntime.lastRecoveryError = ''
+  wakeRuntime.recoveryInFlight = false
+  wakeRuntime.recoveryResult = 'recovered'
+  wakeRuntime.forceLegacy = false
+  wakeRuntime.mode = 'kws'
+  wakeRuntime.lastReason = ''
+  wakeDetector = next
+  state.wakeFallbackReason = ''
+  state.wakeState = next.state || 'off'
+  window.__siriWake = next
+  window.__siriWakeMode = 'kws'
+  try { next.setConfig(wakeTimingPatch()) } catch { /* ignore */ }
+  updateWakeSuppression()
+  try {
+    Promise.resolve(next.setEnabled(!!state.wakeEnabled)).catch((error) => {
+      if (wakeDetector === next) fallbackFromAcousticWake(next, error)
+    })
+  } catch (error) {
+    fallbackFromAcousticWake(next, error)
+    return false
+  }
+  armKwsStableTimer(next)
+  return true
+}
+
+function maybeRecoverKwsWake({ manual = false } = {}) {
+  if (MOCK_MODE) return false
+  if (wakeRuntime.forceLegacy || window.__siriForceLegacyWake === true) return false
+  if (wakeRuntime.mode !== 'legacy' || !wakeDetector || !wakeRuntime.kwsRecoverable) return false
+  if (wakeRuntime.recoveryInFlight || !state.wakeEnabled) return false
+  if (manual) {
+    clearWakeRecoveryTimer()
+    if (wakeRuntime.recoveryAttempts >= WAKE_RECOVERY_DELAYS.length) wakeRuntime.recoveryAttempts = 0
+    return attemptKwsRecovery()
+  }
+  scheduleKwsRecovery()
   return true
 }
 
@@ -473,16 +685,26 @@ function installLegacyWake({ reason = '', fallback = false, force = false } = {}
 function fallbackFromAcousticWake(det, error) {
   if (wakeDetector !== det) return
   const reason = cleanErrorMessage(error)
-  try { void det.setEnabled(false).catch?.(() => {}) } catch { /* ignore */ }
+  clearWakeStableTimer()
+  const transient = isTransientWakeError(reason)
+  try { Promise.resolve(det.setEnabled(false)).catch(() => {}) } catch { /* ignore */ }
   wakeDetector = null
   const legacy = installLegacyWake({ reason, fallback: true })
+  wakeRuntime.recoveryInFlight = false
   if (!legacy) {
+    wakeRuntime.kwsRecoverable = false
+    wakeRuntime.recoveryResult = 'unavailable'
+    clearWakeRecoveryTimer()
     state.wakeState = 'error'
     state.wakeFallbackReason = reason
     if (state.expanded) showToast('语音唤醒暂时不可用：' + reason, 3800)
     try { bridge.call('wakeError', { message: reason }).catch(() => {}) } catch { /* ignore */ }
     return
   }
+  wakeRuntime.kwsRecoverable = transient
+  wakeRuntime.recoveryResult = transient ? 'scheduled' : 'unavailable'
+  if (transient) scheduleKwsRecovery()
+  else clearWakeRecoveryTimer()
   // Re-apply the exact config/suppression/enabled state the app already owns.
   try { legacy.setConfig(wakeTimingPatch()) } catch { /* ignore */ }
   updateWakeSuppression()
@@ -504,23 +726,16 @@ function initWake() {
   const KwsClass = SiriWakeKws && SiriWakeKws.AcousticWakeDetector
   if (typeof KwsClass === 'function') {
     try {
-      let det = null
-      det = new KwsClass({
-        bridge,
-        config: { maxQueueFrames: 4, maxConsecutiveFeedFailures: 2 },
-        onWake: (evt) => {
-          if (wakeDetector !== det) return
-          dispatchWakeSignal(det, evt, 'kws')
-        },
-        onError: (error) => fallbackFromAcousticWake(det, error),
-        onState: (s) => {
-          if (wakeDetector !== det) return
-          state.wakeState = s
-        },
-      })
+      const det = buildKwsWakeDetector()
       wakeDetector = det
       wakeRuntime.mode = 'kws'
+      wakeRuntime.forceLegacy = false
       wakeRuntime.lastReason = ''
+      wakeRuntime.kwsRecoverable = false
+      wakeRuntime.recoveryAttempts = 0
+      wakeRuntime.recoveryInFlight = false
+      wakeRuntime.recoveryResult = ''
+      wakeRuntime.lastRecoveryError = ''
       state.wakeFallbackReason = ''
       state.wakeState = det.state || 'off'
       window.__siriWake = det
@@ -535,16 +750,26 @@ function initWake() {
     }
   }
   const reason = 'KWS 模块不可用'
-  if (installLegacyWake({ reason, fallback: true })) return
+  if (installLegacyWake({ reason, fallback: true })) {
+    wakeRuntime.kwsRecoverable = false
+    wakeRuntime.recoveryResult = 'unavailable'
+    return
+  }
   console.warn('[siri] wake init failed: no wake engine available')
   state.wakeState = 'error'
   state.wakeFallbackReason = reason
 }
 
-function applyWakeEnabled() {
+function applyWakeEnabled({ userToggle = false } = {}) {
   if (MOCK_MODE) return
   if (!wakeDetector) initWake()
   if (!wakeDetector) return
+  if (!state.wakeEnabled) clearWakeRecoveryTimer()
+  if (userToggle && state.wakeEnabled && wakeRuntime.mode === 'legacy' && wakeRuntime.kwsRecoverable) {
+    // An explicit off→on is a user-requested recovery attempt, even if the
+    // automatic budget was exhausted. A force-legacy test never gets here.
+    if (maybeRecoverKwsWake({ manual: true })) return
+  }
   try { wakeDetector.setConfig(wakeTimingPatch()) } catch { /* ignore */ }
   updateWakeSuppression()
   Promise.resolve(wakeDetector.setEnabled(!!state.wakeEnabled)).catch((error) => console.warn('[siri] wake toggle failed', error))
@@ -1618,6 +1843,10 @@ function closeSettings({ restoreFocus = true, resumePending = true } = {}) {
   for (const el of [els.head, els.thread, els.dock]) { if (el) el.inert = false }
   // KWS reloads its saved calibration profile on this fresh wakeStart.
   syncVisual()
+  // A user-initiated close is also a recovery opportunity: if a transient
+  // microphone failure left us on legacy ASR, try KWS again now (forced legacy
+  // and non-mic model failures are excluded by maybeRecoverKwsWake).
+  maybeRecoverKwsWake({ manual: true })
   if (restoreFocus && state.expanded) { try { els.settingsBtn?.focus({ preventScroll: true }) } catch { /* ignore */ } }
   announce('已关闭 Siri 设置。')
   if (resumePending && state.pendingWake && state.expanded) performPendingWake()
@@ -2076,13 +2305,30 @@ async function finishListening(reason = 'auto') {
   syncVisual();
   announce('正在辨认你的声音');
   try {
-    const res = await bridge.call('transcribe', { pcm: cap.pcm, sampleRate: 16000, language: 'auto' });
+    // Only VoiceIO command captures carry source:'command'. The legacy wake
+    // detector has its own transcribe call in installLegacyWake (no source), so
+    // wake-word matching is never saved as a spoken command.
+    const res = await bridge.call('transcribe', { pcm: cap.pcm, sampleRate: 16000, language: 'auto', source: 'command' });
     if (session !== state.sessionSeq) { return; } // 期间开始了新对话 / 新提问
     state.transcribing = false;
     const text = String((res && res.text) || '').trim();
     if (!text) {
       appendNote(cap.simulated ? '（预览）刚才是一段模拟聆听，没有真的打开麦克风。' : '没听清，再说一次好吗？');
       syncVisual();
+      return;
+    }
+    // Siri 2.6: a very short clip can make SenseVoice's forced fallback decode
+    // punctuation-only garbage such as "The." even though VAD found no speech.
+    // Keep it out of DSH; main may already have saved it locally for iteration.
+    if (isLikelyNoiseTranscript(text, res)) {
+      state.noiseGuardCount = (state.noiseGuardCount || 0) + 1;
+      els.input.value = '';
+      autosize();
+      updateSendState();
+      appendNote(NOISE_TRANSCRIPT_NOTE);
+      showToast('刚才只录到一点杂音，没听清。', 2800);
+      syncVisual();
+      announce(NOISE_TRANSCRIPT_NOTE);
       return;
     }
     els.input.value = text;
@@ -2246,8 +2492,9 @@ function handleConfig(evt) {
     if (!state.autoHideEnabled) clearIdleTimers();
   }
   if (typeof cfg.wakeEnabled === 'boolean') {
+    const wasEnabled = state.wakeEnabled;
     state.wakeEnabled = cfg.wakeEnabled;
-    applyWakeEnabled();
+    applyWakeEnabled({ userToggle: wasEnabled !== cfg.wakeEnabled && cfg.wakeEnabled === true });
   }
   if (cfg.tts && typeof cfg.tts === 'object') applySavedTts(cfg.tts);
   syncVisual();
@@ -2899,6 +3146,14 @@ window.__siriVoiceDiag = () => {
     wakeFallbackReason: state.wakeFallbackReason || '',
     wakeFallbackCount: wakeRuntime.fallbackCount,
     wakeForceLegacy: !!wakeRuntime.forceLegacy,
+    wakeRecoveryAttempts: wakeRuntime.recoveryAttempts || 0,
+    wakeLastRecoveryAt: wakeRuntime.lastRecoveryAt || 0,
+    wakeNextRecoveryAt: wakeRuntime.nextRecoveryAt || 0,
+    wakeRecoveryResult: wakeRuntime.recoveryResult || '',
+    wakeRecoveryError: wakeRuntime.lastRecoveryError || '',
+    wakeRecoverable: !!wakeRuntime.kwsRecoverable,
+    wakeLastLegacyAudioAt: wakeRuntime.lastLegacyWakeAudioAt || 0,
+    noiseGuardCount: state.noiseGuardCount || 0,
     wakeAckAt: wakeRuntime.lastWakeAckAt || 0,
     wakeAck: wakeRuntime.lastWakeAck || null,
   wake: wakeInfo,

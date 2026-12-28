@@ -1,0 +1,277 @@
+{
+  "startedAt": "2026-12-28T16:56:56.052Z",
+  "steps": [
+    {
+      "name": "window-created",
+      "atMs": 1713,
+      "inner": [
+        240,
+        240
+      ]
+    },
+    {
+      "name": "launch-landed",
+      "atMs": 6234,
+      "inner": [
+        240,
+        240
+      ],
+      "expanded": false,
+      "visual": "idle",
+      "state": "idle",
+      "status": "静候",
+      "link": "语音就绪 · DSH 唤醒中",
+      "veil": {
+        "x": 30,
+        "y": 162,
+        "w": 185,
+        "h": 50
+      },
+      "orb": {
+        "x": 0,
+        "y": 0,
+        "w": 240,
+        "h": 240
+      },
+      "answers": [],
+      "turns": [],
+      "toast": "",
+      "inputValue": "",
+      "inputDisabled": false
+    },
+    {
+      "name": "dsh-and-stt-ready",
+      "atMs": 13737,
+      "link": "DSH 在线 · 语音就绪"
+    },
+    {
+      "name": "veil-open",
+      "atMs": 16058,
+      "inner": [
+        520,
+        700
+      ],
+      "expanded": true,
+      "visual": "idle",
+      "state": "idle",
+      "status": "静候",
+      "link": "DSH 在线 · 语音就绪",
+      "veil": {
+        "x": 24,
+        "y": 176,
+        "w": 472,
+        "h": 512
+      },
+      "orb": {
+        "x": 280,
+        "y": 0,
+        "w": 240,
+        "h": 240
+      },
+      "answers": [],
+      "turns": [],
+      "toast": "",
+      "inputValue": "",
+      "inputDisabled": false
+    },
+    {
+      "name": "local-answer",
+      "atMs": 19308,
+      "answer": "夜深了，现在是 0 点 57 分。"
+    },
+    {
+      "name": "dsh-answer",
+      "atMs": 25760,
+      "answer": "杭州，是西湖烟雨与千年宋韵交融的江南名城。",
+      "elapsedMs": 6452
+    },
+    {
+      "name": "speaking",
+      "atMs": 28822,
+      "visual": "speaking"
+    },
+    {
+      "name": "follow-up-answer",
+      "atMs": 34024,
+      "answer": "春天三四月和秋天十月前后最合适。春天有花，西湖烟雨最好看；秋天桂花香、天气清爽。夏天太闷热，冬天湿冷，人少也安静，但景色会稍微打折扣。",
+      "elapsedMs": 1185
+    },
+    {
+      "name": "listening",
+      "atMs": 53032,
+      "link": "DSH 在线 · 语音就绪",
+      "toast": ""
+    },
+    {
+      "name": "recognizing",
+      "atMs": 55621
+    },
+    {
+      "name": "voice-answer",
+      "atMs": 56155,
+      "transcript": "中国的首都是哪里？",
+      "answer": "北京。",
+      "inputCleared": true
+    },
+    {
+      "name": "collapsed",
+      "atMs": 59871,
+      "inner": [
+        240,
+        240
+      ],
+      "expanded": false,
+      "visual": "idle",
+      "state": "idle",
+      "status": "静候",
+      "link": "DSH 在线 · 语音就绪",
+      "veil": {
+        "x": 30,
+        "y": 162,
+        "w": 185,
+        "h": 50
+      },
+      "orb": {
+        "x": 0,
+        "y": 0,
+        "w": 240,
+        "h": 240
+      },
+      "answers": [
+        "夜深了，现在是 0 点 57 分。",
+        "杭州，是西湖烟雨与千年宋韵交融的江南名城。",
+        "春天三四月和秋天十月前后最合适。春天有花，西湖烟雨最好看；秋天桂花香、天气清爽。夏天太闷热，冬天湿冷，人少也安静，但景色会稍微打折扣。",
+        "北京。"
+      ],
+      "turns": [
+        {
+          "cls": "turn turn--user",
+          "text": "现在几点"
+        },
+        {
+          "cls": "turn turn--siri turn--complete is-past",
+          "text": "夜深了，现在是 0 点 57 分。00:57 · 即答"
+        },
+        {
+          "cls": "turn turn--user",
+          "text": "用一句话介绍杭州，不超过三十个字。"
+        },
+        {
+          "cls": "turn turn--siri turn--complete is-past",
+          "text": "杭州，是西湖烟雨与千年宋韵交融的江南名城。00:57"
+        },
+        {
+          "cls": "turn turn--user",
+          "text": "那里最适合什么时候去？"
+        },
+        {
+          "cls": "turn turn--siri turn--complete is-past",
+          "text": "春天三四月和秋天十月前后最合适。春天有花，西湖烟雨最好看；秋天桂花香、天气清爽。夏天太闷热，冬天湿冷，人少也安静，但景色会稍微打折扣。00:57"
+        },
+        {
+          "cls": "turn turn--user",
+          "text": "中国的首都是哪里？"
+        },
+        {
+          "cls": "turn turn--siri is-current turn--complete",
+          "text": "北京。00:57"
+        }
+      ],
+      "toast": "",
+      "inputValue": "",
+      "inputDisabled": false
+    },
+    {
+      "name": "relaunched",
+      "atMs": 63822,
+      "inner": [
+        240,
+        240
+      ],
+      "expanded": false,
+      "visual": "idle",
+      "state": "idle",
+      "status": "静候",
+      "link": "DSH 在线 · 语音就绪",
+      "veil": {
+        "x": 30,
+        "y": 162,
+        "w": 185,
+        "h": 50
+      },
+      "orb": {
+        "x": 0,
+        "y": 0,
+        "w": 240,
+        "h": 240
+      },
+      "answers": [
+        "夜深了，现在是 0 点 57 分。",
+        "杭州，是西湖烟雨与千年宋韵交融的江南名城。",
+        "春天三四月和秋天十月前后最合适。春天有花，西湖烟雨最好看；秋天桂花香、天气清爽。夏天太闷热，冬天湿冷，人少也安静，但景色会稍微打折扣。",
+        "北京。"
+      ],
+      "turns": [
+        {
+          "cls": "turn turn--user",
+          "text": "现在几点"
+        },
+        {
+          "cls": "turn turn--siri turn--complete is-past",
+          "text": "夜深了，现在是 0 点 57 分。00:57 · 即答"
+        },
+        {
+          "cls": "turn turn--user",
+          "text": "用一句话介绍杭州，不超过三十个字。"
+        },
+        {
+          "cls": "turn turn--siri turn--complete is-past",
+          "text": "杭州，是西湖烟雨与千年宋韵交融的江南名城。00:57"
+        },
+        {
+          "cls": "turn turn--user",
+          "text": "那里最适合什么时候去？"
+        },
+        {
+          "cls": "turn turn--siri turn--complete is-past",
+          "text": "春天三四月和秋天十月前后最合适。春天有花，西湖烟雨最好看；秋天桂花香、天气清爽。夏天太闷热，冬天湿冷，人少也安静，但景色会稍微打折扣。00:57"
+        },
+        {
+          "cls": "turn turn--user",
+          "text": "中国的首都是哪里？"
+        },
+        {
+          "cls": "turn turn--siri is-current turn--complete",
+          "text": "北京。00:57"
+        }
+      ],
+      "toast": "",
+      "inputValue": "",
+      "inputDisabled": false
+    }
+  ],
+  "pageErrors": [],
+  "consoleErrors": [],
+  "shots": [
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\01-birth.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\02-flight.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\03-landed.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\04-idle-ready.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\05-veil-open.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\06-local-answer.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\07-thinking.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\08-answer-revealing.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\09-speaking.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\09b-follow-up.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\10-listening.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\11-recognizing.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\12-voice-answer.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\13-collapsed.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\14-relaunch-birth.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\15-relaunch-flight.png",
+    "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-full\\16-relaunch-landed.png"
+  ],
+  "finishedAt": "2026-12-28T16:57:59.874Z",
+  "totalMs": 63822,
+  "ok": true
+}

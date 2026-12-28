@@ -62,6 +62,7 @@ let personalRingWrite = 0;
 let personalRingCount = 0;
 let runtimePersonal = null;
 let lastPersonalDecision = null;
+let historyCapture = false;
 
 function positiveInt(raw, fallback, min, max) {
   const value = Number(raw);
@@ -267,6 +268,7 @@ function initialize() {
 
 function wakeStart(request = {}) {
   if (!sherpa) throw protocolError('KWS_UNAVAILABLE', '声学唤醒模型还未就绪。');
+  historyCapture = request?.history === true;
   const profile = profileFrom(request?.profile);
   const personal = personalLib.prepareRuntimePersonal(profile.personal);
   const signature = profileSignature(profile, personal);
@@ -309,6 +311,25 @@ function orderedPersonalRing() {
   out.set(personalRing.subarray(personalRingWrite), 0);
   out.set(personalRing.subarray(0, personalRingWrite), tail);
   return out;
+}
+
+/** Siri 2.6: last N seconds of the in-memory ring, including the wake word, as PCM16 for local history. */
+function wakeAudioFromRing(maxSeconds = 2.4) {
+  const ordered = orderedPersonalRing();
+  if (!ordered.length) return null;
+  const maxSamples = Math.round(SAMPLE_RATE * maxSeconds);
+  const samples = ordered.length > maxSamples ? ordered.subarray(ordered.length - maxSamples) : ordered;
+  const pcm = Buffer.alloc(samples.length * 2);
+  for (let i = 0; i < samples.length; i++) {
+    const v = Math.max(-1, Math.min(1, samples[i]));
+    pcm.writeInt16LE(Math.round(v * 32767), i * 2);
+  }
+  return {
+    pcm16base64: pcm.toString('base64'),
+    sampleRate: SAMPLE_RATE,
+    ms: Math.round((samples.length / SAMPLE_RATE) * 1000),
+    bytes: pcm.length,
+  };
 }
 
 /** Second-stage personal gate on the audio ring around a KWS candidate. */
@@ -386,7 +407,7 @@ function wakeFeed(request) {
       break;
     }
   }
-  return {
+  const response = {
     keyword: detected?.keyword || '',
     tokens: detected?.tokens || [],
     timestamps: detected?.timestamps || [],
@@ -395,6 +416,11 @@ function wakeFeed(request) {
     ms: Math.round((performance.now() - started) * 100) / 100,
     personal: detected?.personal || lastPersonalDecision || null,
   };
+  if (detected && historyCapture) {
+    const wakeAudio = wakeAudioFromRing(2.4);
+    if (wakeAudio) response.wakeAudio = wakeAudio;
+  }
+  return response;
 }
 
 /** Siri 2.5: extract a compact local acoustic template from one enrolment clip. */

@@ -1,8 +1,12 @@
 /**
  * Siri 2.3 packaged acoustic wake E2E: launches the built Siri.exe itself (not
  * the dev Electron tree) with a Chromium fake microphone playing
- * tests/wake/fixtures/active-listen-loop.wav:
- *   lead silence -> "Siri." -> 3.6 s gap -> "现在几点了？" -> 6 s tail, looping.
+ * tests/wake/fixtures/active-listen-cmd-first-loop.wav (Siri 2.6):
+ *   1.1 s lead -> "现在几点了？" -> gap -> "Siri." -> 6 s tail, looping.
+ * Since 2.6 releases the wake capture while the command is recorded, Chromium
+ * restarts the fake fixture for the fresh VoiceIO getUserMedia stream. The
+ * command-first loop is therefore required for the new stream to hear the
+ * question at its beginning instead of replaying the leading wake word.
  *
  * Verifies that the KWS model bundled under resources/app/models/kws is found
  * and loaded by the packaged app, that the acoustic KeywordSpotter (not ASR
@@ -20,7 +24,7 @@ const appRoot = path.join(ROOT, 'dist', 'Siri-win32-x64', 'resources', 'app')
 const out = path.join(ROOT, '.tmp', 'e2e-packaged-kws')
 const stateDir = path.join(ROOT, '.tmp', 'e2e-packaged-kws-state')
 const userDataDir = path.join(ROOT, '.tmp', 'e2e-packaged-kws-userdata')
-const fixture = path.join(ROOT, 'tests', 'wake', 'fixtures', 'active-listen-loop.wav')
+const fixture = path.join(ROOT, 'tests', 'wake', 'fixtures', 'active-listen-cmd-first-loop.wav')
 fs.rmSync(out, { recursive: true, force: true })
 fs.rmSync(stateDir, { recursive: true, force: true })
 fs.rmSync(userDataDir, { recursive: true, force: true })
@@ -109,6 +113,22 @@ try {
     wakeCount: boot.wake.wakeCount, captureStarts: boot.voice.captureStarts,
   }))
 
+  // Siri 2.6 releases the wake capture when a wake is accepted, resetting the
+  // detector's post-wake useWorklet flag. Record the capture path while it is
+  // actually actively feeding (the command-first fixture leaves several
+  // seconds before "Siri." is reached), then assert on that snapshot.
+  const listening = await poll(() => {
+    const v = window.__siriVoiceDiag?.()
+    const w = window.__siriWake?.getDiagnostics?.()
+    return v && w && w.state === 'listening' && (w.wakeCount ?? 0) === 0 && (w.framesSeen ?? 0) > 0
+      ? { voice: v, wake: w, wakeMode: window.__siriWakeMode } : null
+  }, 20000, 'packaged acoustic KWS actively listening')
+  report.steps.push({ name: 'kws-listening', atMs: Date.now() - started, diag: listening })
+  console.log('STEP kws-listening', JSON.stringify({
+    atMs: report.steps[1].atMs, state: listening.wake.state, framesSeen: listening.wake.framesSeen,
+    useWorklet: listening.wake.useWorklet, captureOpenedCount: listening.wake.captureOpenedCount,
+  }))
+
   const detected = await poll(() => {
     const v = window.__siriVoiceDiag?.()
     return v && v.wake && v.wake.wakeCount >= 1 ? { voice: v, mode: window.__siriWakeMode, wake: window.__siriWake?.getDiagnostics?.() } : null
@@ -145,7 +165,10 @@ try {
   report.timings = {
     packagedBootToWakeListeningMs: report.steps[0].atMs,
     captureOpenToKeywordMs: Math.round(keywordAt - captureOpenedAt),
-    afterFixtureSiriEndMs: Math.round(keywordAt - captureOpenedAt - 1729),
+    // Command-first fixture: "Siri." ends 6738 ms after the start of a fresh
+    // stream. In the packaged run the wake capture may join the looping fake
+    // stream part-way, so this is a diagnostic offset, not a fixed latency.
+    afterFixtureSiriEndMs: Math.round(keywordAt - captureOpenedAt - 6738),
     keywordToMainAckMs: Math.round(cap.wakeAckAt - keywordAt),
     chimeMs, guardMs, activeGuardMs,
     chimeToStartMs: Math.round(cap.recStartedAt - cap.chimeRequestedAt),
@@ -156,7 +179,7 @@ try {
   const kwsLog = readLog('kws.log')
   report.packagedInfo = await page.evaluate(() => window.siri.call('getStatus'))
   report.logEvidence = {
-    mainHasVersion250: /=== Siri 2\.5\.0 starting/.test(mainLog),
+    mainHasVersion260: /=== Siri 2\.6\.0 starting/.test(mainLog),
     mainHasKwsReady: /KWS ready/.test(mainLog),
     kwsLogBytes: kwsLog.length,
     kwsLogHasReady: /KWS ready/.test(kwsLog),
@@ -164,17 +187,19 @@ try {
   }
   const bundledOk = ['encoder.onnx', 'decoder.onnx', 'joiner.onnx', 'tokens.txt', 'keywords.txt', 'LICENSE'].every(name => report.bundled[name] > 0)
   report.assertions = {
-    packagedIsSiri250: report.packaged.isPackaged === true && report.packaged.version === '2.5.0' && /Siri-win32-x64[\\/]resources[\\/]app/.test(report.packaged.appPath),
+    packagedIsSiri260: report.packaged.isPackaged === true && report.packaged.version === '2.6.0' && /Siri-win32-x64[\\/]resources[\\/]app/.test(report.packaged.appPath),
     bundledKwsModelPresent: bundledOk,
     mainInfoKwsReady: report.packagedInfo?.kws === true && /sherpa-onnx-kws/.test(report.packagedInfo?.kwsModel || '') && report.packagedInfo?.kwsState === 'ready',
     kwsLogReady: report.logEvidence.mainHasKwsReady && report.logEvidence.kwsLogHasReady,
     defaultEngineIsAcousticKws: boot.voice.wakeEngineMode === 'kws' && boot.wakeMode === 'kws' && boot.wake.engine === 'sherpa-onnx-kws'
+      && listening.voice.wakeEngineMode === 'kws' && listening.wakeMode === 'kws' && listening.wake.state === 'listening'
+      && listening.wake.useWorklet === true && listening.wake.captureOpenedCount >= 1
       && detected.wake.engine === 'sherpa-onnx-kws' && detected.wake.threshold === 0.15 && detected.wake.keywordsCount === 18
-      && detected.wake.inRate === 16000 && detected.wake.useWorklet === true && detected.wake.wakeStartCount >= 1 && (detected.wake.framesSeen ?? 0) > 0,
+      && detected.wake.inRate === 16000 && detected.wake.wakeStartCount >= 1 && (detected.wake.framesSeen ?? 0) > 0,
     noLegacyFallback: boot.voice.wakeForceLegacy === false && boot.voice.wakeFallbackCount === 0 && boot.voice.wakeFallbackReason === '',
     acousticWakeDetected: detected.wake.engine === 'sherpa-onnx-kws' && (detected.wake.wakeCount ?? 0) >= 1 && detected.wake.lastKeyword === 'siri' && detected.wake.lastTranscript === 'siri' && (detected.wake.wakeStartCount ?? 0) >= 1 && (detected.wake.wakeFeedCount ?? 0) >= 1,
     detectorHeldAfterWake: arming.wake.holding === true && arming.wake.feeding === false && arming.wake.suppressed === true,
-    wakeLatencyReasonable: Number.isFinite(report.timings.afterFixtureSiriEndMs) && report.timings.afterFixtureSiriEndMs > -500 && report.timings.afterFixtureSiriEndMs < 1200,
+    wakeLatencyReasonable: Number.isFinite(report.timings.captureOpenToKeywordMs) && report.timings.captureOpenToKeywordMs > 0 && report.timings.captureOpenToKeywordMs < 12000 && report.timings.afterFixtureSiriEndMs < 1500,
     chimeAudibleAndGuarded: cap.chimeAudible === true && chimeMs >= 450 && chimeMs <= 600 && guardMs >= 180 && guardMs <= 300 && activeGuardMs >= 180 && activeGuardMs <= 700,
     captureOpened: cap.recording === true && cap.capturing === true && cap.captureStarts >= 1 && cap.captureStarts >= (detected.voice.captureStarts || 0) + 1 && finalSnap.expanded === true,
     commandTranscribedCleanly: /现在几点了/.test(user) && !/日本|The\.?|^\.$|Siri|西里|思瑞|丝瑞|斯瑞/i.test(user),

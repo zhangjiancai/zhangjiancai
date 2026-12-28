@@ -489,3 +489,116 @@ node tests/wake/kws-bargein-e2e.mjs
 * 学习录音中按 Esc/×：`requestClose` 检测到 `learnBusy`（recording 或 saving）会跳过未保存守卫直接关闭并取消真实 recorder；若在 `saving` 阶段关闭，后端可能已保存样本，`startLearnRecording` 的 stale 分支会调用 `onWakePersonalChange({personal}, {stale:true})`，app 在设置已关且 KWS 已监听时 `wakeDetector.reset()` 让新 profile 在下一次流生效（同旧 stale 机制）。正常完成路径由关闭设置后的 `wakeStart` 加载。
 * 「退下」在待隐藏期间任何新交互（输入、点击、按键、语音唤醒、打开设置、错误事件、新的回答）都会取消 pending；若用户只是等待，语音播放完 +140ms 后必隐藏；无语音路径 +650ms 隐藏（没有过早的固定短 delay）。若 main `hideOrb(force)` 失败/返回 ok:false，renderer 回滚显示并 toast。SVG/灵珠/动效代码（`orb.js`）本轮未改；`motion-test.mjs` 已由 visual-dev 更新为 68 项并通过。
 * 测试结果目录（2.5）：`.preview/captures/electron-settings-e2e-25-voice-settings/` 为真机截图+results.json；旧 2.4 proofs 不再列为本轮依据。
+
+### 9.10 Siri 2.6 · 本机语音历史、个性化质量提示与唤醒麦克风生命周期
+
+2.6 不改语音交互的主流程，而是修三件被真实使用暴露的问题，并把「原始录音留在本机」做成用户可控的第四分区。真实 main 已升到 `2.6.0`，以下字段/行为均为落盘后真机核对结果。
+
+#### 9.10.1 主进程增量契约（2.6.0）
+
+* `getSettings.version === '2.6.0'`；新增 `voiceHistory`：
+  `{ enabled:true, dir:'C:\\Users\\…\\AppData\\Roaming\\Siri\\voice-history', interactions:0, learning:0, entries:0, bytes:0, maxInteractions:200, maxLearning:100 }`。
+  `interactions` 是「成功唤醒 + 指令」的交互目录数，`learning` 是学习/反例录音目录数，`entries = interactions + learning`，`bytes` 是整棵历史目录的真实字节数。
+* 新 IPC：
+  * `setVoiceHistoryEnabled({enabled:boolean}) → {ok:true,voiceHistory}`；非 boolean reject 中文错误。只保存开关并确保目录存在；不会删除已有文件。
+  * `clearVoiceHistory({}) → {ok:true,voiceHistory}`；删除 `interactions/` 与 `learning/`，重新建空目录并返回信息（开关保持原值）。不清学习声学特征、TTS、短语。
+  * `openVoiceHistoryFolder({}) → {ok:true,dir}`；main 调 `shell.openPath`；失败 reject 中文「没能打开语音历史文件夹：…」。
+  * `transcribe` 对 `payload.source === 'command'` 的请求，成功后会按 payload PCM + 结果落一条语音历史；无 source 的 legacy 唤醒词识别不落历史。VoiceIO 的 `finishListening`（含手动麦克风按钮）是唯一传 `source:'command'` 的转写调用。
+  * `wakeStart` 的返回字段不变；main 按 history 开关给 worker 传 `{history}`。`wakeFeed` 返回的 `wakeAudio` 由 main 直接截取并转成待拼接的唤醒录音，随后从返回对象里删掉，**renderer 永远收不到 wakeAudio**；`wakeFeed.personal.template` 的 `personalTemplate` 透传保持。
+  * `wakeDetected` 现在接受可选 legacy `wakeAudioBase64`（16 kHz 单声道 PCM16 base64，最大 500000 字符）；main 验证并暂存为 pendingWakeCapture（mode:`legacy`，120s 有效）。不合法/过大/没有时只是没有 wake.wav，不影响 wake。
+  * 成功交互的 `answer` 由 main 在回答发布时补进 `meta.json`；renderer 不读/写历史文件。
+* `wake.personal` 新增 `quality:'active'|'inconsistent'|'insufficient'` 与 `minIntra:0.60`。真实规则：样本≥3 且覆盖≥2 种：
+  * `active`：正例 intraMin ≥ 安全线且成功激活，`gateThreshold` 有限、`active:true`，仍按个人门控守听；
+  * `inconsistent`：数量够但彼此相似度低（真实事故的 8 句样本 intraMin 0.512 / median 0.534），**不激活个人门控**，保留全部样本，`active:false, gateThreshold:null`，继续用通用 KWS；`intraMin/intraMedian` 仍返回；
+  * `insufficient`：数量或场景覆盖未够，沿用 2.5 的进度/再学一点。
+
+#### 9.10.2 唤醒引擎：抑制即释放，恢复即新流
+
+**事故链**：2.5 中 KWS 的 `setSuppressed(true)` 只停喂帧并 `_holding=true`，既不释放 KWS 麦克风，也不释放 legacy 的 MediaStream。用户打开设置/第一次 MicRecorder 录音时，第二个 `getUserMedia` 与它们争同一 Remote Audio 设备；系统结束旧 track 后 KWS 的 `onended` 仍按致命错误处理 → 永久回退 legacy；legacy 又不释放麦，VoiceIO 只录到极短噪声，SenseVoice fallback 解出 `The.` 被当指令送进 DSH。
+
+2.6 的真实行为（renderer 独占范围）：
+
+* **KWS（`services/wake-kws.js`）**
+  * `setSuppressed(true)`：`suppressed=true`、`_holding=true`、`epoch++`、清队列/streamReady，**立即 `_releaseCapture()`**（关闭 AudioContext、停全部 track），状态置 `paused`；`setSuppressed(false)` 时 `_holding=false` 并 `_begin()`：重新 `wakeStart`（新 native stream）并 **新建 capture**，绝不复用已释放的 capture。`setEnabled(false)`/`_fail` 也释放。
+  * `_createBrowserCapture` 的 `track.onended` 只在 `!closed && capture===this.capture && enabled && !suppressed` 时 `_fail('麦克风连接中断了。')`；主动关闭先 `closed=true` 并清 `this.capture`，抑制期间任何迟到 ended/回调都被忽略。`_fail` 对 `suppressed` 也直接 return，绝不触发误回退。
+  * diag 新增 `captureOpenedCount`（成功绑定到 this.capture 的次数）、`captureReleasedCount`（真正释放的次数）、`captureReleased`。抑制期间 `active:false, ctxState:'none', feeding:false, holding:true, state:'paused'`，`framesSeen/wakeFeedCount` 冻结；恢复后计数增加、`streamReady/feeding` 恢复，`wakeStartCount` 每次恢复 +1。`cancelHold()`/`reset()` 语义保持（fresh `_begin`）。
+* **legacy（`services/wake.js`）**
+  * `setSuppressed(true)`：`suppressed=true`，**`_release()` 停 track（先摘 `onended`）/关 AudioContext/清 VAD/busy 保护**，状态 `paused`（未启用时 `off`）；`setSuppressed(false)` 且 enabled 时重新 `start()` 获取新流（旧流不可复用）。`setEnabled(false)`/`stop()`/`_fail` 同样释放。迟到的旧 track callback 因 `this.ctx` 已换/空且 handler 被摘除而不会报错；真正 listening 时意外 ended 仍 `_fail` → onError。
+  * `_finishSegment` 命中唤醒后给 `onWake(evt)` 附 `wakeAudioBase64`（从本次 16k PCM16 段用 `pcm16ToBase64` 生成，接受 ArrayBuffer/TypedArray view，不改变 pcm 原字节；任何编码错误不阻塞唤醒）。导出 `floatToPcm16`、`pcm16ToBase64` 供单测。
+* **App（`app.js`）**
+  * `dispatchWakeSignal`：KWS payload 保持 `{command:'', transcript, matchedKeyword, personalTemplate?}`，**不传 wakeAudioBase64**；legacy payload 在 `evt.wakeAudioBase64` 存在时原样加入，并置 `lastLegacyWakeAudioAt`（`wakeLastLegacyAudioAt` diag）。
+  * 打开设置/开始录音/指令采集/TTS 等使 `isBusyForWake()` 为 true 时，`updateWakeSuppression()` 现在真的释放两套引擎的麦；VoiceIO 可独占麦克风。关闭设置/录音/TTS 后重新 acquiring，并重新 `wakeStart`（KWS 因此在关闭设置后才加载新个性化 profile）。
+* **临时麦克风故障的 KWS 自动恢复**
+  * 任何 KWS `onError` 都先停止旧 KWS、装回 legacy（立即响应、不丢唤醒能力）；`isTransientWakeError(message)` 只对包含麦克风/麦克风设备/track ended/NotReadable/NotAllowed/device/音频上下文/权限类原因认定可恢复；缺模型、缺 encoder/decoder/joiner、组件启动失败、初始化失败等为永久失败，保持 legacy，不调度重试（`fallback` E2E 稳定）。
+  * 可恢复时按 `[2000, 5000, 15000]` ms 退避、单次 episode 最多 3 次自动重试。重试前先 `legacy.setEnabled(false)` 停 legacy 并释放，再 `new AcousticWakeDetector`；成功则替换 `wakeDetector`/`window.__siriWake`，`wakeEngineMode='kws'`、`window.__siriWakeMode='kws'`，清 `wakeFallbackReason`，重设 config/suppression/enabled；失败则恢复原 legacy 并继续下一次退避。恢复后的新 KWS 若 8s 内保持健康，`recoveryAttempts` 归零（下一次中断视为新 episode）；否则沿用剩余预算。
+  * 手动恢复机会：`handleConfig` 捕获 wakeEnabled off→on 时以 `applyWakeEnabled({userToggle:true})` 立即尝试；`closeSettings()` 后也调用 `maybeRecoverKwsWake({manual:true})`。强制 `__siriForceLegacyWake` 或非临时错误永不重试；wake off 时自动定时器清除。
+  * `wakeRuntime`/diag 新增：`wakeRecoveryAttempts, wakeLastRecoveryAt, wakeNextRecoveryAt, wakeRecoveryResult('retrying'|'recovered'|'stable'|'scheduled'|'exhausted'|'unavailable'|'failed'), wakeRecoveryError, wakeRecoverable`。`window.__siriWakeRecoveryDebug.isTransientWakeError` 可测分类。
+
+#### 9.10.3 「The.」噪声幻觉防护（`app.js`）
+
+* `finishListening` 的 VoiceIO transcribe 现在固定带 `source:'command'`（预览 sim 也一样）；legacy `installLegacyWake` 里的唤醒词 transcribe **绝不带** source。带 source 的转写由 main 存历史，即使随后被 guard 拦下也已留在本机供复盘。
+* 纯函数 `isLikelyNoiseTranscript(text, meta)` 挂到 `window.__siriNoiseGuard`（含 `compactNoiseTranscript`, `NOISE_TRANSCRIPT_NOTE`）：
+  1. NFKC + trim；空/全标点 → true。
+  2. compact（小写、去空白/标点/符号后）是 `the`（The./The。/T.H.E. 等任意大小写标点空白）或保守单字幻觉集合 `a, an, uh, um, hmm, mm, you` → true。
+  3. `meta.silence === true` → true（STT 明确表示无语音）。
+  4. `meta.fallbackUsed && compact.length <= 4` 且不是明显中文、不是短命令白名单（`stop/hide/open/close/quit/exit/play/pause/mute/help/time/date/next/back/home/new/yes/no/ok/okay/bye` 与所有中文）→ true。
+  正常中文短命令（停/退下/打开…）、正常句子、长英文句、`time` 等 short command 永不被拦。
+* 命中后：`noiseGuardCount++`；不调用 `submitText`、不新增 user/assistant turn；清空输入与 autosize/updateSendState；`appendNote('刚才只录到一点杂音，没听清。等轻音结束后再说一遍，好吗？')` + 短暂 toast「刚才只录到一点杂音，没听清。」+ announce；`syncVisual()` 恢复可继续聆听/输入且 0 pageerror。不会删除 main 已保存的历史。
+* diag 新增 `noiseGuardCount`。
+
+#### 9.10.4 第四分区「语音历史」（`services/settings-ui.js` + `style.css`）
+
+* `registerSection({id:'voiceHistory', order:40, title:'语音历史'})`；缺失 `getSettings.voiceHistory` 时 `normalizeVoiceHistory` 返回 `available:false` 的零值安全对象，设置仍进入 main 视图，该卡片显示「这一版后端还没有提供语音历史…」且无开关/打开/清空按钮；其它分区可照常用，不抛异常。
+* 说明文字固定包含：「每次成功唤醒（从唤醒词开始）、你说出的指令，以及情景学习/反例的原始录音，会以 WAV 存到本机，并记录转写/回答/时间…只在本机，不上传、不进仓库。」；开关「保存本机语音历史」（默认开）；统计 `#voice-history-stats` 精确格式 `已保存 N 次语音交互 · M 条学习录音 · X MB`（0→`0 MB`，非零 <0.01MB→`< 0.01 MB`，否则 2 位或 ≥10MB 时 1 位小数）；`#voice-history-path` 的完整 dir 只放 `title`，正文 `white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; max-width:100%`，不撑破面板。
+* 操作（全部可 `failNext` 测错；全部保存即时、不属于 TTS/短语 dirty，不触发未保存守卫）：
+  * 开关 `#voice-history-enabled` change → `setVoiceHistoryEnabled({enabled})`；乐观更新 + saving 时禁用开关与两按钮；成功后用返回 `voiceHistory` 归一化，反馈「已开启…／已关闭…已经保存的文件还保留着…」；失败回滚到保存前，内联 `role=alert` 中文 + toast，焦点回到开关。
+  * 「打开历史文件夹」`#btn-history-open` → `openVoiceHistoryFolder({})`；opening 时按钮「正在打开…」并禁用；成功反馈「已打开语音历史文件夹。」；失败内联 alert + toast，计数/开关/dir 不变，焦点回按钮。
+  * 「清空历史」`#btn-history-clear` 打开 `#history-clear-confirm` 二段确认（显示当前交互/学习数量、不可恢复、开关/声学特征不变，焦点确认）；取消 `#btn-history-clear-cancel` 返回按钮；确认 `#btn-history-clear-confirm` 调 `clearVoiceHistory({})`，期间所有相关按钮禁用、确认文字「正在清空…」；失败保留确认 + 内联 alert + toast 并重试；成功 counts=0、bytes=0、clear 按钮禁用（无内容可清）、保持 saved 开关（以后端显式 enabled 为准，否则沿用旧值），反馈说明「保存开关保持开启/关闭；学过的声音特征和朗读、短语设置没有改动。」，焦点移到打开按钮。统计为 0 时清空按钮禁用。
+  * 无历史时仍可切开关、打开文件夹；清空不调用 reset personal，不删学习特征。
+* diag 新增 `voiceHistory`（完整 normalized 对象含 `available`）与 `history{saving,clearing,opening,clearConfirm,error,message,messageType}`。CSS 新增 `.history-*`；`@media(max-width:380px)` 下卡片 padding 收紧、两个按钮各占可换行整行（`flex:1 1 150px`）、确认区 compact，`overflow-wrap:anywhere`；520/320 无横向溢出，面板保持纵向滚动。
+* 文案同步：2.5 的「不保存原声」已不准确——封面说明改为「音频不上传、不进仓库；特征只在本机用来辨认你的叫法。若开启了『语音历史』，学习录音也会在本机留一份原声 WAV，可在下面随时关闭或清空」；保存中提示「若开启了『语音历史』，这段录音也会在本机另存一份原声」；`autoCollect` 提示说明开启历史后唤醒词/指令原声按下方设置另存。此改动是 2.6 隐私披露的硬要求。
+
+#### 9.10.5 `quality:'inconsistent'` 界面
+
+* `normalizePersonal` 新增 `quality`（有效值 `active/inconsistent/insufficient`，active 强制 active；旧后端无 quality 时按 active/数量推导）与 `minIntra`；`FALLBACK_PERSONAL` 同步。
+* `renderWakeSection` 在 `!active && quality==='inconsistent'`：
+  * 卡片加 `.is-inconsistent`、`data-personal-quality="inconsistent"`；标题「这些叫法还没法稳定认出你」；进度 `已学 8 句，覆盖 8 种情况 · 样本都保留着`；说明「先不用继续硬加样本。可以清空后按情景卡重录，或暂时继续用通用唤醒…」；
+  * 显示 `#wake-quality-warning`（`role=status`，琥珀淡提示，不是错误红）：标题「样本差异有点大，暂时没启用个人门控」+ 主文案「这些叫法样本彼此差异有点大，还没法稳定认出你。现在仍用通用唤醒（阈值 0.15）。建议清空已学的声音，再按情景卡重录：每次只叫一声 Siri，尽量在同一安静环境；暂时也可以继续用通用唤醒。」+ 注记「已学的 8 句和覆盖的 8 种情况都保留着，没有丢；只是它们彼此不够像，不会用来自动拦截你的呼唤。」阈值由 `wake.profileThreshold ?? wake.threshold` 动态格式化；
+  * 不再画会误导成"100% 已完成"的 `.learn-bars`；指标仍显示 `8 句`/`8 / 9`；门控状态和 `#wake-gate` 明确「仍用通用唤醒 / 个人门控未开启」；`#btn-wake-reset` 保持可用；engine 状态胶囊「仍用通用唤醒」。`insufficient` 与 `active` 的 2.5 结构与文案保持（仅隐私说明更新）。320px 提示在面板内换行、约 10px 字号，可滚动完整阅读（有截图）。
+
+#### 9.10.6 Mock 2.6 行为（与真实差异）
+
+* `getSettings.version='2.6.0-mock'`，含 `voiceHistory`：默认假计数 `interactions:3, learning:2, entries:5, bytes:1887436`（显示 1.80 MB）、dir 为示例 `C:\\Users\\zjc20\\AppData\\Roaming\\Siri\\voice-history`、max 200/100、enabled true。`setVoiceHistoryEnabled`、`clearVoiceHistory`、`openVoiceHistoryFolder` 都按契约返回整对象；`failNext` 对三者与 `getSettings` 有效。
+* `__mock` 新 helper：`setHistoryDelay(ms)`, `getVoiceHistory()`, `setVoiceHistory(patch)`, `setVoiceHistoryMissing(bool)`, `setPersonalInconsistent(bool)`；`setNextTranscript(text, meta?)` 可带 `{fallbackUsed,silence,...}`，`getLastTranscribePayload()` 可验证 `source:'command'`。`personalView()` 加 `quality`、`minIntra:0.60`；`setPersonalInconsistent(true)` 后数量够时 active=false、quality=inconsistent、gate=null、intraMin .512/.534 但保留样本；`kwsLearnSample` 返回不一致说明；`kwsResetPersonal` 同时清 helper 标记恢复 insufficient。默认（未设标记）仍按 2.5 到达阈值即 active，保证既有 mock 学习回归不变。
+* 这只是可测状态机/文案，不是对真实模型的数值声明；真实 gate/intra 由后端算。
+
+#### 9.10.7 测试入口与 2.6 实测结果（2026-12-29）
+
+```powershell
+cd siri
+node src/renderer/.preview/settings-test.mjs        # 68/68（mock；含语音历史/The. guard/inconsistent/320）
+node src/renderer/.preview/wake-lifecycle-test.mjs  # 8/8（legacy 释放/重建 + wakeAudioBase64 精确字节）
+node src/renderer/.preview/wake-recovery-test.mjs   # 10/10（真实 Electron 意外 track ended → legacy → 2s 后 KWS 恢复；麦克风 active 永远 1）
+node --test tests/wake/kws-detector.test.mjs        # 8/8（含 browser capture 释放 + suppressed ended 忽略）
+$env:SIRI_E2E_TAG='voice-26'
+node tests/e2e/wake.mjs                             # 默认 kws；$env:SIRI_WAKE_E2E_MODE='legacy' / 'fallback' 各跑一次
+node tests/e2e/settings.mjs                         # 24/24（真机 2.6.0）
+node tests/e2e/voice-history.mjs                    # 12/12（主进程真实历史，lead 提供）
+node tests/wake/kws-state-e2e.mjs
+node tests/wake/kws-bargein-e2e.mjs
+node tests/voice/active-listen-e2e.mjs              # 默认与 $env:SIRI_ACTIVE_VARIANT='soft'
+```
+
+* 预览 **68/68**，`.preview/captures/settings-test-results.json`；新增检查：The. 纯谓词、真实 renderer mic→mock transcribe 的 The. 拦截与「停」放行、语音历史默认/切换保存与失败回滚/打开失败与成功/二段清空前后的失败与成功/长路径省略/缺字段降级/恢复、`inconsistent` 在 3 句、8 句时提示与重置可用、320 溢出与可读性。旧 57/57、68/68(motion)、11/11(bridge)、mic-recorder 8/8 复跑通过。
+* 真实 `settings.mjs` **24/24**（2.6.0，独立 `.tmp` state/userData）：新增 section 为 `wake,tts,phrases,voiceHistory`、语音历史开关/0 计数；打开设置时真实 KWS `active:false, ctxState:'none', captureOpenedCount` 不变、`captureReleasedCount` 增加、`framesSeen/wakeFeedCount/wakeStartCount` 450ms 冻结；关闭设置后真实新 capture（captureOpenedCount 增长）、`wakeStartCount` 增长并 loading personal 生效；其它 TTS/学习/短语动作断言保持通过。
+* 真实 `wake.mjs` 三模式都通过：KWS 路径 `captureOpenToKeywordMs≈7142ms`（命令优先夹具；Siri 说完后约 404ms 检测）、VoiceIO 用户转录「现在几点了？」、time answer；legacy 和 model-missing fallback 都输出同一正确问答，fallback 保持 legacy 且 `wakeRecoveryAttempts===0, wakeRecoverable:false`（永久模型错误不自动重试）。`active-listen-e2e` normal 与 soft 通过（soft 转录仍正确），`kws-bargein-e2e` 通过（thinking 期继续听，TTS 期释放并冻结）（实际复跑数字见交付消息）。
+* `wake-lifecycle-test.mjs` **8/8**：legacy suppression 停 track/关 ctx、迟到 ended 不报错、恢复新流/新 ctx、真正 ended 仍 onError、wakeAudioBase64 解码字节与 transcribe PCM 完全一致。`kws-detector.test.mjs` **8/8** 包含同样的 KWS 浏览器 capture 路径（释放、忽略迟到 ended、fresh capture、真实 ended fallback）。
+* 真实 `wake-recovery-test.mjs` **10/10**：用真实 `track.onended` 触发，基线 1 路麦克风；fallback legacy 无重叠（opened 2/stopped 1/active 1/maxActive 1）；约 1.8s 后自动恢复，新 KWS 对象持有新 capture（opened 3/stopped 2/active 1/maxActive 1）并继续 feeding；recovery result=recovered、attempts=1，8s 后稳定转 stable/attempts=0（测试接受二者）。证据可复制至 `.preview/captures/`（results.json + kws-recovered.png）。
+* 真实 `voice-history.mjs` **12/12**：真实 worker 命中、main 截获 wakeAudio 且 renderer 看不到、真实 transcribe/source command 保存 `wake.wav+command.wav+meta.json`、回答补写、学习原声保存、关闭开关不再保存/开启恢复、清空两目录；证实后端 2.6.0 与 renderer 的 `source:'command'`/历史设置契约对齐。
+* **2.6 E2E 夹具注意**：Chromium `--use-file-for-fake-audio-capture` 对每个新 `getUserMedia` 都从文件头开始。2.6 释放旧麦后，VoiceIO 新流不会再像 2.5 那样续读旧流的文件位置，所以旧「先 Siri、后指令」循环夹具会让 VoiceIO 再次录到开头的 Siri.。真实物理麦克风不存在该重置。已在 `tests/wake/fixtures/` 新增 `active-listen-cmd-first-loop.wav` / `-soft-loop.wav` / `-legacy-loop.wav`（生成脚本 `tests/wake/make-command-first-fixtures.mjs`，从旧夹具无损取现有命令/唤醒片段重新排序为「先指令、末 Siri」）；`tests/e2e/wake.mjs` 与 `tests/voice/active-listen-e2e.mjs` 改用命令优先夹具并更新唤醒延迟上限/预期 Siri 结束点（正常 6738ms、legacy 10738ms）。旧 wake-first 夹具保留给 `wake-vad.test.mjs`、`kws-detector.test.mjs`、KWS worker 单测，未改其内容。`packaged-kws.mjs` 属于打包后旧构建验证，未在本轮重打包。
+
+#### 9.10.8 已知边界
+
+* 真机 E2E 不点击 tray 图标；验证的是真实 main→renderer `setWakeEnabled`/`openSettings` 与齿轮/输入路径。`wake-recovery-test.mjs` 手动调用真实 track 的 `onended`（等同设备结束事件）触发故障，不拔真实 USB 麦克风。自动恢复已真机验证；off→on 与关闭设置的手动恢复入口已实现并共用同一 `attemptKwsRecovery` 路径，未各自单独真机计时。
+* 真机 VoiceIO 仍只跑本地 SAPI/本地时间技能，不依赖在线 Edge；真实 Edge 合成/TTS 归 lead 后端。历史 UI 的真机点击/清空由 lead 的最终验证/真实历史 E2E 覆盖（主进程历史契约已由 `voice-history.mjs` 真机验证，renderer 历史分区由 68 项 mock + settings 真机初值/状态覆盖）。
+* 未改 `src/main/**`、`src/voice/**`、`src/skills/**`、`orb.js`、`package.json`、docs 顶层、DOCK；未重启生产或打包。`src/renderer/.preview/captures/` 存本轮预览截图与结果；真实 E2E 结果在 `.tmp/` 下对应 tag 目录（交付时复制关键 proof）。

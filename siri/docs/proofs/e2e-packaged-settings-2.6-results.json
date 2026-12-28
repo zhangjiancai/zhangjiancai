@@ -1,0 +1,77 @@
+{
+  "ok": true,
+  "startedAt": "2026-12-28T17:03:57.851Z",
+  "steps": [
+    {
+      "name": "settings-loaded",
+      "atMs": 10057,
+      "version": "2.6.0",
+      "edgeVoices": 14,
+      "localVoices": [
+        "Microsoft David Desktop",
+        "Microsoft Zira Desktop",
+        "Microsoft Huihui Desktop"
+      ],
+      "threshold": 0.15,
+      "keywords": 18
+    },
+    {
+      "name": "personal-learning",
+      "atMs": 10238,
+      "learnedOk": true,
+      "sampleFrames": 58,
+      "positives": 1,
+      "covered": 1,
+      "active": false,
+      "autoCollect": true,
+      "persistedSamples": 1,
+      "persistedHasRawAudioField": false,
+      "resetOk": true,
+      "afterResetPositives": 0,
+      "historyEnabled": true,
+      "historyLearningAfterLearn": 1,
+      "clipMetaKind": "positive",
+      "clipMetaScenario": "normal",
+      "clipWavBytes": 43068,
+      "clipWavHeader": "RIFF/WAVE",
+      "historyClearedLearning": 0
+    },
+    {
+      "name": "tts-saved",
+      "atMs": 10679,
+      "mode": "edge",
+      "edgeVoice": "zh-CN-YunxiNeural",
+      "rate": 1.05,
+      "pitchHz": 2,
+      "volume": 1.1,
+      "stateMode": "edge"
+    },
+    {
+      "name": "wake-resumed",
+      "atMs": 11071,
+      "threshold": 0.15,
+      "keywords": 18,
+      "feeding": true
+    }
+  ],
+  "pageErrors": [],
+  "assertions": {
+    "packagedIsSiri260": true,
+    "settingsOverlayOpensFromGear": true,
+    "realGetSettingsFromPackagedMain": true,
+    "new25SettingsData": true,
+    "packagedPersonalLearningWorks": true,
+    "packagedVoiceHistoryWorks": true,
+    "wakeCardDefaults": true,
+    "ttsDraftSavedAndPersisted": true,
+    "escClosesOnlySettings": true,
+    "kwsResumedAfterSettings": true,
+    "noPageErrors": true
+  },
+  "packaged": {
+    "isPackaged": true,
+    "appPath": "D:\\zjc20\\Documents\\computer\\siri\\dist\\Siri-win32-x64\\resources\\app",
+    "version": "2.6.0"
+  },
+  "finishedAt": "2026-12-28T17:04:08.922Z"
+}

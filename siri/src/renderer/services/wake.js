@@ -106,6 +106,23 @@
     return out.buffer
   }
 
+  // Legacy wake clips use the same 16 kHz mono PCM16 wire format as VoiceIO and
+  // main's voice-history store. Accept ArrayBuffer or any typed-array view.
+  function pcm16ToBase64(pcm) {
+    let bytes = null
+    if (pcm instanceof ArrayBuffer) bytes = new Uint8Array(pcm)
+    else if (ArrayBuffer.isView(pcm)) bytes = new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength)
+    if (!bytes || !bytes.length) return ''
+    let binary = ''
+    for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+      const end = Math.min(bytes.length, offset + 0x8000)
+      let part = ''
+      for (let i = offset; i < end; i++) part += String.fromCharCode(bytes[i])
+      binary += part
+    }
+    return btoa(binary)
+  }
+
   class WakeWordDetector {
     constructor({ transcribe, onWake, onError = () => {}, onState = () => {}, config = {} } = {}) {
       if (typeof transcribe !== 'function') throw new Error('WakeWordDetector needs a transcribe(pcm) function')
@@ -146,6 +163,7 @@
       this.lastRms = 0
       this.tap = null
       this.useWorklet = false
+      this._startSeq = 0
     }
 
     setConfig(patch = {}) {
@@ -183,6 +201,7 @@
         return
       }
       this.enabled = true
+      if (this.suppressed) return
       await this.start()
     }
 
@@ -191,64 +210,97 @@
       if (this.suppressed === next) return
       this.suppressed = next
       this._resetVad()
-      if (!next) this.cooldownUntil = performance.now() + 150
+      if (next) {
+        // Siri 2.6: releasing only the VAD state left this capture graph (and its
+        // MediaStream) alive while VoiceIO opened the mic for the command. Stop
+        // every track and close our AudioContext before VoiceIO captures.
+        this._release()
+        this._setState(this.enabled ? 'paused' : 'off')
+      } else {
+        this.cooldownUntil = performance.now() + 150
+        if (this.enabled && !this.busy) void this.start()
+        else if (!this.enabled) this._setState('off')
+      }
     }
 
     async start() {
-      if (this.ctx || !this.enabled) return
+      if (this.ctx || !this.enabled || this.suppressed || this.busy) return
+      const seq = ++this._startSeq
       this._setState('starting')
+      let stream = null
+      let ctx = null
+      let source = null
+      let analyser = null
+      let zero = null
+      let processor = null
+      let tap = null
+      // Cleanup for resources created by this start() before they become this.*.
+      // A pause can arrive while getUserMedia/addModule is still awaiting.
+      const detachLocal = () => {
+        try { if (processor) { processor.onaudioprocess = null; processor.disconnect() } } catch { /* ignore */ }
+        try { if (tap) { tap.port.onmessage = null; tap.disconnect() } } catch { /* ignore */ }
+        try { if (source) source.disconnect() } catch { /* ignore */ }
+        try { if (analyser) analyser.disconnect() } catch { /* ignore */ }
+        try { if (zero) zero.disconnect() } catch { /* ignore */ }
+        try { if (stream) stream.getTracks().forEach(track => { track.onended = null; track.stop() }) } catch { /* ignore */ }
+        try {
+          if (ctx && ctx.state !== 'closed') {
+            const closing = ctx.close()
+            if (closing && typeof closing.catch === 'function') closing.catch(() => {})
+          }
+        } catch { /* ignore */ }
+      }
+      const stale = () => seq !== this._startSeq || !this.enabled || this.suppressed
       try {
         const md = navigator.mediaDevices
         if (!md || typeof md.getUserMedia !== 'function') throw new Error('这台电脑暂时无法使用麦克风。')
-        const stream = await md.getUserMedia({
+        stream = await md.getUserMedia({
           audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
           video: false,
         })
-        if (!this.enabled) {
-          try { stream.getTracks().forEach(track => track.stop()) } catch { /* ignore */ }
-          return
-        }
-        let ctx
+        if (stale()) { detachLocal(); return }
         try { ctx = new AudioContext({ sampleRate: TARGET_RATE, latencyHint: 'playback' }) } catch { ctx = new AudioContext() }
         if (!ctx) throw new Error('无法创建音频上下文。')
         if (ctx.state === 'suspended') { try { await ctx.resume() } catch { /* ignore */ } }
-        const source = ctx.createMediaStreamSource(stream)
-        const analyser = ctx.createAnalyser()
+        if (stale()) { detachLocal(); return }
+        source = ctx.createMediaStreamSource(stream)
+        analyser = ctx.createAnalyser()
         analyser.fftSize = 1024
         analyser.smoothingTimeConstant = 0.5
         source.connect(analyser)
-        const zero = ctx.createGain()
+        zero = ctx.createGain()
         zero.gain.value = 0.00001
-        let processor = null
-        let tap = null
         let zeroConnected = false
         this.useWorklet = false
         // The proven VoiceIO graph routes source → analyser → tap → zero →
         // destination. Some Chromium builds deliver no channels when a worklet
         // is connected directly to a MediaStreamAudioSourceNode.
         const attachScriptProcessor = () => {
-          try { if (this.tap) { this.tap.port.onmessage = null; this.tap.disconnect() } } catch { /* ignore */ }
+          try { if (tap) { tap.port.onmessage = null; tap.disconnect() } } catch { /* ignore */ }
           try { analyser.disconnect() } catch { /* ignore */ }
-          try { if (this.processor) this.processor.disconnect() } catch { /* ignore */ }
+          try { if (processor) { processor.onaudioprocess = null; processor.disconnect() } } catch { /* ignore */ }
+          tap = null
           this.tap = null
           this.useWorklet = false
-          processor = ctx.createScriptProcessor(FRAME_SIZE, 1, 1)
-          processor.onaudioprocess = (event) => {
-            if (!this.enabled || this.processor !== processor) return
+          const nextProcessor = ctx.createScriptProcessor(FRAME_SIZE, 1, 1)
+          processor = nextProcessor
+          nextProcessor.onaudioprocess = (event) => {
+            if (!this.enabled || this.suppressed || this.processor !== nextProcessor) return
             this._onFrame(new Float32Array(event.inputBuffer.getChannelData(0)))
           }
-          analyser.connect(processor)
-          processor.connect(zero)
+          analyser.connect(nextProcessor)
+          nextProcessor.connect(zero)
           if (!zeroConnected) { zero.connect(ctx.destination); zeroConnected = true }
-          this.processor = processor
+          this.processor = nextProcessor
         }
         try {
           if (ctx.audioWorklet && typeof AudioWorkletNode !== 'undefined') {
             const url = new URL('pcm-worklet.js', document.baseURI).href
             await ctx.audioWorklet.addModule(url)
+            if (stale()) { detachLocal(); return }
             tap = new AudioWorkletNode(ctx, 'pcm-tap', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit' })
             tap.port.onmessage = (event) => {
-              if (!this.enabled || this.tap !== tap) return
+              if (!this.enabled || this.suppressed || this.tap !== tap) return
               const data = event.data
               if (data && data.samples && data.samples.length) this._onFrame(new Float32Array(data.samples))
             }
@@ -262,6 +314,7 @@
           tap = null
           this.useWorklet = false
         }
+        if (stale()) { detachLocal(); return }
         if (!tap) attachScriptProcessor()
         this.ctx = ctx
         this.stream = stream
@@ -280,19 +333,21 @@
         // is still at opacity 0 (logon autostart). Nudge it awake once more.
         if (ctx.state === 'suspended') {
           setTimeout(() => {
-            if (this.ctx === ctx && this.enabled) ctx.resume().catch(() => {})
+            if (this.ctx === ctx && this.enabled && !this.suppressed) ctx.resume().catch(() => {})
           }, 250)
         }
         if (this.useWorklet) {
           setTimeout(() => {
-            if (this.ctx === ctx && this.enabled && this.framesSeen === 0) {
+            if (this.ctx === ctx && this.enabled && !this.suppressed && this.framesSeen === 0) {
               try { attachScriptProcessor() } catch { /* ignore */ }
             }
           }, 1600)
         }
         // A hidden window can resume suspended contexts when it is revealed.
-        try { this.stream.getAudioTracks().forEach(track => { track.onended = () => { if (this.enabled) this._fail(new Error('麦克风连接中断了。')) } }) } catch { /* ignore */ }
+        try { this.stream.getAudioTracks().forEach(track => { track.onended = () => { if (this.enabled && this.ctx === ctx) this._fail(new Error('麦克风连接中断了。')) } }) } catch { /* ignore */ }
       } catch (error) {
+        detachLocal()
+        if (seq !== this._startSeq || !this.enabled || this.suppressed) return
         this.lastError = String(error?.message || error)
         this.enabled = false
         this._release()
@@ -303,18 +358,25 @@
 
     _fail(error) {
       this.lastError = String(error?.message || error)
+      this._release()
       this._setState('error')
       try { this.onError(error) } catch { /* ignore */ }
     }
 
     _release() {
-      try { if (this.processor) this.processor.disconnect() } catch { /* ignore */ }
+      this._startSeq += 1
+      try { if (this.processor) { this.processor.onaudioprocess = null; this.processor.disconnect() } } catch { /* ignore */ }
       try { if (this.tap) { this.tap.port.onmessage = null; this.tap.disconnect() } } catch { /* ignore */ }
       try { if (this.source) this.source.disconnect() } catch { /* ignore */ }
       try { if (this.analyser) this.analyser.disconnect() } catch { /* ignore */ }
       try { if (this.zero) this.zero.disconnect() } catch { /* ignore */ }
-      try { if (this.stream) this.stream.getTracks().forEach(track => track.stop()) } catch { /* ignore */ }
-      try { if (this.ctx && this.ctx.state !== 'closed') this.ctx.close() } catch { /* ignore */ }
+      try { if (this.stream) this.stream.getTracks().forEach(track => { track.onended = null; track.stop() }) } catch { /* ignore */ }
+      try {
+        if (this.ctx && this.ctx.state !== 'closed') {
+          const closing = this.ctx.close()
+          if (closing && typeof closing.catch === 'function') closing.catch(() => {})
+        }
+      } catch { /* ignore */ }
       this.processor = null
       this.tap = null
       this.source = null
@@ -322,6 +384,7 @@
       this.zero = null
       this.stream = null
       this.ctx = null
+      this.useWorklet = false
       this._resetVad()
     }
 
@@ -420,18 +483,25 @@
         // Stop capturing this utterance's tail: the app will open the veil and
         // either submit the included command or start active listening.
         this._resetVad()
-        try { this.onWake({ command: match.command, transcript: text, matched: match.matched }) } catch (error) { this.lastError = String(error?.message || error) }
+        const evt = { command: match.command, transcript: text, matched: match.matched }
+        try {
+          const wakeAudioBase64 = pcm16ToBase64(pcm)
+          if (wakeAudioBase64) evt.wakeAudioBase64 = wakeAudioBase64
+        } catch { /* history wake clip is optional; never block a wake */ }
+        try { this.onWake(evt) } catch (error) { this.lastError = String(error?.message || error) }
       } catch (error) {
         // A transient recognizer error should not tear down wake listening.
         this.lastError = String(error?.message || error)
         this.cooldownUntil = performance.now() + 450
       } finally {
         this.busy = false
+        // Suppression may have been lifted while the segment was transcribing.
+        if (this.enabled && !this.suppressed && !this.ctx) void this.start()
       }
     }
   }
 
-  const api = { WakeWordDetector, matchWakeWord, normalizeTranscript, DEFAULT_WORDS, DEFAULT_GREETINGS }
+  const api = { WakeWordDetector, matchWakeWord, normalizeTranscript, DEFAULT_WORDS, DEFAULT_GREETINGS, floatToPcm16, pcm16ToBase64 }
   if (typeof window !== 'undefined') window.SiriWake = api
   if (typeof module !== 'undefined' && module.exports) module.exports = api
 })()

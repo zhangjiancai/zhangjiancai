@@ -47,9 +47,13 @@
     { id: 'walking', label: '走动着叫', hint: '边走边叫，或身体晃动时叫「Siri」。' },
   ])
   const FALLBACK_PERSONAL = Object.freeze({
-    active: false, positives: 0, negatives: 0, coveredCount: 0, scenariosCovered: [], samples: [],
+    active: false, quality: 'insufficient', positives: 0, negatives: 0, coveredCount: 0, scenariosCovered: [], samples: [],
     gateThreshold: null, candidateThreshold: 0.10, minPositives: 3, minScenarios: 2,
-    intraMin: null, intraMedian: null, negativeMax: null, autoCollect: true, updatedAt: null,
+    minIntra: 0.60, intraMin: null, intraMedian: null, negativeMax: null, autoCollect: true, updatedAt: null,
+  })
+  const FALLBACK_VOICE_HISTORY = Object.freeze({
+    enabled: true, dir: '', interactions: 0, learning: 0, entries: 0, bytes: 0,
+    maxInteractions: 200, maxLearning: 100,
   })
   const FALLBACK_PHRASE_ACTIONS = Object.freeze([
     {
@@ -108,6 +112,14 @@
     return `${n >= 0 ? '+' : ''}${n.toFixed(2)}`
   }
 
+  function formatHistoryBytes(bytes) {
+    const n = Math.max(0, Number(bytes) || 0)
+    if (n === 0) return '0 MB'
+    const mb = n / (1024 * 1024)
+    if (mb < 0.01) return '< 0.01 MB'
+    return `${mb >= 10 ? mb.toFixed(1) : mb.toFixed(2)} MB`
+  }
+
   function oneLine(value) {
     return String(value == null ? '' : value).replace(/\s+/g, ' ').trim()
   }
@@ -151,6 +163,7 @@
       this._loadSeq = 0
       this._previewSeq = 0
       this._learnSeq = 0
+      this._historySeq = 0
       this._focusTimer = 0
       this.isOpen = false
       this.view = 'idle'
@@ -176,9 +189,11 @@
       this.phraseErrors = {}
       this.leaveGuard = false
       this.leaveGuardEl = null
+      this.history = this._newHistoryState()
       this.registerSection({ id: 'wake', title: '让 Siri 学我的叫法', order: 10, render: () => this.renderWakeSection() })
       this.registerSection({ id: 'tts', title: '朗读驱动', order: 20, render: () => this.renderTtsSection() })
       this.registerSection({ id: 'phrases', title: '短语动作', order: 30, render: () => this.renderPhrasesSection() })
+      this.registerSection({ id: 'voiceHistory', title: '语音历史', order: 40, render: () => this.renderVoiceHistorySection() })
       this._bind()
     }
 
@@ -188,6 +203,10 @@
         error: '', message: '', messageType: '', lastProgress: null,
         optionsBusy: false, optionsMessage: '', optionsError: '', resetConfirm: false, resetBusy: false,
       }
+    }
+
+    _newHistoryState() {
+      return { saving: false, clearing: false, opening: false, error: '', message: '', messageType: '', clearConfirm: false }
     }
 
     /** Register an ordered settings section. render() returns HTML bound through data-settings-action. */
@@ -289,6 +308,7 @@
       this._loadSeq += 1
       this._previewSeq += 1
       this._learnSeq += 1
+      this._historySeq += 1
       this.isOpen = true
       this.layer.inert = false
       this.layer.removeAttribute('inert')
@@ -314,6 +334,7 @@
       this.phrasesSaving = false
       this.phraseInputs = {}
       this.phraseErrors = {}
+      this.history = this._newHistoryState()
       this._hideLeaveGuard()
       if (this.body) this.body.scrollTop = 0
       this.renderLoading()
@@ -360,10 +381,11 @@
       const defaultTts = this.normalizeTts(rawDefaults.tts || FALLBACK_TTS, null)
       const tts = this.normalizeTts(raw.tts || defaultTts, null)
       this.settings = {
-        version: raw.version || '2.5',
+        version: raw.version || '2.6',
         wake: this.normalizeWake(raw.wake),
         tts,
         phrases: this.normalizePhrases(raw.phrases),
+        voiceHistory: this.normalizeVoiceHistory(raw.voiceHistory),
         defaults: { tts: this.extractTtsScalars(defaultTts) },
         raw,
       }
@@ -380,6 +402,8 @@
       this.learning.message = ''
       this.learning.messageType = ''
       this.learning.error = ''
+      this._historySeq += 1
+      this.history = this._newHistoryState()
     }
 
     normalizeTts(raw, base) {
@@ -492,20 +516,56 @@
         source: oneLine(s.source || (s.kind === 'negative' ? 'negative' : 'scene')),
       })) : []
       const scenariosCovered = Array.isArray(src.scenariosCovered) ? [...new Set(src.scenariosCovered.map((s) => oneLine(s)).filter(Boolean))] : []
-      const positives = Math.max(0, numberOr(src.positives, samples.filter((s) => s.kind === 'positive').length))
-      const negatives = Math.max(0, numberOr(src.negatives, samples.filter((s) => s.kind === 'negative').length))
+      const positiveCount = Math.max(0, numberOr(src.positives, samples.filter((s) => s.kind === 'positive').length))
+      const negativeCount = Math.max(0, numberOr(src.negatives, samples.filter((s) => s.kind === 'negative').length))
+      const coveredCount = Math.max(0, numberOr(src.coveredCount, scenariosCovered.length))
+      const minPositives = Math.max(1, numberOr(src.minPositives, fb.minPositives))
+      const minScenarios = Math.max(1, numberOr(src.minScenarios, fb.minScenarios))
+      const active = !!src.active
+      const enough = positiveCount >= minPositives && coveredCount >= minScenarios
+      const rawQuality = oneLine(src.quality)
+      let quality = 'insufficient'
+      if (active) quality = 'active'
+      else if (rawQuality === 'inconsistent' || rawQuality === 'insufficient') quality = rawQuality
+      else quality = enough ? 'inconsistent' : 'insufficient'
       return {
         active: !!src.active,
-        positives, negatives,
-        coveredCount: Math.max(0, numberOr(src.coveredCount, scenariosCovered.length)),
+        quality,
+        positives: positiveCount, negatives: negativeCount,
+        coveredCount,
         scenariosCovered, samples,
         gateThreshold: nullableNumber(src.gateThreshold),
         candidateThreshold: numberOr(src.candidateThreshold, 0.10),
-        minPositives: Math.max(1, numberOr(src.minPositives, fb.minPositives)),
-        minScenarios: Math.max(1, numberOr(src.minScenarios, fb.minScenarios)),
+        minPositives,
+        minScenarios,
+        minIntra: numberOr(src.minIntra, fb.minIntra),
         intraMin: nullableNumber(src.intraMin), intraMedian: nullableNumber(src.intraMedian), negativeMax: nullableNumber(src.negativeMax),
         autoCollect: src.autoCollect !== false,
         updatedAt: src.updatedAt || null,
+      }
+    }
+
+    normalizeVoiceHistory(raw) {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        return { ...FALLBACK_VOICE_HISTORY, available: false }
+      }
+      const src = raw
+      const int = (value, fallback, min = 0) => {
+        const n = Number(value)
+        return Number.isFinite(n) ? Math.max(min, Math.floor(n)) : fallback
+      }
+      const interactions = int(src.interactions, 0)
+      const learning = int(src.learning, 0)
+      return {
+        available: true,
+        enabled: src.enabled !== false,
+        dir: typeof src.dir === 'string' ? src.dir : '',
+        interactions,
+        learning,
+        entries: int(src.entries, interactions + learning),
+        bytes: int(src.bytes, 0),
+        maxInteractions: int(src.maxInteractions, 200, 1),
+        maxLearning: int(src.maxLearning, 100, 1),
       }
     }
 
@@ -635,6 +695,8 @@
       const personal = wake.personal
       const scenarios = wake.scenarios
       const active = !!personal.active
+      const inconsistent = !active && personal.quality === 'inconsistent'
+      const baseThreshold = wake.profileThreshold != null ? wake.profileThreshold : wake.threshold
       const coveredSet = new Set(personal.scenariosCovered)
       const sceneCounts = {}
       let dailyCount = 0
@@ -651,20 +713,37 @@
       const scenarioPct = active ? 100 : clamp(Math.round((coveredCount / minSc) * 100), 0, 100)
       const engineLabel = /sherpa-onnx-kws/i.test(wake.engine) ? '个人化声学唤醒 · 本地 KWS' : (wake.engine || '本机唤醒')
       const stateReady = wake.ready === true || wake.state === 'ready'
-      const stateText = active ? '个人门控已开启' : (stateReady ? '引擎已就绪' : (wake.state === 'warming' || wake.state === 'starting' ? '引擎正在准备…' : '引擎暂未就绪'))
-      const statusTitle = active ? '正在按你的叫法守听' : (personal.positives > 0 ? '再学一点，就更懂你的叫法' : '再学一点，让 Siri 记住你的叫法')
+      const stateText = active ? '个人门控已开启' : (inconsistent ? '仍用通用唤醒' : (stateReady ? '引擎已就绪' : (wake.state === 'warming' || wake.state === 'starting' ? '引擎正在准备…' : '引擎暂未就绪')))
+      const statusTitle = active ? '正在按你的叫法守听' : (inconsistent ? '这些叫法还没法稳定认出你' : (personal.positives > 0 ? '再学一点，就更懂你的叫法' : '再学一点，让 Siri 记住你的叫法'))
       const progressText = active
         ? `已学 ${personal.positives} 句，覆盖 ${coveredCount} 种情况`
-        : `再学一点：已学 ${personal.positives}/${minPos} 句 · 已覆盖 ${coveredCount}/${minSc} 种情况`
+        : (inconsistent
+          ? `已学 ${personal.positives} 句，覆盖 ${coveredCount} 种情况 · 样本都保留着`
+          : `再学一点：已学 ${personal.positives}/${minPos} 句 · 已覆盖 ${coveredCount}/${minSc} 种情况`)
       const statusDesc = active
         ? (personal.autoCollect
           ? '现在它会按你的声音特征判断是不是你在叫它。还可以继续录更多场景；日常叫醒并接着说指令时，也会在本机继续积累。'
           : '现在它会按你的声音特征判断是不是你在叫它。还可以继续录更多场景，样本越多、情况越全越稳。')
-        : `不用照着固定稿子读——像平时一样自然叫一声「Siri」就好。至少学够 ${minPos} 句、覆盖 ${minSc} 种情况，就会自动按你的叫法守听。`
+        : (inconsistent
+          ? '先不用继续硬加样本。可以清空后按情景卡重录，或暂时继续用通用唤醒；下面的建议会帮你录得更稳。'
+          : `不用照着固定稿子读——像平时一样自然叫一声「Siri」就好。至少学够 ${minPos} 句、覆盖 ${minSc} 种情况，就会自动按你的叫法守听。`)
       const gateText = active
         ? `候选阈值 ${formatNumber(personal.candidateThreshold)} + 个人相似度 ≥ ${personal.gateThreshold == null ? '—' : formatNumber(personal.gateThreshold)}`
-        : `当前基础阈值 ${formatNumber(wake.profileThreshold != null ? wake.profileThreshold : wake.threshold)} · 学够 ${minPos} 句并覆盖 ${minSc} 种情况后自动改用你的叫法门控`
-      const baseThreshold = wake.profileThreshold != null ? wake.profileThreshold : wake.threshold
+        : (inconsistent
+          ? `当前仍用通用唤醒 · 阈值 ${formatNumber(baseThreshold)} · 个人门控未开启`
+          : `当前基础阈值 ${formatNumber(baseThreshold)} · 学够 ${minPos} 句并覆盖 ${minSc} 种情况后自动改用你的叫法门控`)
+      const qualityWarning = inconsistent
+        ? [
+          '<div class="learn-quality-warning" id="wake-quality-warning" role="status">',
+          '  <span class="learn-quality-warning__mark" aria-hidden="true">!</span>',
+          '  <div class="learn-quality-warning__body">',
+          '    <strong>样本差异有点大，暂时没启用个人门控</strong>',
+          `    <p>这些叫法样本彼此差异有点大，还没法稳定认出你。现在仍用通用唤醒（阈值 ${escapeHtml(formatNumber(baseThreshold))}）。建议清空已学的声音，再按情景卡重录：每次只叫一声 Siri，尽量在同一安静环境；暂时也可以继续用通用唤醒。</p>`,
+          `    <p class="learn-quality-warning__note">已学的 ${personal.positives} 句和覆盖的 ${coveredCount} 种情况都保留着，没有丢；只是它们彼此不够像，不会用来自动拦截你的呼唤。</p>`,
+          '  </div>',
+          '</div>',
+        ].join('')
+        : ''
       const secondary = `${wake.engine || '本地 KWS'} · 基础阈值 ${formatNumber(baseThreshold)} · ${wake.keywordsCount} 个发音`
       const resetDisabled = this.learnBusy || this.learning.resetBusy || (personal.positives + personal.negatives === 0 && !active)
       const optionsDisabled = this.learning.optionsBusy || this.learnBusy
@@ -708,10 +787,10 @@
         '  <div>',
         '    <p class="settings-eyebrow">PERSONAL VOICE WAKE · LEARN MY VOICE</p>',
         '    <h3 id="settings-wake-title">让 Siri 学我的叫法</h3>',
-        '    <p class="settings-desc">不用固定读法。在不同的时候、不同的心情下，自然叫一声「Siri」——它会把你每次的叫法在本机提取成声学特征，样本越多、情况越全，就越懂你。<strong>音频不上传、不保存原声；只在本机用特征做比对</strong>。</p>',
+        '    <p class="settings-desc">不用固定读法。在不同的时候、不同的心情下，自然叫一声「Siri」——它会把你每次的叫法在本机提取成声学特征，样本越多、情况越全，就越懂你。<strong>音频不上传、不进仓库；特征只在本机用来辨认你的叫法</strong>。若开启了「语音历史」，学习录音也会在本机留一份原声 WAV，可在下面随时关闭或清空。</p>',
         '  </div>',
         '</div>',
-        `<div class="wake-card learn-card${active ? ' is-active' : ''}" id="wake-learn-card" data-personal-active="${active ? 'true' : 'false'}">`,
+        `<div class="wake-card learn-card${active ? ' is-active' : ''}${inconsistent ? ' is-inconsistent' : ''}" id="wake-learn-card" data-personal-active="${active ? 'true' : 'false'}" data-personal-quality="${escapeHtml(personal.quality)}">`,
         '  <div class="wake-card__top">',
         `    <div><span class="wake-card__engine" id="wake-engine">${escapeHtml(engineLabel)}</span><p class="wake-card__model" id="wake-model">${escapeHtml(wake.model)}</p></div>`,
         `    <span class="wake-state ${active || stateReady ? 'is-ready' : ''}" id="wake-engine-state"><i aria-hidden="true"></i>${escapeHtml(stateText)}</span>`,
@@ -719,16 +798,17 @@
         `  <h4 class="learn-card__title" id="wake-status-title">${escapeHtml(statusTitle)}</h4>`,
         `  <p class="learn-card__progress" id="wake-learn-progress">${escapeHtml(progressText)}</p>`,
         `  <p class="learn-card__desc" id="wake-learn-desc">${escapeHtml(statusDesc)}</p>`,
-        (active ? '' : [
+        qualityWarning,
+        (active || inconsistent ? '' : [
           '<div class="learn-bars" aria-hidden="true">',
           '  <div class="learn-bar-row"><span>样本</span><div class="learn-bar"><i style="width:' + samplePct + '%"></i></div><b>' + escapeHtml(`${personal.positives}/${minPos}`) + '</b></div>',
           '  <div class="learn-bar-row"><span>情况</span><div class="learn-bar"><i style="width:' + scenarioPct + '%"></i></div><b>' + escapeHtml(`${coveredCount}/${minSc}`) + '</b></div>',
           '</div>',
         ].join('')),
         '  <div class="wake-metrics learn-metrics">',
-        `    <div class="wake-metric"><span>已学叫法</span><strong id="wake-positives">${personal.positives} 句</strong><small>反例 ${personal.negatives} 句</small></div>`,
-        `    <div class="wake-metric"><span>覆盖情况</span><strong id="wake-covered">${coveredCount} / ${scenarios.length}</strong><small>${active ? '样本越多、越全越稳' : '至少覆盖 ' + minSc + ' 种'}</small></div>`,
-        `    <div class="wake-metric"><span>个人门控</span><strong id="wake-gate-state">${active ? '已开启' : '再学一点'}</strong><small id="wake-updated">${personal.updatedAt ? '更新于 ' + escapeHtml(formatDateTime(personal.updatedAt)) : '还没学过'}</small></div>`,
+        `    <div class="wake-metric"><span>已学叫法</span><strong id="wake-positives">${personal.positives} 句</strong><small>${inconsistent ? `反例 ${personal.negatives} 句 · 已保留` : `反例 ${personal.negatives} 句`}</small></div>`,
+        `    <div class="wake-metric"><span>覆盖情况</span><strong id="wake-covered">${coveredCount} / ${scenarios.length}</strong><small>${inconsistent ? '样本都还在，只是差异偏大' : (active ? '样本越多、越全越稳' : '至少覆盖 ' + minSc + ' 种')}</small></div>`,
+        `    <div class="wake-metric"><span>个人门控</span><strong id="wake-gate-state">${inconsistent ? '仍用通用唤醒' : (active ? '已开启' : '再学一点')}</strong><small id="wake-updated">${personal.updatedAt ? '更新于 ' + escapeHtml(formatDateTime(personal.updatedAt)) : '还没学过'}</small></div>`,
         '  </div>',
         `  <p class="wake-stats learn-gate" id="wake-gate">${escapeHtml(gateText)}</p>`,
         `  <div class="learn-tags" id="wake-covered-tags" aria-label="已学会的场景">${tags}${dailyTag}</div>`,
@@ -758,7 +838,7 @@
         '  <label class="learn-toggle" for="wake-auto-collect">',
         `    <input type="checkbox" id="wake-auto-collect" data-learn-option="autoCollect"${personal.autoCollect ? ' checked' : ''}${optionsDisabled ? ' disabled' : ''} aria-describedby="wake-auto-collect-hint">`,
         '    <span class="learn-toggle__track" aria-hidden="true"><i></i></span>',
-        '    <span class="learn-toggle__text"><strong>日常叫醒时继续学</strong><small id="wake-auto-collect-hint">开启后，每次正常唤醒并接着说指令时，会把那次声音的声学特征留在本机继续积累；只存特征、不存原音频、不上传，可随时清空。个人门控开启后才会生效。</small></span>',
+        '    <span class="learn-toggle__text"><strong>日常叫醒时继续学</strong><small id="wake-auto-collect-hint">开启后，每次正常唤醒并接着说指令时，会把那次声音的声学特征留在本机继续积累，不上传、可随时清空。若开启了「语音历史」，唤醒词和指令的原声也会按下方设置另存在本机。个人门控开启后才会生效。</small></span>',
         '  </label>',
         optionsState,
         '  <div class="learn-danger-zone">',
@@ -778,7 +858,7 @@
           '  <div class="settings-orbit" aria-hidden="true"><span></span></div>',
           '  <div>',
           '    <h4 id="learn-rec-title">正在记住这句叫法…</h4>',
-          '    <p class="settings-hint">正在本机提取声学特征，不上传、不保存原音频。请稍等这一小会儿。</p>',
+          '    <p class="settings-hint">正在本机提取声学特征，不上传。若开启了「语音历史」，这段录音也会在本机另存一份原声；请稍等这一小会儿。</p>',
           '  </div>',
           '</div>',
         ].join('')
@@ -968,6 +1048,57 @@
       ].join('')
     }
 
+    // ------------------------------------------------------------------ local voice history
+    renderVoiceHistorySection() {
+      const h = this.settings.voiceHistory
+      const st = this.history
+      const available = h.available !== false
+      const busy = st.saving || st.clearing || st.opening || this.learnBusy
+      const countsZero = h.interactions === 0 && h.learning === 0
+      const feedback = st.error || st.message
+      const feedbackClass = st.error ? ' is-error' : (st.messageType === 'ok' ? ' is-ok' : '')
+      const confirm = st.clearConfirm && available
+        ? [
+          '<div class="history-confirm" id="history-clear-confirm" role="alert">',
+          `  <p>确定清空本机保存的 ${h.interactions} 次语音交互和 ${h.learning} 条学习录音吗？清空后无法恢复；保存开关和学过的声音特征不会改变。</p>`,
+          '  <div class="history-confirm__actions">',
+          `    <button type="button" class="settings-btn settings-btn--ghost settings-btn--small" id="btn-history-clear-cancel" data-settings-action="history-clear-cancel"${st.clearing ? ' disabled' : ''}>先不清空</button>`,
+          `    <button type="button" class="settings-btn settings-btn--primary settings-btn--small" id="btn-history-clear-confirm" data-settings-action="history-clear-confirm"${st.clearing ? ' disabled' : ''}>${st.clearing ? '正在清空…' : '确认清空'}</button>`,
+          '  </div>',
+          '</div>',
+        ].join('')
+        : ''
+      return [
+        '<div class="settings-section__head">',
+        '  <div>',
+        '    <p class="settings-eyebrow">LOCAL VOICE HISTORY</p>',
+        '    <h3 id="settings-voice-history-title">语音历史</h3>',
+        '    <p class="settings-desc">每次成功唤醒（从唤醒词开始）、你说出的指令，以及情景学习/反例的原始录音，会以 WAV 存到本机，并记录转写/回答/时间，方便回看和后续迭代。<strong>只在本机，不上传、不进仓库。</strong></p>',
+        '  </div>',
+        '</div>',
+        `<div class="settings-card history-card${available ? '' : ' is-unavailable'}" id="voice-history-card" data-history-available="${available ? 'true' : 'false'}">`,
+        available ? [
+          '<div class="history-switch-row">',
+          '  <label class="learn-toggle history-toggle" for="voice-history-enabled">',
+          `    <input type="checkbox" id="voice-history-enabled" data-history-option="enabled"${h.enabled ? ' checked' : ''}${busy ? ' disabled' : ''} aria-describedby="voice-history-toggle-hint">`,
+          '    <span class="learn-toggle__track" aria-hidden="true"><i></i></span>',
+          '    <span class="learn-toggle__text"><strong>保存本机语音历史</strong><small id="voice-history-toggle-hint">关闭后不再保存新的交互或学习录音；已经保存的文件不会被删除。历史里的转写、回答和时间也只留在本机。</small></span>',
+          '  </label>',
+          '</div>',
+          `<p class="history-stats" id="voice-history-stats">已保存 ${h.interactions} 次语音交互 · ${h.learning} 条学习录音 · ${formatHistoryBytes(h.bytes)}</p>`,
+          `<p class="history-path" id="voice-history-path" title="${escapeHtml(h.dir)}">${escapeHtml(h.dir ? '保存位置：' + h.dir : '保存位置：本机 Siri 数据目录下的 voice-history')}</p>`,
+          `<p class="settings-hint history-limit">最多保留 ${h.maxInteractions} 次交互与 ${h.maxLearning} 条学习录音，超出后会自动清理最旧的；只保存唤醒后的指令和主动录音，不记录待机时的声音。</p>`,
+          '<div class="history-actions">',
+          `  <button type="button" class="settings-btn settings-btn--ghost" id="btn-history-open" data-settings-action="history-open"${busy ? ' disabled' : ''}>${st.opening ? '正在打开…' : '打开历史文件夹'}</button>`,
+          `  <button type="button" class="settings-btn settings-btn--text history-clear-btn" id="btn-history-clear" data-settings-action="history-clear"${busy || countsZero ? ' disabled' : ''}>清空历史</button>`,
+          '</div>',
+          confirm,
+          `<p class="tts-feedback history-feedback${feedbackClass}" id="history-feedback" role="${st.error ? 'alert' : 'status'}" aria-live="polite">${escapeHtml(feedback)}</p>`,
+        ].join('') : '<p class="settings-hint history-unavailable" id="history-unavailable" role="status">这一版后端还没有提供语音历史。其它设置仍可正常使用，更新 Siri 后这里会出现开关和统计。</p>',
+        '</div>',
+      ].join('')
+    }
+
     _q(selector) { return this.body && this.body.querySelector(selector) }
 
     updateTtsMeta() {
@@ -1104,6 +1235,10 @@
         void this.setAutoCollect(target.checked)
         return
       }
+      if (target.id === 'voice-history-enabled') {
+        void this.setVoiceHistoryEnabled(target.checked)
+        return
+      }
       if (!this.draft) return
       if (target.id === 'tts-mode') {
         const mode = this.modeMeta(target.value)
@@ -1165,6 +1300,10 @@
         case 'wake-reset': this.openResetConfirm(); break
         case 'wake-reset-cancel': this.cancelResetConfirm(); break
         case 'wake-reset-confirm': void this.confirmResetPersonal(); break
+        case 'history-open': void this.openVoiceHistoryFolder(); break
+        case 'history-clear': this.openHistoryClearConfirm(); break
+        case 'history-clear-cancel': this.cancelHistoryClearConfirm(); break
+        case 'history-clear-confirm': void this.confirmClearVoiceHistory(); break
         case 'phrase-add': this._submitPhraseInput(target.getAttribute('data-action-id')); break
         case 'phrase-remove': this._removePhrase(target.getAttribute('data-action-id'), Number(target.getAttribute('data-index'))); break
         case 'phrase-reset-action': this.restorePhraseDefaults(target.getAttribute('data-action-id')); break
@@ -1625,6 +1764,153 @@
       }
     }
 
+    // ------------------------------------------------------------------ local voice history actions
+    _historyBusy() {
+      return !!(this.history.saving || this.history.clearing || this.history.opening)
+    }
+
+    _historyUsable() {
+      const h = this.settings && this.settings.voiceHistory
+      return !!(h && h.available !== false)
+    }
+
+    async setVoiceHistoryEnabled(enabled) {
+      const h = this.settings && this.settings.voiceHistory
+      if (!h || h.available === false || !this.isOpen || this.learnBusy || this._historyBusy()) return
+      const previous = !!h.enabled
+      const next = !!enabled
+      if (next === previous) return
+      const seq = ++this._historySeq
+      // Optimistic checkbox while saving; rollback below restores the saved value.
+      h.enabled = next
+      this.history.saving = true
+      this.history.error = ''
+      this.history.message = ''
+      this.history.messageType = ''
+      this.history.clearConfirm = false
+      this.renderMain({ focus: '#voice-history-enabled' })
+      try {
+        const res = await ptr(this.bridge.call('setVoiceHistoryEnabled', { enabled: next }))
+        if (seq !== this._historySeq || !this.isOpen || !this.settings) return
+        if (!res || res.ok !== true) throw new Error((res && res.message) || '语音历史开关没能保存，请稍后再试。')
+        this.settings.voiceHistory = res.voiceHistory && typeof res.voiceHistory === 'object'
+          ? this.normalizeVoiceHistory({ ...h, ...res.voiceHistory })
+          : { ...h, enabled: next, available: true }
+        this.history.saving = false
+        this.history.error = ''
+        this.history.message = next
+          ? '已开启：之后会继续在本机保存语音历史。'
+          : '已关闭：之后不再保存新的语音历史；已经保存的文件还保留着，可随时清空。'
+        this.history.messageType = 'ok'
+        this.renderMain({ focus: '#voice-history-enabled' })
+        this.hooks.announce?.(this.history.message)
+      } catch (error) {
+        if (seq !== this._historySeq || !this.isOpen || !this.settings) return
+        h.enabled = previous
+        this.settings.voiceHistory = h
+        const message = cleanError(error, '语音历史开关没能保存，请稍后再试。')
+        this.history.saving = false
+        this.history.error = message
+        this.history.message = ''
+        this.history.messageType = 'error'
+        this.renderMain({ focus: '#voice-history-enabled' })
+        this.hooks.toast?.(message, 3200)
+        this.hooks.announce?.(message)
+      }
+    }
+
+    openHistoryClearConfirm() {
+      const h = this.settings && this.settings.voiceHistory
+      if (!h || h.available === false || !this.isOpen || this.learnBusy || this._historyBusy() || this.history.clearConfirm) return
+      if (h.interactions + h.learning === 0) return
+      this.history.clearConfirm = true
+      this.history.error = ''
+      this.history.message = ''
+      this.history.messageType = ''
+      this.renderMain({ focus: '#btn-history-clear-confirm' })
+    }
+
+    cancelHistoryClearConfirm() {
+      if (!this.history.clearConfirm || this.history.clearing) return
+      this.history.clearConfirm = false
+      this.renderMain({ focus: '#btn-history-clear' })
+    }
+
+    async confirmClearVoiceHistory() {
+      const h = this.settings && this.settings.voiceHistory
+      if (!h || h.available === false || !this.isOpen || this.learnBusy || !this.history.clearConfirm || this.history.clearing || this.history.saving || this.history.opening) return
+      const seq = ++this._historySeq
+      this.history.clearing = true
+      this.history.error = ''
+      this.history.message = ''
+      this.history.messageType = ''
+      this.renderMain({ focus: '#btn-history-clear-confirm' })
+      try {
+        const res = await ptr(this.bridge.call('clearVoiceHistory', {}))
+        if (seq !== this._historySeq || !this.isOpen || !this.settings) return
+        if (!res || res.ok !== true) throw new Error((res && res.message) || '语音历史没有清空成功，请稍后再试。')
+        const nextInfo = res.voiceHistory && typeof res.voiceHistory === 'object'
+          ? this.normalizeVoiceHistory({ ...h, interactions: 0, learning: 0, entries: 0, bytes: 0, ...res.voiceHistory })
+          : { ...h, interactions: 0, learning: 0, entries: 0, bytes: 0 }
+        // Clearing never changes the save switch. Trust an explicit backend value,
+        // otherwise preserve the value the user already had.
+        nextInfo.enabled = res.voiceHistory && typeof res.voiceHistory.enabled === 'boolean' ? res.voiceHistory.enabled : !!h.enabled
+        this.settings.voiceHistory = nextInfo
+        this.history.clearing = false
+        this.history.clearConfirm = false
+        this.history.message = `已清空保存的语音历史。保存开关保持${nextInfo.enabled ? '开启' : '关闭'}；学过的声音特征和朗读、短语设置没有改动。`
+        this.history.messageType = 'ok'
+        this.renderMain({ focus: '#btn-history-open' })
+        this.hooks.toast?.('已清空保存的语音历史。', 2800)
+        this.hooks.announce?.(this.history.message)
+      } catch (error) {
+        if (seq !== this._historySeq || !this.isOpen || !this.settings) return
+        const message = cleanError(error, '语音历史没有清空成功，请稍后再试。')
+        this.history.clearing = false
+        this.history.clearConfirm = true
+        this.history.error = message
+        this.history.message = ''
+        this.history.messageType = 'error'
+        this.renderMain({ focus: '#btn-history-clear-confirm' })
+        this.hooks.toast?.(message, 3200)
+        this.hooks.announce?.(message)
+      }
+    }
+
+    async openVoiceHistoryFolder() {
+      const h = this.settings && this.settings.voiceHistory
+      if (!h || h.available === false || !this.isOpen || this.learnBusy || this._historyBusy()) return
+      const seq = ++this._historySeq
+      this.history.opening = true
+      this.history.error = ''
+      this.history.message = ''
+      this.history.messageType = ''
+      this.history.clearConfirm = false
+      this.renderMain({ focus: '#btn-history-open' })
+      try {
+        const res = await ptr(this.bridge.call('openVoiceHistoryFolder', {}))
+        if (seq !== this._historySeq || !this.isOpen || !this.settings) return
+        if (!res || res.ok !== true) throw new Error((res && res.message) || '没能打开语音历史文件夹，请稍后再试。')
+        if (typeof res.dir === 'string' && res.dir) this.settings.voiceHistory.dir = res.dir
+        this.history.opening = false
+        this.history.error = ''
+        this.history.message = '已打开语音历史文件夹。'
+        this.history.messageType = 'ok'
+        this.renderMain({ focus: '#btn-history-open' })
+        this.hooks.announce?.(this.history.message)
+      } catch (error) {
+        if (seq !== this._historySeq || !this.isOpen || !this.settings) return
+        const message = cleanError(error, '没能打开语音历史文件夹，请稍后再试。')
+        this.history.opening = false
+        this.history.error = message
+        this.history.message = ''
+        this.history.messageType = 'error'
+        this.renderMain({ focus: '#btn-history-open' })
+        this.hooks.toast?.(message, 3200)
+        this.hooks.announce?.(message)
+      }
+    }
+
     // ------------------------------------------------------------------ fixed phrase draft/save
     isPhrasesDirty() {
       if (!this.phrasesDraft || !this.savedPhrases) return false
@@ -1812,6 +2098,7 @@
       this._loadSeq += 1
       this._previewSeq += 1
       this._learnSeq += 1
+      this._historySeq += 1
       this._clearTimers()
       this._hideLeaveGuard()
       const recorder = this.learning.recorder
@@ -1831,6 +2118,7 @@
       this.savedPhrases = null
       this.phraseInputs = {}
       this.phraseErrors = {}
+      this.history = this._newHistoryState()
       this.loading = false
       this.loadError = ''
       this.view = 'idle'
@@ -1891,6 +2179,12 @@
           dirty: this.isPhrasesDirty(), saving: this.phrasesSaving,
           feedback: this.phrasesFeedback ? { ...this.phrasesFeedback } : null,
           errors: { ...this.phraseErrors }, inputs: { ...this.phraseInputs },
+        },
+        voiceHistory: s && s.voiceHistory ? { ...s.voiceHistory } : null,
+        history: {
+          saving: !!this.history.saving, clearing: !!this.history.clearing, opening: !!this.history.opening,
+          clearConfirm: !!this.history.clearConfirm,
+          error: this.history.error || '', message: this.history.message || '', messageType: this.history.messageType || '',
         },
         leaveGuard: !!this.leaveGuard,
         preview: { loading: this.previewLoading, active: this.previewActive, starting: this.previewAudioStarting, error: this.previewError },

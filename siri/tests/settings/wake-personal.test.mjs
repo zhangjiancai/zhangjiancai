@@ -95,6 +95,34 @@ test('wake-personal: learned templates separate this speaker from other voices a
   assert.equal(autoFalse.autoCollect, false)
 })
 
+test('wake-personal: inconsistent real-world-like samples do not activate a gate that rejects the user', () => {
+  // Three templates from different voices are deliberately "inconsistent" (low intra-similarity).
+  let inc = null
+  for (const [i, name] of ['huihui-normal', 'zira-siri', 'david-siri'].entries()) {
+    inc = wp.addSample(inc, wp.extractTemplate(raw(name)), { kind: 'positive', scenario: ['normal', 'bright', 'far'][i], createdAt: iso(i * 1000) })
+  }
+  assert.equal(inc.positives.length, 3)
+  assert.equal(inc.active, false, 'inconsistent positive templates must not gate real wake attempts')
+  assert.equal(inc.gateThreshold, null)
+  assert.ok(inc.stats.intraMin < wp.MIN_INTRA_FOR_ACTIVE)
+  const pub = wp.publicPersonal(inc)
+  assert.equal(pub.quality, 'inconsistent')
+  assert.equal(pub.active, false)
+  assert.equal(pub.gateThreshold, null)
+  assert.equal(pub.positives, 3)
+  assert.equal(pub.minIntra, 0.60)
+  // A 2.5-era stored active profile whose gate floor exceeded its own intraMin is repaired on load.
+  const badStored = { ...inc, active: true, gateThreshold: 0.56, stats: { intraMin: 0.512, intraMedian: 0.534, negativeMax: null } }
+  const normalized = wp.normalizePersonal(badStored)
+  assert.equal(normalized.active, false)
+  assert.equal(normalized.gateThreshold, null)
+  assert.equal(wp.publicPersonal(badStored).quality, 'inconsistent')
+  assert.equal(wp.prepareRuntimePersonal(badStored), null)
+  // Too few samples is reported as insufficient rather than inconsistent.
+  const few = wp.addSample(null, wp.extractTemplate(raw('huihui-normal')), { kind: 'positive', scenario: 'normal', createdAt: iso(0) })
+  assert.equal(wp.publicPersonal(few).quality, 'insufficient')
+})
+
 test('wake-personal: survives persistence round-trip, caps samples, keeps autoCollect and clears cleanly', () => {
   let personal = buildHuihuiPersonal()
   const round = wp.normalizePersonal(JSON.parse(JSON.stringify(personal)))
@@ -156,7 +184,7 @@ test('wake-personal worker: real KWS + personal gate accepts the learned voice a
       const part = pcm.subarray(off, Math.min(off + 4096, pcm.length))
       const r = await svc.wakeFeed({ pcm: part, sampleRate: 16000 })
       if (r.personal) lastPersonal = r.personal
-      if (r.keyword) hits.push({ atMs: Math.round((off + part.length) / 32), keyword: r.keyword, personal: r.personal })
+      if (r.keyword) hits.push({ atMs: Math.round((off + part.length) / 32), keyword: r.keyword, personal: r.personal, wakeAudio: r.wakeAudio })
     }
     return { hits, lastPersonal }
   }
@@ -205,6 +233,25 @@ test('wake-personal worker: real KWS + personal gate accepts the learned voice a
     assert.equal(r.hits[0].keyword, 'siri')
     assert.equal(r.hits[0].personal.accepted, true)
     assert.equal(r.hits[0].personal.template, undefined)
+    // Siri 2.6: with history capture enabled, an accepted wake includes the wake-word ring PCM16.
+    ws = await svc.wakeStart(profile, { history: true })
+    assert.equal(ws.personalActive, true)
+    r = await feed(raw('huihui-normal'))
+    assert.equal(r.hits.length, 1)
+    assert.ok(r.hits[0].wakeAudio, 'history-enabled accepted wake must carry wakeAudio')
+    assert.equal(r.hits[0].wakeAudio.sampleRate, 16000)
+    assert.ok(r.hits[0].wakeAudio.bytes > 8000 && r.hits[0].wakeAudio.bytes <= 16000 * 2 * 2.4)
+    assert.equal(Buffer.from(r.hits[0].wakeAudio.pcm16base64, 'base64').length, r.hits[0].wakeAudio.bytes)
+    assert.ok(r.hits[0].wakeAudio.ms >= 500 && r.hits[0].wakeAudio.ms <= 2400)
+    // Rejected candidates and history-disabled streams never carry wake audio.
+    ws = await svc.wakeStart(profile, { history: true })
+    r = await feed(raw('zira-siri'))
+    assert.equal(r.hits.length, 0)
+    assert.equal(r.lastPersonal.wakeAudio, undefined)
+    ws = await svc.wakeStart(profile)
+    r = await feed(raw('huihui-normal'))
+    assert.equal(r.hits.length, 1)
+    assert.equal(r.hits[0].wakeAudio, undefined)
     // Inactive/absent personal model keeps the original threshold and never adds gate latency.
     ws = await svc.wakeStart(base)
     assert.equal(ws.personalActive, false)

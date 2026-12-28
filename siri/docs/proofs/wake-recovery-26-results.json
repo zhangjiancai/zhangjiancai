@@ -1,0 +1,185 @@
+{
+  "ok": true,
+  "checks": {
+    "baselineOneMicAndFeeding": true,
+    "realTrackEndedTriggeredFallback": true,
+    "fallbackOnlyOneMicLegacyListening": true,
+    "fallbackKeepsLegacyCapturingWhileRetryPending": true,
+    "periodicRecoveryRetriedOnce": true,
+    "recoveredFreshKwsAndCapture": true,
+    "micNeverOverlapped": true,
+    "kwsFeedingResumedAfterRecovery": true,
+    "staleFallbackReasonCleared": true,
+    "noPageErrors": true
+  },
+  "pageErrors": [],
+  "consoleErrors": [],
+  "timings": {
+    "baselineMs": 4282,
+    "fallbackMs": 172,
+    "recoveryMs": 1850
+  },
+  "baseline": {
+    "mode": "kws",
+    "oldObject": false,
+    "voice": {
+      "wakeEngineMode": "kws",
+      "wakeFallbackCount": 0,
+      "wakeFallbackReason": "",
+      "wakeRecoverable": false,
+      "wakeRecoveryAttempts": 0,
+      "wakeRecoveryResult": "",
+      "wakeNextRecoveryAt": 0,
+      "wakeLastRecoveryAt": 0
+    },
+    "wake": {
+      "engine": "sherpa-onnx-kws",
+      "enabled": true,
+      "suppressed": false,
+      "state": "listening",
+      "active": true,
+      "feeding": true,
+      "framesSeen": 1,
+      "wakeStartCount": 1,
+      "wakeFeedCount": 1,
+      "captureOpenedCount": 1,
+      "captureReleasedCount": 0
+    },
+    "probe": {
+      "opened": 1,
+      "active": 1,
+      "stopped": 0,
+      "maxActive": 1,
+      "supported": true
+    }
+  },
+  "trigger": {
+    "ok": true,
+    "readyState": "ended"
+  },
+  "fallback": {
+    "mode": "legacy-fallback",
+    "oldObject": false,
+    "voice": {
+      "wakeEngineMode": "legacy",
+      "wakeFallbackCount": 1,
+      "wakeFallbackReason": "麦克风连接中断了。",
+      "wakeRecoverable": true,
+      "wakeRecoveryAttempts": 0,
+      "wakeRecoveryResult": "scheduled",
+      "wakeNextRecoveryAt": 6678.30000000447,
+      "wakeLastRecoveryAt": 0
+    },
+    "wake": {
+      "enabled": true,
+      "suppressed": false,
+      "state": "listening",
+      "active": true,
+      "framesSeen": 0
+    },
+    "probe": {
+      "opened": 2,
+      "active": 1,
+      "stopped": 1,
+      "maxActive": 1,
+      "supported": true
+    }
+  },
+  "fallbackLater": {
+    "mode": "legacy-fallback",
+    "oldObject": false,
+    "voice": {
+      "wakeEngineMode": "legacy",
+      "wakeFallbackCount": 1,
+      "wakeFallbackReason": "麦克风连接中断了。",
+      "wakeRecoverable": true,
+      "wakeRecoveryAttempts": 0,
+      "wakeRecoveryResult": "scheduled",
+      "wakeNextRecoveryAt": 6678.30000000447,
+      "wakeLastRecoveryAt": 0
+    },
+    "wake": {
+      "enabled": true,
+      "suppressed": false,
+      "state": "listening",
+      "active": true,
+      "framesSeen": 1
+    },
+    "probe": {
+      "opened": 2,
+      "active": 1,
+      "stopped": 1,
+      "maxActive": 1,
+      "supported": true
+    }
+  },
+  "recovered": {
+    "mode": "kws",
+    "oldObject": false,
+    "voice": {
+      "wakeEngineMode": "kws",
+      "wakeFallbackCount": 1,
+      "wakeFallbackReason": "",
+      "wakeRecoverable": true,
+      "wakeRecoveryAttempts": 1,
+      "wakeRecoveryResult": "recovered",
+      "wakeNextRecoveryAt": 0,
+      "wakeLastRecoveryAt": 6680.30000000447
+    },
+    "wake": {
+      "engine": "sherpa-onnx-kws",
+      "enabled": true,
+      "suppressed": false,
+      "state": "listening",
+      "active": true,
+      "feeding": true,
+      "framesSeen": 1,
+      "wakeStartCount": 1,
+      "wakeFeedCount": 1,
+      "captureOpenedCount": 1,
+      "captureReleasedCount": 0
+    },
+    "probe": {
+      "opened": 3,
+      "active": 1,
+      "stopped": 2,
+      "maxActive": 1,
+      "supported": true
+    }
+  },
+  "recoveredLater": {
+    "mode": "kws",
+    "oldObject": false,
+    "voice": {
+      "wakeEngineMode": "kws",
+      "wakeFallbackCount": 1,
+      "wakeFallbackReason": "",
+      "wakeRecoverable": true,
+      "wakeRecoveryAttempts": 1,
+      "wakeRecoveryResult": "recovered",
+      "wakeNextRecoveryAt": 0,
+      "wakeLastRecoveryAt": 6680.30000000447
+    },
+    "wake": {
+      "engine": "sherpa-onnx-kws",
+      "enabled": true,
+      "suppressed": false,
+      "state": "listening",
+      "active": true,
+      "feeding": true,
+      "framesSeen": 5,
+      "wakeStartCount": 1,
+      "wakeFeedCount": 5,
+      "captureOpenedCount": 1,
+      "captureReleasedCount": 0
+    },
+    "probe": {
+      "opened": 3,
+      "active": 1,
+      "stopped": 2,
+      "maxActive": 1,
+      "supported": true
+    }
+  },
+  "finishedAt": "2026-12-28T16:49:17.786Z"
+}

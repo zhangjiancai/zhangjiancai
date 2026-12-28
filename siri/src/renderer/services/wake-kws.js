@@ -95,6 +95,10 @@
       this.framesSeen = 0
       this.lastRms = 0
       this.lastFrameAt = 0
+      // Siri 2.6 diagnostics: suppression now releases the mic and every resume
+      // acquires a brand-new capture instead of reusing a possibly dead stream.
+      this.captureOpenedCount = 0
+      this.captureReleasedCount = 0
 
       this.wakeCount = 0
       this.lastKeyword = ''
@@ -162,6 +166,9 @@
         holding: this._holding,
         streamReady: this._streamReady,
         ctxState: this.capture && this.capture.ctx ? this.capture.ctx.state : 'none',
+        captureOpenedCount: this.captureOpenedCount,
+        captureReleasedCount: this.captureReleasedCount,
+        captureReleased: !this.capture,
         inRate: this.inRate,
         framesSeen: this.framesSeen,
         lastRms: this.lastRms,
@@ -208,6 +215,7 @@
       const capture = this.capture
       this.capture = null
       this.useWorklet = false
+      if (capture) this.captureReleasedCount += 1
       if (capture && typeof capture.close === 'function') {
         try { capture.close() } catch { /* already closed */ }
       }
@@ -301,7 +309,12 @@
         try {
           stream.getAudioTracks().forEach(track => {
             track.onended = () => {
-              if (!closed && this.capture === capture && this.enabled) this._fail(new Error('麦克风连接中断了。'))
+              // Intentional release/suppression closes the capture first (closed=true
+              // and this.capture=null). A track ending during that path is never a
+              // fatal error; only an unexpected end while actively listening is.
+              if (!closed && this.capture === capture && this.enabled && !this.suppressed) {
+                this._fail(new Error('麦克风连接中断了。'))
+              }
             }
           })
         } catch { /* ignore */ }
@@ -382,6 +395,7 @@
             return
           }
           this.capture = capture
+          this.captureOpenedCount += 1
           this.captureOpenedAt = Number(capture.openedAt) || nowMs()
           this.inRate = Number(capture.inRate) || Number(capture.ctx && capture.ctx.sampleRate) || TARGET_RATE
           this.useWorklet = !!capture.useWorklet
@@ -403,8 +417,9 @@
     }
 
     /**
-     * Start/resume a KWS stream. Reuses an already-open microphone after suppression;
-     * always calls wakeStart for a fresh native stream before feeding resumes.
+     * Start/resume a KWS stream. Suppression releases the microphone, so every
+     * resume calls wakeStart for a fresh native stream and opens a new capture.
+     * A released/live-old capture is never reused (Siri 2.6).
      */
     _begin() {
       if (!this.enabled || this.suppressed || this._holding) return Promise.resolve()
@@ -463,8 +478,13 @@
       this._streamReady = false
       this._purgeQueue()
       if (next) {
-        // Stop feeding immediately and wait for the app to release suppression.
+        // Siri 2.6: stop feeding AND release our own microphone/AudioContext.
+        // Settings learning, VoiceIO command capture and TTS otherwise need a
+        // second getUserMedia; keeping this stream alive let the system end its
+        // track, which used to be misreported as a fatal KWS failure.
         this._holding = true
+        this._releaseCapture()
+        this._setState(this.enabled ? 'paused' : 'off')
         return
       }
       this._holding = false
@@ -597,6 +617,9 @@
 
     _fail(error) {
       if (!this.enabled && this.state === 'error') return
+      // A suppressed/held detector has deliberately no live capture. Any late
+      // callback from an already-released stream must not trigger app fallback.
+      if (this.suppressed) return
       const message = errorMessage(error)
       this.lastError = message
       this.enabled = false

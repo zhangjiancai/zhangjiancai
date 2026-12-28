@@ -131,6 +131,8 @@ test('keyword detection emits exactly one bare-wake event, stops feeding, holds 
   const pending = []
   const feedCalls = []
   const wakes = []
+  const errors = []
+  const capture = { creates: 0, closes: 0 }
   const det = new AcousticWakeDetector({
     wakeStart: async () => ({ engine: 'sherpa-onnx-kws', model: 'test-kws-model', threshold: 0.2, keywordsCount: 18 }),
     wakeFeed: (payload) => {
@@ -139,7 +141,12 @@ test('keyword detection emits exactly one bare-wake event, stops feeding, holds 
       return new Promise((resolve) => { pending.push(resolve); if (!resolveFirst) resolveFirst = resolve })
     },
     onWake: (evt) => wakes.push(evt),
-    captureFactory: async (onFrame) => { det._testFrames = onFrame; return { ctx: { state: 'running' }, inRate: 16000, close: () => {} } },
+    onError: (error) => errors.push(error),
+    captureFactory: async (onFrame) => {
+      capture.creates += 1
+      det._testFrames = onFrame
+      return { ctx: { state: 'running' }, inRate: 16000, close: () => { capture.closes += 1 } }
+    },
   })
   await startDetector(det)
   det._testFrames(new Float32Array(64).fill(0.1)) // in-flight call 1
@@ -167,21 +174,35 @@ test('keyword detection emits exactly one bare-wake event, stops feeding, holds 
   assert.equal(feedCalls.length, 1)
   // App handles wakeDetected → suppresses; still no feeding.
   det.setSuppressed(true)
-  assert.equal(det.getDiagnostics().suppressed, true)
-  assert.equal(det.getDiagnostics().feeding, false)
+  d = det.getDiagnostics()
+  assert.equal(d.suppressed, true)
+  assert.equal(d.feeding, false)
+  assert.equal(d.active, false, 'suppression releases the KWS microphone immediately')
+  assert.equal(d.ctxState, 'none')
+  assert.equal(capture.closes, 1, 'the capture close handler ran on suppression')
+  assert.equal(d.captureOpenedCount, 1)
+  assert.equal(d.captureReleasedCount, 1)
+  assert.equal(errors.length, 0, 'an intentional suppression release must never be a fatal error')
   det._testFrames(new Float32Array(64).fill(0.5))
   await flush()
   assert.equal(feedCalls.length, 1)
-  // Listening/TTS finished → app releases suppression; a fresh wakeStart stream is required.
+  assert.equal(errors.length, 0, 'a stale frame after release is ignored, not fatal')
+  // Listening/TTS finished → app releases suppression; a fresh wakeStart stream
+  // and a brand-new capture are required (never reuse a released microphone).
   mode = 'auto'
   det.setSuppressed(false)
   await flush(10)
   d = det.getDiagnostics()
   assert.equal(d.state, 'listening')
   assert.equal(d.wakeStartCount, 2, 'each resume calls wakeStart for a fresh KWS stream')
+  assert.equal(capture.creates, 2, 'each resume acquires a new capture')
+  assert.equal(d.captureOpenedCount, 2)
+  assert.equal(d.captureReleasedCount, 1)
   assert.equal(d.suppressed, false)
   assert.equal(d.holding, false)
   assert.equal(d.feeding, true)
+  assert.equal(d.active, true)
+  assert.equal(errors.length, 0)
   det._testFrames(new Float32Array(64).fill(0.6))
   await flush()
   assert.equal(feedCalls.length, 2, 'new frames are fed again after resume')
@@ -304,4 +325,76 @@ test('one failed wakeFeed is tolerated; consecutive failure limit triggers fallb
   await flush()
   assert.equal(calls, 4, 'no feeding after fatal fallback error')
   assert.equal(errors.length, 1)
+})
+
+test('suppression releases the browser capture; ended during suppression is ignored; a fresh capture is acquired and a later unexpected ended still fails', async () => {
+  const navDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+  const ctxDesc = Object.getOwnPropertyDescriptor(globalThis, 'AudioContext')
+  const awnDesc = Object.getOwnPropertyDescriptor(globalThis, 'AudioWorkletNode')
+  const env = { streams: [], contexts: [] }
+  class Track { constructor() { this.onended = null; this.stopped = false } stop() { this.stopped = true } }
+  class Ctx {
+    constructor() { this.state = 'running'; this.sampleRate = 16000; this.destination = {}; this.audioWorklet = null; env.contexts.push(this) }
+    resume() { return Promise.resolve() }
+    close() { this.state = 'closed'; return Promise.resolve() }
+    addEventListener() {}
+    createMediaStreamSource() { return { connect() {}, disconnect() {} } }
+    createAnalyser() { return { fftSize: 0, smoothingTimeConstant: 0, connect() {}, disconnect() {} } }
+    createGain() { return { gain: { value: 0 }, connect() {}, disconnect() {} } }
+    createScriptProcessor() { return { onaudioprocess: null, connect() {}, disconnect() {} } }
+  }
+  try {
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { mediaDevices: { async getUserMedia() { const track = new Track(); const stream = { getTracks: () => [track], getAudioTracks: () => [track] }; env.streams.push({ track, stream }); return stream } } } })
+    globalThis.AudioContext = Ctx
+    globalThis.AudioWorkletNode = undefined
+    const errors = []
+    const det = new AcousticWakeDetector({
+      wakeStart: async () => ({ engine: 'sherpa-onnx-kws', model: 'test-kws-model' }),
+      wakeFeed: async () => ({ keyword: '' }),
+      onError: (error) => errors.push(error),
+    })
+    det.setSuppressed(false)
+    await det.setEnabled(true)
+    await flush(12)
+    const first = env.streams[0]
+    const oldHandler = first.track.onended
+    assert.equal(det.getDiagnostics().active, true)
+    assert.equal(typeof oldHandler, 'function')
+    det.setSuppressed(true)
+    let d = det.getDiagnostics()
+    assert.equal(d.active, false)
+    assert.equal(d.ctxState, 'none')
+    assert.equal(first.track.stopped, true, 'suppression stops the real media track')
+    assert.equal(env.contexts[0].state, 'closed', 'suppression closes our AudioContext')
+    assert.equal(errors.length, 0, 'releasing ourselves is never a fatal error')
+    oldHandler()
+    await flush(4)
+    assert.equal(errors.length, 0, 'a late ended callback from the released track is ignored')
+    assert.equal(det.getDiagnostics().state !== 'error', true)
+    assert.equal(det.getDiagnostics().enabled, true)
+
+    det.setSuppressed(false)
+    await flush(14)
+    const second = env.streams[1]
+    d = det.getDiagnostics()
+    assert.equal(d.active, true)
+    assert.equal(d.state, 'listening')
+    assert.equal(second.track === first.track, false, 'resume acquires a brand-new track')
+    assert.equal(env.contexts.length, 2)
+    assert.equal(d.captureOpenedCount, 2)
+    assert.equal(d.captureReleasedCount, 1)
+    second.track.onended()
+    await flush(6)
+    assert.equal(errors.length, 1, 'an unexpected ended while listening still reaches app fallback')
+    assert.equal(errors[0].message, '麦克风连接中断了。')
+    d = det.getDiagnostics()
+    assert.equal(d.state, 'error')
+    assert.equal(d.active, false)
+    assert.equal(second.track.stopped, true)
+    assert.equal(env.contexts[1].state, 'closed')
+  } finally {
+    if (navDesc) Object.defineProperty(globalThis, 'navigator', navDesc); else delete globalThis.navigator
+    if (ctxDesc) Object.defineProperty(globalThis, 'AudioContext', ctxDesc); else delete globalThis.AudioContext
+    if (awnDesc) Object.defineProperty(globalThis, 'AudioWorkletNode', awnDesc); else delete globalThis.AudioWorkletNode
+  }
 })

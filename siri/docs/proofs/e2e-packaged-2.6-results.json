@@ -1,0 +1,41 @@
+{
+  "ok": true,
+  "startedAt": "2026-12-28T17:01:39.475Z",
+  "steps": [
+    {
+      "name": "launched-packaged",
+      "at": 1798477300962,
+      "isPackaged": true,
+      "appPath": "D:\\zjc20\\Documents\\computer\\siri\\dist\\Siri-win32-x64\\resources\\app",
+      "exe": "D:\\zjc20\\Documents\\computer\\siri\\dist\\Siri-win32-x64\\Siri.exe",
+      "version": "2.6.0"
+    },
+    {
+      "name": "ready",
+      "at": 1798477314347
+    },
+    {
+      "name": "packaged-dsh-answer",
+      "at": 1798477321980,
+      "answer": "上海是一座融合金融、海派文化与江南风情的国际化大都市。",
+      "ms": 6595
+    },
+    {
+      "name": "packaged-speaking",
+      "at": 1798477326902
+    },
+    {
+      "name": "packaged-voice-answer",
+      "at": 1798477336181,
+      "answer": "中国的首都是北京。"
+    }
+  ],
+  "errors": [],
+  "packaged": {
+    "isPackaged": true,
+    "appPath": "D:\\zjc20\\Documents\\computer\\siri\\dist\\Siri-win32-x64\\resources\\app",
+    "exe": "D:\\zjc20\\Documents\\computer\\siri\\dist\\Siri-win32-x64\\Siri.exe",
+    "version": "2.6.0"
+  },
+  "finishedAt": "2026-12-28T17:02:17.160Z"
+}

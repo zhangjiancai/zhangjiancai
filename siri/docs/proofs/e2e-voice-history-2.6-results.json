@@ -1,0 +1,106 @@
+{
+  "ok": true,
+  "steps": [
+    {
+      "name": "settings-before",
+      "atMs": 7522,
+      "version": "2.6.0",
+      "history": {
+        "enabled": true,
+        "dir": "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-voice-history-state-lead26\\voice-history",
+        "interactions": 0,
+        "learning": 0,
+        "entries": 0,
+        "bytes": 0,
+        "maxInteractions": 200,
+        "maxLearning": 100
+      }
+    },
+    {
+      "name": "wake-start",
+      "atMs": 7539,
+      "threshold": 0.15,
+      "historyFlagNotInOutput": true
+    },
+    {
+      "name": "wake-feed",
+      "atMs": 7680,
+      "atChunkEnd": 28672,
+      "keyword": "siri",
+      "hasWakeAudio": false
+    },
+    {
+      "name": "command-transcribed",
+      "atMs": 8375,
+      "text": "siri中国的首都是哪里？",
+      "silence": false,
+      "vadUsed": true
+    },
+    {
+      "name": "interaction-saved",
+      "atMs": 8376,
+      "id": "20261228T165228162-ff7603",
+      "transcript": "siri中国的首都是哪里？",
+      "hasWake": true,
+      "hasCommand": true
+    },
+    {
+      "name": "answer-attached",
+      "atMs": 8904,
+      "answer": "夜深了，现在是 0 点 52 分。"
+    },
+    {
+      "name": "learning-saved",
+      "atMs": 9122,
+      "ok": true,
+      "positives": 1,
+      "id": "20261228T165228747-2aefa4",
+      "sampleKind": "positive",
+      "scenario": "normal",
+      "frames": 58
+    },
+    {
+      "name": "toggle",
+      "atMs": 10322,
+      "offEnabled": false,
+      "beforeOffCount": 1,
+      "afterOffCount": 1,
+      "stateOff": false,
+      "onEnabled": true,
+      "afterOnCount": 2,
+      "settingsCount": 2,
+      "bytes": 317867,
+      "dir": "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-voice-history-state-lead26\\voice-history"
+    },
+    {
+      "name": "cleared",
+      "atMs": 10346,
+      "enabled": true,
+      "dir": "D:\\zjc20\\Documents\\computer\\siri\\.tmp\\e2e-voice-history-state-lead26\\voice-history",
+      "interactions": 0,
+      "learning": 0,
+      "entries": 0,
+      "bytes": 0,
+      "maxInteractions": 200,
+      "maxLearning": 100
+    }
+  ],
+  "assertions": {
+    "initialHistoryDefaults": true,
+    "realWorkerWakeDetected": true,
+    "rendererNeverSeesRawWakeAudio": true,
+    "realCommandTranscript": true,
+    "interactionSavedWithWakeAndCommand": true,
+    "answerAttachedToHistory": true,
+    "learningRawClipSaved": true,
+    "wavHeadersValid": true,
+    "disclosureOffSkipsNewSaves": true,
+    "onSavesAgain": true,
+    "clearEmptiesBothTrees": true,
+    "noPageErrors": true
+  },
+  "pageErrors": [],
+  "consoleErrors": [],
+  "error": null,
+  "finishedAt": "2026-12-28T16:52:30.151Z"
+}

@@ -33,6 +33,9 @@ const MAX_NEGATIVES = 12
 const CANDIDATE_THRESHOLD = 0.10
 const GATE_MIN = 0.56
 const GATE_MAX = 0.78
+// Siri 2.6: 真实多情境样本彼此太不像时（低于这个最低一致性）不激活个人门控，
+// 继续用通用 KWS；否则会把用户自己的正常叫法也挡掉。保留样本并提示重录。
+const MIN_INTRA_FOR_ACTIVE = 0.60
 // 个人门限取“正例之间最不相似的一对”下方一点：默认留 0.09 的余量，让用户
 // 没录过的新情境也有机会通过；反例（别人的 Siri/普通话）只用来把门限抬高。
 const GATE_MARGIN = 0.09
@@ -431,7 +434,8 @@ function refreshPersonal(personal) {
     negativeMax = round3(worst)
   }
   const covered = new Set(positives.map(s => s.scenario))
-  const active = positives.length >= MIN_POSITIVES && covered.size >= MIN_SCENARIOS && intraMin !== null
+  const enough = positives.length >= MIN_POSITIVES && covered.size >= MIN_SCENARIOS && intraMin !== null
+  const active = enough && intraMin >= MIN_INTRA_FOR_ACTIVE
   let gateThreshold = null
   if (active) {
     const rawMin = round3(intraMin)
@@ -474,7 +478,12 @@ function normalizePersonal(raw) {
     autoCollect: raw.autoCollect !== false,
     updatedAt: typeof raw.updatedAt === 'string' && raw.updatedAt ? raw.updatedAt : null,
   }
-  if (!statsValid || typeof raw.active !== 'boolean' || (raw.gateThreshold !== null && !Number.isFinite(Number(raw.gateThreshold)))) {
+  const gateN = raw.gateThreshold === null ? null : Number(raw.gateThreshold)
+  const inconsistentStoredActive = raw.active === true && (
+    !statsValid || raw.stats.intraMin === null || Number(raw.stats.intraMin) < MIN_INTRA_FOR_ACTIVE
+    || gateN === null || !Number.isFinite(gateN) || gateN > Number(raw.stats.intraMin) - 0.005
+  )
+  if (!statsValid || typeof raw.active !== 'boolean' || (raw.gateThreshold !== null && !Number.isFinite(Number(raw.gateThreshold))) || inconsistentStoredActive) {
     return refreshPersonal(base)
   }
   // 已持久化的统计只做结构校验；样本变化时一律走 addSample/refreshPersonal 重算。
@@ -565,6 +574,7 @@ function publicPersonal(personal) {
     const base = p || createPersonal()
     return {
       active: false,
+      quality: 'insufficient',
       positives: 0,
       negatives: 0,
       coveredCount: 0,
@@ -574,6 +584,7 @@ function publicPersonal(personal) {
       candidateThreshold: CANDIDATE_THRESHOLD,
       minPositives: MIN_POSITIVES,
       minScenarios: MIN_SCENARIOS,
+      minIntra: MIN_INTRA_FOR_ACTIVE,
       maxPositives: MAX_POSITIVES,
       intraMin: null,
       intraMedian: null,
@@ -583,6 +594,8 @@ function publicPersonal(personal) {
     }
   }
   const covered = [...new Set(p.positives.map(s => s.scenario))]
+  const enough = p.positives.length >= MIN_POSITIVES && covered.length >= MIN_SCENARIOS
+  const quality = p.active ? 'active' : (enough ? 'inconsistent' : 'insufficient')
   const brief = (s, kind) => ({
     id: s.id, kind, scenario: s.scenario, scenarioLabel: s.scenarioLabel,
     createdAt: s.createdAt, ms: s.ms, source: s.source, frames: s.frames,
@@ -593,6 +606,7 @@ function publicPersonal(personal) {
   ].sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')))
   return {
     active: p.active,
+    quality,
     positives: p.positives.length,
     negatives: p.negatives.length,
     coveredCount: covered.length,
@@ -602,6 +616,7 @@ function publicPersonal(personal) {
     candidateThreshold: CANDIDATE_THRESHOLD,
     minPositives: MIN_POSITIVES,
     minScenarios: MIN_SCENARIOS,
+    minIntra: MIN_INTRA_FOR_ACTIVE,
     maxPositives: MAX_POSITIVES,
     intraMin: p.stats.intraMin,
     intraMedian: p.stats.intraMedian,
@@ -613,7 +628,7 @@ function publicPersonal(personal) {
 
 module.exports = {
   MODEL, SAMPLE_RATE, DIMS, MIN_POSITIVES, MIN_SCENARIOS, MAX_POSITIVES, MAX_NEGATIVES,
-  CANDIDATE_THRESHOLD, GATE_MIN, GATE_MAX, GATE_MARGIN, NEGATIVE_MARGIN,
+  CANDIDATE_THRESHOLD, GATE_MIN, GATE_MAX, GATE_MARGIN, NEGATIVE_MARGIN, MIN_INTRA_FOR_ACTIVE,
   MANUAL_SCENARIOS, POSITIVE_SCENARIOS, NEGATIVE_SCENARIO, SCENARIO_LABELS,
   pcm16ToFloat, activeSegments, featuresFromSamples, featuresFromPcm,
   encodeFeatures, decodeFeatures, extractTemplate, dtwDistance, similarity, refreshPersonal,

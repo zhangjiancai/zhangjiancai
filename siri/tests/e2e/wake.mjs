@@ -2,10 +2,15 @@
  * Siri 2.3 wake E2E — real Electron + Chromium fake microphone.
  *
  * Default mode (kws): dedicated acoustic Sherpa-onnx KeywordSpotter wakes on the
- * first "Siri." of tests/wake/fixtures/active-listen-loop.wav; the panel expands,
- * the short chime plays, VoiceIO waits for the chime + 200 ms ear guard, captures
- * the later "现在几点了？" and the local time skill answers. No ASR text matching
- * decides the wake.
+ * final "Siri." of the command-first loop fixture; the panel expands, the short
+ * chime plays, VoiceIO waits for the chime + 200 ms ear guard, opens a fresh
+ * microphone stream and hears the leading "现在几点了？" at the start of that new
+ * stream; the local time skill answers. No ASR text matching decides the wake.
+ *
+ * Siri 2.6 releases KWS/legacy capture on suppression before VoiceIO opens its
+ * mic. Chromium's fake audio file restarts from byte 0 for every new stream, so
+ * the E2E fixtures are command-first (question at the start, wake word at the
+ * end). The original wake-first fixtures remain for VAD/KWS unit tests.
  *
  * Optional modes (SIRI_WAKE_E2E_MODE):
  *   kws      default, acoustic main path
@@ -30,7 +35,7 @@ const suffix = MODE === 'kws' ? '' : `-${MODE}`
 const out = path.join(ROOT, '.tmp', `e2e-wake${suffix}${tag}`)
 const stateDir = path.join(ROOT, '.tmp', `e2e-wake-state${suffix}${tag}`)
 const userDataDir = path.join(ROOT, '.tmp', `e2e-wake-userdata${suffix}${tag}`)
-const fixtureName = MODE === 'kws' ? 'active-listen-loop.wav' : 'active-listen-legacy-loop.wav'
+const fixtureName = MODE === 'kws' ? 'active-listen-cmd-first-loop.wav' : 'active-listen-cmd-first-legacy-loop.wav'
 const fixture = path.join(ROOT, 'tests', 'wake', 'fixtures', fixtureName)
 const missingEncoder = path.join(ROOT, '.tmp', `missing-kws-encoder-${MODE}${tag}.onnx`)
 fs.rmSync(out, { recursive: true, force: true })
@@ -172,13 +177,15 @@ try {
     chimeAudible: cap.chimeAudible,
   }
   if (MODE === 'kws') {
-    // Fixture speech timeline relative to capture opening: lead 1100 ms + wake clip
-    // 1495 ms, whose spoken part ends ~629 ms in => "Siri." ends ~1729 ms after capture opened.
+    // Command-first fixture timeline relative to initial capture opening:
+    // lead 1100 ms + command 2009 ms + gap 3000 ms + wake clip (spoken part ends
+    // ~629 ms into its 1495 ms clip) => "Siri." ends ~6738 ms after capture opened.
+    // Legacy/fallback uses the same ordering with a 7000 ms gap (~10738 ms).
     const captureOpenedAt = kwsBefore.captureOpenedAt || kwsAtDetect.captureOpenedAt
     timings.captureOpenedAt = Math.round(captureOpenedAt)
     timings.kwsKeywordAt = Math.round(kwsAtDetect.lastKeywordAt || kwsAtCapture.lastKeywordAt)
     timings.captureOpenToKeywordMs = Math.round((kwsAtDetect.lastKeywordAt || kwsAtCapture.lastKeywordAt) - captureOpenedAt)
-    timings.afterFixtureSiriEndMs = Math.round((kwsAtDetect.lastKeywordAt || kwsAtCapture.lastKeywordAt) - captureOpenedAt - 1729)
+    timings.afterFixtureSiriEndMs = Math.round(timings.captureOpenToKeywordMs - 6738)
     timings.keywordToMainAckMs = Math.round(cap.wakeAckAt - (kwsAtDetect.lastKeywordAt || kwsAtCapture.lastKeywordAt))
     timings.keywordToChimeRequestedMs = Math.round(cap.chimeRequestedAt - (kwsAtDetect.lastKeywordAt || kwsAtCapture.lastKeywordAt))
     timings.workerFeedMsLast = kwsAtDetect.lastFeedMs
@@ -208,7 +215,7 @@ try {
     noFallbackOnNormalRun: baseline.voice.wakeForceLegacy === false && baseline.voice.wakeFallbackCount === 0 && baseline.voice.wakeFallbackReason === '',
     singleAcousticWake: (kwsAtCapture.wakeCount ?? kwsAtDetect.wakeCount ?? 0) >= 1 && /^(siri|hey_siri|hi_siri|xili|sirui|sili|xirui)$/.test(String(kwsAtDetect.lastKeyword || kwsAtCapture.lastKeyword || '')) && kwsAtCapture.lastTranscript === kwsAtCapture.lastKeyword,
     heldAndStoppedFeedingAfterWake: kwsAtCapture.holding === true && kwsAtCapture.feeding === false && kwsAtCapture.suppressed === true && kwsAtCapture.queued === 0,
-    wakeLatencyRecorded: Number.isFinite(timings.captureOpenToKeywordMs) && timings.captureOpenToKeywordMs > 0 && timings.captureOpenToKeywordMs < 4000 && timings.afterFixtureSiriEndMs < 1200,
+    wakeLatencyRecorded: Number.isFinite(timings.captureOpenToKeywordMs) && timings.captureOpenToKeywordMs > 0 && timings.captureOpenToKeywordMs < 12000 && timings.afterFixtureSiriEndMs < 1200,
     noOldAsrGarbageInTranscript: !/日本|The\.?|^\.$/.test(user),
   }
   const legacyAssertions = {
@@ -217,6 +224,9 @@ try {
       : baseline.voice.wakeEngineMode === 'legacy' && baseline.voice.wakeForceLegacy === false && baseline.voice.wakeFallbackCount >= 1 && !!baseline.voice.wakeFallbackReason && baseline.wakeMode === 'legacy-fallback',
     legacyDetectorCapturedAndWoke: baseline.wake.enabled === true && baseline.wake.active === true && baseline.wake.framesSeen > 0 && (kwsAtDetect.wakeCount >= 1),
     fallbackReasonRecorded: MODE === 'legacy' || /KWS|kws|encoder|model|failed|missing|not found|声学|唤醒/i.test(baseline.voice.wakeFallbackReason || ''),
+    permanentFailureStaysOnLegacyWithoutAutoRetry: MODE === 'legacy'
+      ? baseline.voice.wakeForceLegacy === true && baseline.voice.wakeRecoveryAttempts === 0 && baseline.voice.wakeRecoverable === false
+      : baseline.voice.wakeRecoveryAttempts === 0 && baseline.voice.wakeRecoverable === false && baseline.voice.wakeRecoveryResult === 'unavailable',
     legacyTimingNormalized: (() => {
       const legacy = baseline.voice.wakeTiming || {}
       return legacy.endSilenceMs === 470 && legacy.maxSpeechMs === 3800 && legacy.minSpeechMs === 260 && legacy.onsetFrames === 1 && legacy.preRollFrames === 2 && legacy.words > 70

@@ -1,8 +1,8 @@
-# Siri 2.5.0
+# Siri 2.6.0
 
 > 喊一声 **Siri**，光珠从开始菜单旁慢慢亮起，划过屏幕停在你身边。它听得清你，也接得上 DeepSeek Harness 的手。
 
-Siri 是住在 Windows 屏幕边缘的语音桌面助手：默认用专用本地声学关键词检测（KWS）直接听声学帧唤醒（旧本地 ASR 仅作兜底），心语幕内有可扩展的 **Siri 设置**（让 Siri 学你的叫法、朗读驱动/音色/语速/音调/音量、固定短语动作），唤醒后用 SenseVoice 转写命令、自然中文朗读、空闲自动隐藏、四档可调动效（包括光珠自转的起步与速度），加上一个接进 **DeepSeek Harness（DSH）** 的大脑。问答、查资料、以及真正去操作电脑的请求，都交给 DSH；本地只为常见确定性指令保留毫秒级快速通道。
+Siri 是住在 Windows 屏幕边缘的语音桌面助手：默认用专用本地声学关键词检测（KWS）直接听声学帧唤醒（旧本地 ASR 仅作兜底），心语幕内有可扩展的 **Siri 设置**（让 Siri 学你的叫法、朗读驱动/音色/语速/音调/音量、固定短语动作、本机语音历史），唤醒异常会从旧 ASR 自动恢复回 KWS，唤醒后用 SenseVoice 转写命令、自然中文朗读、空闲自动隐藏、四档可调动效（包括光珠自转的起步与速度），加上一个接进 **DeepSeek Harness（DSH）** 的大脑。问答、查资料、以及真正去操作电脑的请求，都交给 DSH；本地只为常见确定性指令保留毫秒级快速通道。
 
 > 本文中的 Siri 是本机个人项目使用的名字，与 Apple 无关，也不对外分发。
 
@@ -39,7 +39,51 @@ Siri 是住在 Windows 屏幕边缘的语音桌面助手：默认用专用本地
 - **日志与诊断**：KWS 日志在 `%APPDATA%\Siri\logs\kws.log`（启动、`KWS ready` 模型 / 阈值 / 关键词数 / 加载耗时、退出、超时与错误）；主进程 `info()` 新增 `kws / kwsModel / kwsState`。主日志 `main.log` 仍记录 `wake detected` / `wake queued during launch`。打包体积因离线模型约增加 **5.5MB**。
 - **边界**：KWS 只做唤醒，不能替代命令转写，也不理解语义；默认模式先说唤醒词再等轻音说命令。固定样本结果不等于任意环境准确率；0.25 会漏，0.10–0.20 研究范围内固定样本无漏无误，但噪声、远场、口音与麦克风差异仍可能影响命中。Renderer 的声学检测实现是 `src/renderer/services/wake-kws.js` 的 `AcousticWakeDetector`（2.3 已接入，实测见下方验收表）；KWS worker 冷启动约 2–3s，刚启动的这一小段时间内还没有开麦。
 
-## 2.5：让 Siri 学你的叫法、听固定短语，旋转也更顺（当前）
+## 2.6：修掉反复的「The.」、保留真实语音历史、让个人唤醒不误伤（当前）
+
+2.5 上线后你在 23:44–23:45 真的录了 8 种情景样本，也在 23:51–23:55 连续遇到把指令显示成 **The.** 的问题。我查了 `%APPDATA%\Siri\logs`、你的 DSH 会话历史和你保存的声学特征，确认问题不是麦克风硬件，也不是“每次都没说话”，而是三个连在一起的本机问题：
+
+1. **KWS 在 23:40:53 因“麦克风连接中断了。”降级到旧 ASR，之后一直没有回到 KWS。** 当时的 `setSuppressed(true)`（打开设置/录学习样本时）不释放 KWS 自己的麦克风；Remote Audio 在另一路 `getUserMedia`（MicRecorder）打开时把 KWS 的 track 结束掉，而 `track.onended` 即使在 suppressed 状态也当成致命错误。于是后续 23:51:20 / 23:51:36 / 23:52:00 / 23:55:24 的 `wake detected` 都是旧 ASR 的 `Sri.`/`Siri.`（带标点，KWS 的标签只会是 `siri/xirui` 等），KWS 再也没被使用。**2.6 修复**：KWS 与旧 ASR 在 suppressed 时都真正释放麦克风/采集图，关闭设置或开始采指令时不再和另一路抢 Mic；suppressed 时的 track ended 不再触发 fallback；真正的临时麦克风错误会自动按 2s → 5s → 15s 重试 KWS（连续稳定 8s 后清零重试预算），也可通过唤醒开关/关闭设置触发恢复；模型缺失这类永久错误仍保持旧 ASR 兜底且不盲目重试。
+2. **旧 ASR 持有麦克风 + 指令采集只拿到极短的残响/噪声时，SenseVoice 把噪声幻觉成 `The.`，并当成真实指令送给了 DSH。** 15:51–15:55 的 4 次交互，`The.`/`The。` 都在 DSH 会话里成为 user 消息，DSH 还被误导去查音频设备；但 15:56:51 手动开麦能正确识别整句。**2.6 修复**：唤醒/指令不再同时占麦；并新增噪声幻觉防护——规范化后是 `the`（`The.`、`The。`等）、`a/an/uh/um/hmm/mm/you` 等单字幻觉，或者 STT 的 VAD 判为无语音但 fallback 解码出 ≤4 字符的非中文碎片，一律不提交给 DSH，只提示「刚才只录到一点杂音，没听清。等轻音结束后再说一遍，好吗？」；正常短命令（如“停 / 打开 / 退下 / stop / open”）不受影响。历史上那 4 条 `The.` 还留在旧 DSH 会话里，**不会自动改写**；点“新对话”可清掉旧上下文。
+3. **你的 8 个真实样本彼此差异太大，旧门限逻辑反而会把你自己挡掉。** state 中 `intraMin=0.512`、`intraMedian=0.534`，8 条样本的留一最高相似度只有 0.512–0.545；而 2.5 的 `GATE_MIN=0.56` 把门限夹到 0.56，高于最高正例相似度——即使 KWS 恢复，个人门控也会拒绝你。**2.6 修复**：新增最低一致性 `MIN_INTRA_FOR_ACTIVE=0.60`；正例≥3 且覆盖≥2 种但样本不够一致时不激活个人门控（`quality='inconsistent'`、`gateThreshold=null`），继续用通用 KWS（基础阈值 0.15 / 18 发音），保留你的样本并在设置里显示“样本差异较大，建议清空重录”；加载旧 2.5 状态时自动纠正（不会再出现门限高于 intraMin 的坏状态）。**你的 8 条旧样本不是被删了，但 raw 录音当时没保存，无法分析为什么差异大；建议用新版“语音历史”打开后清空重录。**
+
+### 本机语音历史（默认开启，只在本机）
+
+“从我开始喊 Siri 开始，我的话有没有录音？”——**2.5 及以前：没有保存原始录音**。只保存了：你 8 条情景样本的 13 维 MFCC 特征（`kwsProfile.personal`，不是音频）、DSH 的文字会话、日志里的元数据；以及开发早期留在 `siri\.tmp\mic-calibrate\user-siri.wav` 的一小段旧研究录音（不属于运行时数据，从未进公开仓库）。因此 15:51–15:55 的 4 次 `The.` 原音已无法找回。**2.6 起（你明确要求后）**：
+
+- 每次**成功唤醒**后：从 KWS 的 3 秒内存环形缓冲里截取**含唤醒词的最后 ≤2.4 秒**保存为 `wake.wav`（legacy 兜底时保存它自己捕获的唤醒段），把 VoiceIO 采集的**完整指令**保存为 `command.wav`，再写 `meta.json`（时间、模式 kws/legacy/manual、转写、STT 的 vadUsed/fallbackUsed/silence 等诊断、时长/字节数；答案稍后由主进程补上 `answer`/`answerAt`）。手动点麦克风（无唤醒词）时只保存 `command.wav`，`source:'manual'`。
+- 每次**情景学习/反例**：除了原有声学特征，还把当时的**原始 PCM 保存为 `learning/<id>/clip.wav`** 和 `meta.json`（sampleKind、scenario、特征帧数等），方便以后复盘模板为什么相似度低、继续调模型。
+- 位置与结构：`%APPDATA%\Siri\voice-history\interactions\<UTC时间戳-随机>\{wake.wav?, command.wav, meta.json}` 与 `%APPDATA%\Siri\voice-history\learning\<id>\{clip.wav, meta.json}`。WAV 为 16 kHz 单声道 16-bit PCM；每条约几十到几百 KB。默认最多保留 **200 次交互 + 100 条学习录音**，超出删最旧；设置里有“已保存 n 次 · m 条学习 · x MB”。
+- 控制：设置新增「语音历史」分区，开关「保存本机语音历史」（默认开）、「打开历史文件夹」（也在托盘菜单）、「清空历史」（二段确认；只删 `voice-history`，不动声学特征/TTS/短语）。关闭后不再保存新录音（已有文件保留）；清空后计数归零。语音历史写入失败只记日志，不影响回答/唤醒。旧的 `kwsProfile.personal` 特征仍保留；原始录音只在 `voice-history`，关闭/清空可控。
+- **范围与隐私**：只保存“成功唤醒后的交互”和“学习/反例录音”，**不是 24 小时录环境**；误唤醒但没说话、没叫醒的尝试不会进历史（只有未通过噪声防护的指令如果已触发 STT，会保存指令录音和 `The.` 文本，正好用于排查）。所有文件只在本机，**不上传、不进 Git、不进 DOCK、不进 `.tmp` 以外测试归档**；`docs`/DOCK 只说明路径。不要分享 `%APPDATA%\Siri\voice-history`、`state.json` 或 `.dsh` 登录态。
+- 相关后端：`main/core/voice-history.cjs`（WAV 头/存储/清理/上限）、`kws-worker` 的 `wakeStart(...,{history})` → 接受唤醒时返回 `wakeAudio`（主进程截获，renderer 不接触）；VoiceIO 的 `transcribe` 带 `source:'command'` 触发落盘；`getSettings.voiceHistory`、`setVoiceHistoryEnabled`、`clearVoiceHistory`、`openVoiceHistoryFolder`。测试见 `tests/settings/voice-history.test.mjs`、`tests/e2e/voice-history.mjs`（真 Electron + 真 KWS worker + 真 STT：12 断言覆盖 wake.wav/command.wav/meta/回答/学习 clip/关闭不存/重开/清空）。
+
+### 体积与跨机部署
+
+- 可运行包 `dist\Siri-win32-x64` 约 **378.6 MB**（397,007,847 bytes；其中 Siri 自己的 `resources\app` 只有约 **10.8 MB**，其余主要是 Electron 运行时）；源码+文档证据约 109 MB（`docs\proofs` 验收截图/证据约 92 MB，纯程序/测试/脚本约 17 MB）；开发依赖 `node_modules` 约 415 MB 只用于开发/打包。公开仓库只有源码、测试、合成夹具与证据，不含 dist、依赖、你的 state/历史录音。
+- 另一台 Windows 机台不是只拷一个 exe：需要 `dist\Siri-win32-x64` 整个目录 + Node.js 24 + DeepSeek Harness（含 `sherpa-onnx-node`、本机 DSH 登录态）+ 约 230 MB 的 SenseVoice 模型缓存；详细步骤、环境变量、可选 DOCK 与迁移注意见 **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)**。
+
+### Siri 2.6 验收（2026-12-29；lead 最终实测）
+
+| 项目 | 结果 |
+| --- | --- |
+| 2.6 后端单测（lead 重跑） | settings **22/22**（30.0s；voice-history 3 + wake-personal 6 + TTS 8 + KWS 校准 5）；phrases 19/19；skills 72/72；wake/VAD/KWS **28/28**；kws-worker 7/7 |
+| 界面预览（lead 重跑 + voice-dev 最终） | settings **68/68**（lead 80.7s；含语音历史开关/计数/二段清空、inconsistent 提示、320px）；旧预览 57/57；motion 68/68；bridge 11/11；mic-recorder **8/8**（voice-dev 最终；lead 有一次真实 fake-mic 仅收 768ms 的时序偶发，产品未改，独立重跑/最终通过） |
+| 真实 Electron 设置（lead） | **24/24**（90.0s，0 pageErrors；getSettings 基线 165ms、previewStart 6913ms、normalNarrationStart 7760ms、kwsResumeAfterLearning 3574ms、recallAfterHide 230ms；4 分区；打开设置释放 KWS 麦克风并计数增长，关闭后新建 capture；学习/TTS/三短语动作；voiceHistory 默认开 0 计数） |
+| 真实 Electron 语音历史（lead） | **12/12**（12.9s；真实 KWS worker + 真 STT：`wake.wav` + `command.wav` + `meta.json`、answer 附加、学习 `clip.wav`（RIFF/WAVE）、关闭不存/重开恢复/清空两树；renderer 从不接触 `wakeAudio`） |
+| 噪声幻觉防护（lead 预览真实路径 + voice-dev） | `The.`/`The。`/大小写标点、a/an/uh/um/hmm/mm/you 等单字、`silence`、VAD 无语音的 ≤4 字符非中文 fallback 碎片 → 不提交 DSH，只提示杂音并恢复 listening；正常中文与「停」等短英文命令不被拦；VoiceIO 指令带 `source:'command'`。未用真人复现 The. 声学样本，真人复测待用户 |
+| 唤醒三模式（lead） | `wake.mjs` **kws 15/15、legacy 13/13、fallback 13/13**（fallback 自动重试计数 0；三种模式均真实转写「现在几点了？」并答时间）；`wake-launch-e2e` 11/11；`kws-state` 9/9（re-enable 512ms）；`kws-bargein` 7/7（TTS 冻结 57→57）；`wake-launch-main` ok |
+| 语音/回归全链路（lead） | active-listen normal 12/12、soft 12/12；autohide ok（面板 3306ms / 光珠 3418ms）；full ok（65.0s）；memory ok（83.6s，重启/冷重启上下文保留）；motion ok（30.3s）；lead 2.6 E2E 共 15 个步骤全部 exit=0、0 pageErrors |
+| 故障注入恢复（voice-dev） | 真实 `track.onended` → legacy 172ms → 约 **1.85s** 自动恢复新 KWS（**10/10**）；`getUserMedia` active/maxActive 全程 1；新 detector feeding 恢复；legacy 生命周期 **8/8** |
+| 2.6.0 打包（lead） | `Siri.exe` **2.6.0**；dist **378.6 MiB**（397,007,847 bytes），`resources\\app` **10.8 MiB**（11,362,830 bytes），含 `voice-history.cjs` 与 KWS 模型；无用户 state/voice-history/录音/密钥 |
+| 打包版验收（lead） | `packaged.mjs` ok（DSH 答上海 + 语音答北京，errors=0）；`packaged-kws.mjs` **14/14**（打包 KWS 模型 + AudioWorklet、真实唤醒、转写「现在几点了？」并答时间）；`packaged-settings.mjs` **11/11**（2.6.0；真实学习只把特征存 kwsProfile，原始 `clip.wav` 43068 bytes RIFF/WAVE 存 voice-history；清空有效；TTS 保存回读；KWS resumed feeding） |
+| 旧 2.5 state 自动升级（线上首次启动） | 升级前 `personal.active=true/gate=.56/8 正例`，无 `voiceHistory` → 2.6.0 启动后 `active=false/gate=null/8 正例与 stats .512/.534 保留`；`voiceHistory={enabled:true,maxInteractions:200,maxLearning:100}` 且两目录创建、0 文件；`sessionId`/`motionPreset=gentle`/TTS/短语保留；再启动幂等 |
+| DOCK（lead） | 测试 **29/29**（11.3s）；只重启 `DSH-Personal-Portal`（旧 PID 13152 → 新 PID 7520），health **2.0.0**，工具 10 / 服务 10 / 任务 28，3080 未触碰；Chrome 1440×1000@2 真实入口 0 pageerror / 0 console error，2.6 文案齐全、截图更新；live **ok=true**：Siri 2.6.0 5 进程，KWS ready .15/18（loadMs 4080），无新 fallback/wake error |
+| 归档 | 源码/测试/文档（含证据）同步到公开仓库的 `siri` 与 `dock-portal`；不包含 `.tmp`、真实录音、`state.json`、依赖、dist、密钥 |
+
+**边界（请你知道）**：真实嗓音下的修复效果仍需你本人复测；你的 8 条旧样本差异过大，2.6 自动停用了个人门控（样本保留），建议在「Siri 设置 → 语音唤醒」按提示清空重录；23:51–23:55 的 4 条 The. 原音与 8 条学习原音在旧版未保存，无法找回；语音历史只保存成功唤醒后的交互与学习/反例录音，不是 24 小时环境录音；噪声防护是保守拦截，不保证所有噪声/口音；新机部署未在第二台 Windows 机器演练。证据索引见 [docs/proofs/README.md](docs/proofs/README.md)，部署步骤见 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)。
+
+## 2.5：让 Siri 学你的叫法、听固定短语，旋转也更顺（历史）
 
 2.4 的“重新读 Siri”只是让你按固定脚本读 5 遍「Siri」再读两句普通话，然后在固定的 18/19 个发音和 5 个阈值里挑一组；它既没有学你的嗓音，也只看了一次场景。用户指出：“你是要学习我在不同情况下读的 Siri……要尽可能把各种情况都获取到，你要学习我读 Siri 的方式，不是按照你的方式训练我。”2.5 把唤醒学习改成**本机声学模板学习**，把固定短语做成**真正会执行的短语动作**，并重做光珠旋转的起步。
 

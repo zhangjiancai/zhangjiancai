@@ -367,3 +367,64 @@ CSS 不依赖 `calc(时间 × var())` 的乘法兼容性：`app.js` 的 `MOTION_
 * 旧 `kwsCalibrate` 后端保留兼容但没有从 UI 移除入口到不可恢复——它只是没有调用者；旧状态 `wake.rounds` 仍会在小字提醒老用户它存在过。是否彻底删除旧 IPC 由 lead/后端决定，不在 renderer 范围。
 * 学习录音/说明面板在窄屏占不少纵向空间；320px 需要滚动才能看到全部 9 张场景卡，这是让文字可读的取舍。核心录音可在 320 宽度一次完成；520×700 同样需要滚动（设置正文约 2747px，全部三个分区加在一起），符合「内容多可滚动」的约定。
 * 未在本轮重跑 full/autohide/memory/packaged 等整套 Electron E2E，也未打包或重启生产 Siri/DOCK；生产仍在运行，手工验收请以独立 state/userData 或发布后真实环境为准。
+
+---
+
+## 11. Siri 2.6 · 把「刚才听到的」留下来，把麦克风还给正在说话的人
+
+2.5 的学习与短语动作让 Siri 更像用户自己的助手，但真实使用暴露出一条很不体面的链路：用户认真录了 8 句叫法，设置里的录音一开，KWS 的麦克风被系统判为「中断」，Siri 悄悄退回旧 ASR 并一直留在那里；随后用户说的指令只录到极短噪声，SenseVoice 的 fallback 硬解出一个 `The.`，DSH 还顺着它去查麦克风设备。2.6 的第一优先级不是再添功能，而是**让麦克风同一时刻只属于一个采集者，让「听到什么」可复盘，并让失败后能回来**。
+
+### 11.1 事故链与设计责任
+
+* 2.5 的 KWS `setSuppressed(true)` 只做了逻辑抑制：`_holding=true`、不再 `wakeFeed`，但 MediaStream 和 AudioContext 一直开着；legacy 同理由只设 `suppressed` 不释放。打开设置学习录音、TTS 试听或 VoiceIO 采集都会另开 `getUserMedia`。同一 Remote Audio 上出现第二路采集时，旧 track 可能被系统 ended。KWS 的 `track.onended` 没有区分「是我主动释放」与「真的意外中断」，一律 `_fail('麦克风连接中断了。')` → app 永久装 legacy。
+* 之后 legacy 与 VoiceIO 继续抢麦；VoiceIO 只拿到极短/残响 PCM。STT 的 VAD 无声但非近静音时会 fallback 解码，输出 `The.`/`The。`；renderer 又完全不检查转写质量，直接提交 DSH。于是「设备/生命周期 bug」被翻译成了「用户在问 The.」。
+* 因此 2.6 的修复分为三层，彼此独立有效：**资源层**（两边 suppression 都真正释放、恢复必建新流，主动关闭不报故障）、**恢复层**（意外中断后回 legacy，但临时麦克风错误按退避重建 KWS；模型错误不重试）、**内容层**（`The.` 等噪声不送 DSH，另用本机 WAV 历史留下真实证据供下一轮改进）。只修 STT 关键词或只加一个重试定时器都不够。
+
+### 11.2 资源所有权：抑制不是「暂停喂」，而是「放手」
+
+* KWS 与 legacy 都遵守一条简单规则：**只要 app 处于忙态（设置打开、学习录音、VoiceIO 采集、TTS 在播、等待应答…），唤醒引擎不持有麦克风；结束忙态后重新拿一个新流。**
+  * KWS：`setSuppressed(true)` 立即 `_releaseCapture()`；`setSuppressed(false)` 必走 `_begin()` → 新 `wakeStart` + 新 capture。旧 capture 的 worklet/ended 回调在 `closed` 或 `capture!==this.capture` 时直接返回；`_fail` 对 `suppressed` 也防御性 return。状态在暂停时为 `paused`，不再出现「其实没有采集却声称 listening」。
+  * legacy：`setSuppressed(true)` 复用既有 `_release()`（停 track 前摘 `onended`、disconnect、关 ctx、清 VAD），状态 `paused`；`setSuppressed(false)` 时仅在 enabled 且不在转写中才 `start()`；若在 `busy` 期间恢复，转写的 `finally` 会补开新流。`_fail` 也释放，避免错误态留活麦。
+* **代价**是每次关闭设置/结束 TTS 后 KWS 都要重新 `wakeStart`，页面恢复监听会多几百毫秒（worker 已有模型时）到几秒（重建 personal spotter）。我们接受这个成本：2.5 的「复用旧 capture」在逻辑上省一次启动，但真实世界里省掉的是麦克风所有权边界，代价是整条指令链路。测试中设置关闭后的 `kwsResumeAfterLearningMs` 约 4.8s，与 2.5 的 3.8–4.0s 同一量级；正常听写不增延迟（TTS/采集中本来就是忙态）。
+* 2.3.1 的 barge-in 保持不变：`thinking/warming/answering` 不算 `isBusyForWake`，KWS 在凝神时仍 listening，可以 bare wake 打断；只有真正占用麦克风/播放的时段才释放。`kws-bargein-e2e` 证明 thinking 中 wake 仍能取消 pending ask，而 TTS 阶段 `active=false, holding=true, feedCount` 冻结，结束后 fresh `wakeStart` 恢复。
+* **主动释放不是故障**：KWS `track.onended` 只在未 suppression、capture 仍 current 且未 closed 时触发 `_fail`；legacy 释放时直接摘 `onended`，并保留 `this.ctx===ctx` 身份检查，旧回调即便被手动调用也不会打到新状态。单测用 fake track 明确验证了「释放后调用旧 handler 零 onError，新流真正 ended 仍触发一次 onError」。
+
+### 11.3 恢复：可以回退，但不能回不来
+
+* KWS 发生错误时仍**立即**装回 legacy：用户正在等回应，不能让他为了等模型重试而听不到。恢复是后台的，不阻塞当下唤醒。
+* 只有短暂设备/系统错误才值得重试：`isTransientWakeError` 看真实消息里的麦克风、track ended、NotReadable、NotAllowed、device、音频上下文、权限、连接中断等词；一旦带模型/encoder/decoder/joiner/组件/初始化语义且没有麦克风词，就归类为永久失败。这个保守分类让「模型文件缺失」的 fallback E2E 确定地停在 legacy，而不是每几秒在 kws↔legacy 间闪烁。真实 worker 的缺 encoder 日志也因此在启动时短暂失败后稳定为 legacy（`wakeRecoveryAttempts:0, wakeRecoverable:false, result:'unavailable'`）。
+* 退避 2s→5s→15s，单次 episode 最多 3 次。每次重试都必须先停 legacy：`attemptKwsRecovery()` 把 `wakeDetector=null`（旧回调失效）并 `legacy.setEnabled(false)`，再创建新 `AcousticWakeDetector`；新 detector 成功才替换 `window.__siriWake`、清 fallback reason、重设 suppression 并按 `state.wakeEnabled` 启动。若构建失败或新 KWS 的 `wakeStart` 又抛错，恢复原 legacy 并继续下一个退避。新 KWS 连续健康 8s 才把 `recoveryAttempts` 归零，这样「一恢复就坏」不会每次都拿 2s 新预算无限循环。
+* 除了自动定时器，还留两个**用户意图**入口：wakeEnabled off→on（`applyWakeEnabled({userToggle:true})`）与 `closeSettings()` 后，若当前是 legacy + 可恢复错误，就立即尝试一次；即使自动预算耗尽，手动入口也重置预算再试。`__siriForceLegacyWake`（legacy E2E）永不重试。wake off 时清掉定时器，避免在用户明确关掉唤醒后后台抢麦。
+* 诊断是给测试/支持看的，不暴露音频：`wakeRecoveryAttempts/lastRecoveryAt/nextRecoveryAt/result/error/recoverable`。真实 `wake-recovery-test.mjs` 用 Chromium 的 `getUserMedia` 包装器计数：基线 active 1、max 1；意外 `track.onended` 后 legacy 接上仍是 1；重试时先降到 0 再升到 1，全程 maxActive=1，最终新 KWS feeding 继续。这把「不泄漏、不同时持麦」变成了可重复的断言，而不是仅靠读代码。
+
+### 11.4 噪声防护：保守地拦截「明显不是话」的转写
+
+* VoiceIO 的每条指令现在都带 `source:'command'`，main 因此能在转写成功时保存历史；legacy 唤醒词的转写不带 source，避免把唤醒词本身当用户指令历史。`finishListening` 读到 `res` 后先用纯函数 `isLikelyNoiseTranscript(text,res)` 判断：
+  * 明确幻觉单字集合（含 `the` 的任意大小写/标点/空白变体）不论 meta 都拦；
+  * 后端明确 `silence:true` 的任何文本都拦；
+  * `fallbackUsed` 且 compact ≤4 的纯拉丁短串，若不是白名单短命令就拦；
+  * **中文永远不因短而被拦**，`停/退下/打开/现在几点了` 等正常短命令、正常英文句、`time/open` 等短命令都放行。
+* 这是有意保守的非对称：宁可漏掉极少数极短英文语气词，也不能拦住用户的短命令，更不能把 `the` 当正常词。被拦时 `The.` 不会进 DSH，但 main 已经把它保存在本机历史里（若记录开启）——这恰好是用户想要「下次迭代有真实数据」的价值：错误被挡在对话之外，证据仍留在磁盘上。
+* 反馈不做成错误弹窗：线程里一条 `.turn--note`「刚才只录到一点杂音，没听清。等轻音结束后再说一遍，好吗？」 + 短 toast「刚才只录到一点杂音，没听清。」，同时清空输入区、恢复 listening 可继续，aria-live 会读出来。`noiseGuardCount` 只做诊断。真正的根因（麦克风争用）在资源层已修；噪声防护是第二道保险，不试图用文本规则替代 VAD/设备修复。
+
+### 11.5 语音历史：把原始声音当作用户的、可撤回的资产
+
+* 新信息架构：设置第四个分区，独立于 TTS/短语的草稿与保存语义。**即改即存**，开关不属于「未保存修改」，不会触发离开守卫；同时不会因为切换开关去改动 TTS 或短语草稿。
+* 文案先说清三件事：保存什么（成功唤醒的唤醒词开始、指令、学习/反例原始录音 WAV；转写/回答/时间）、存哪（本机，明确路径）、不做什么（不上传、不进仓库；待机不录）。不把「本机」说成「无痕」：2.5 的「不保存原声」在学习功能上不再成立，所以学习封面、保存面板、autoCollect hint 都同步改为「特征用于比对；若开语音历史，原声另存本机，可在下方切换/清空」。**隐私说明不能比行为落后**。
+* 统计行用用户语言 `已保存 3 次语音交互 · 2 条学习录音 · 1.80 MB`，不是 `entries` 这种后端字段；0 时明确 `0 MB`。`dir` 可能很长（含用户目录/中文/自定义 state），所以界面在 `title` 里保留完整路径，行内由 CSS 单行省略；320 也不撑开面板。路径是辅助信息，打开按钮才是主要动作。
+* 开关、打开文件夹、清空都是**原语操作**，不做整页重载。忙碌时对应控件禁用并给出进行中文案（`保存` 无文字但开关禁用；打开显示「正在打开…」；清空确认显示「正在清空…」），失败回滚到操作前的可见值，保留草稿，在就近位置显示后端中文原文 + toast，焦点回到触发控件；成功给出结果反馈（清空时特别说明保存开关和声学特征未动、朗读/短语未动）。清空用二段 inline confirm，不调用浏览器 `confirm`，不把清空动作藏进菜单。
+* 「清空历史」在计数 0 时禁用；它与「清空已学的声音」完全独立：前者删 WAV/转写历史，后者删个人声学特征并重置 personal。用户可能想保留学过的声音只删录音，或反过来，设计上不允许一个按钮顺手做两件事。
+* 旧后端安全降级：`voiceHistory` 缺失 → 显示说明卡而非报错/空白开关/禁用整页；其余三个分区照常。新后端恢复后重新打开即出现真实控件。所有 fields 经 normalize（兼容缺省、负数、超大值），不会因未知字段抛异常。
+
+### 11.6 不一致的样本：少一点「你学不会」，多一点可行动的下一步
+
+* 真实事故里 8 个样本 intraMin 0.512/median 0.534，旧门限夹到 .56，理论上会拒绝用户自己；后端改为足够样本但 intraMin 低于 .60 时**不激活**并返回 `quality:'inconsistent'`，保留样本。这不是失败丢弃：这些样本对后端以后调参仍有价值，用户也不需要重新学习所有内容。
+* UI 不显示错误红、不指责用户；用低饱和琥珀提示卡（圆角与学习卡一致，标题 10.8px、正文 10.1px、备注 9.1px；底边不抢占情绪）。标题说「样本差异有点大，暂时没启用个人门控」，主文案直接说明「现在仍用通用唤醒（阈值 0.15）」，并给具体动作：清空 → 按情景卡重录 → 每次只叫一声 Siri → 尽量同一安静环境；同时允许「暂时继续用通用唤醒」。备注明确「8 句和 8 种情况都保留着，没有丢」，并说明不会被用来自动拦截呼唤，减少「为什么没学会/是不是白录了」的疑惑。
+* 计数与状态必须自洽：标题不再是「正在按你的叫法守听」；状态胶囊/门控指标是「仍用通用唤醒」；`#wake-gate` 写「个人门控未开启」；原先会在样本/覆盖达到 100% 的两条进度条隐藏——否则会出现「进度满了却说没启用」的矛盾。指标仍保留 `已学叫法 8 句`、`覆盖情况 8 / 9`、`个人门控 仍用通用唤醒`，已学标签也保留。`清空已学的声音` 仍可用（这正是建议动作），二段确认里数量正确。
+* `insufficient` 与 `active` 的 2.5 呈现不变：未够数量继续学习进度、激活 `active` 才显示「正在按你的叫法守听」与相似度门限。`quality` 只由后端可信字段/计数推导，mock 的 `.512` 等仅演示。320px 下提示卡在面板内换行，字号约 10.1px，整页可滚动阅读；520 下也需滚动一点才能看到首屏卡后的完整提示，这是信息密度与安静版式的取舍。
+
+### 11.7 测试夹具、可验证性与 2.6 验收
+
+* 预览 `settings-test.mjs` 从 51 项扩到 **68/68**：新增真实 mock 录音 UI 的 The. 拦截（`source:'command'`、不产生 user turn、note/toast/输入清空）、正常短命令「停」不被拦、语音历史的默认值/假计数/长 dir/开关保存与失败回滚/打开失败与成功/清空确认取消失败成功/旧后端缺字段/恢复、inconsistent 在 3 句与 8 句的状态和清空可用、320px 真实测量无横向溢出。模拟麦克风路径稳定（当前测试 window mocking 由 `navigator.mediaDevices` 自然拒绝回退 sim；没有真实设备依赖）。新增 `wake-lifecycle-test.mjs`（8/8）与真实 Electron `wake-recovery-test.mjs`（10/10）；真实 `settings.mjs`、`wake.mjs` 三模式、`voice-history.mjs`、`kws-state-e2e`、`kws-bargein-e2e`、`active-listen-e2e` normal/soft 均按各自入口复跑（详见 API §9.10）。
+* 2.6 公开了一个现实：**Chromium fake-audio 的每个新 getUserMedia 都从文件头开始**。2.5 因为旧 capture 一直开着，VoiceIO 的第二条流像是“接着后面读到指令”；2.6 正确释放后，新流会重新听到 Siri.，原有命令优先失败。这不是生产回归，而是旧夹具暗含了错误的所有权假设。我们没有修改旧 wake-first 夹具（它仍服务 VAD/KWS 单测），另外生成 `active-listen-cmd-first-*.wav`：先指令后 Siri.；KWS/legacy 在文件末检测唤醒，VoiceIO 的新流从文件头先听到「现在几点了？」。`wake.mjs` 与 `active-listen-e2e` 更新了唤醒延迟上限和预期 Siri 结束点（6738/10738ms）。这样 E2E 既验证了真实释放→新流，又验证了指令/时间回答，不靠恢复旧行为偷渡通过。
+* 仍需保留在边界里的：未用真人/真实拔插 USB 麦克风；用真实 `track.onended` 调用模拟设备中断，并以 fake getUserMedia 计数验证单路。自动 KWS 恢复已真机验证；off→on 与关闭设置的手动恢复共用同一 `attemptKwsRecovery` 核心，但未各自单独计时。`packaged-kws` 是打包旧构建的验证，不在本轮重打包范围；在线 Edge TTS 未纳入本轮硬断言；未跑 full/autohide/memory 整套；生产 Siri/DOCK 未重启、未打包。真实语音历史主进程契约已由 lead 的 `voice-history.mjs`（12/12）验证并包含 renderer 看不到 wakeAudio 的断言；设置页的每个历史按钮交互主要在 68 项预览中验证，真机设置流程只验证初始按键/统计字段与与其它分区的共存（lead 要做最终真机验收）。

@@ -1,9 +1,9 @@
 {
   "name": "siri",
   "productName": "Siri",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "private": true,
-  "description": "Siri 2.5 — an extensible voice-first desktop assistant powered by DeepSeek Harness, with on-device personalized wake learning, customizable fixed-phrase actions, and smoother tunable motion.",
+  "description": "Siri 2.6 — an extensible voice-first desktop assistant powered by DeepSeek Harness, with on-device personalized wake learning, local voice history for iteration, customizable fixed-phrase actions, and smoother tunable motion.",
   "main": "src/main.cjs",
   "license": "MIT",
   "scripts": {

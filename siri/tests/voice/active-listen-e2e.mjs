@@ -1,12 +1,14 @@
 /**
  * Voice wake → active-listen E2E (real Electron, Chromium fake microphone).
  *
- * Fixture timeline (tests/wake/fixtures/active-listen-loop.wav, rebuilt by
- * tests/wake/make-active-listen-fixture.mjs):
- *   1.10 s lead | "Siri." | 4.6 s speech gap | "现在几点了？" | 6 s tail, looping.
- * The bare wake must reveal Siri, play the short chime, wait for it to end + a
- * ~200 ms ear guard, then open VoiceIO; the later local-skill question must be
- * transcribed as the user turn and answered without any wake-word text leaking in.
+ * Siri 2.6 command-first fixture timeline (tests/wake/fixtures/
+ * active-listen-cmd-first-loop.wav, built by make-command-first-fixtures.mjs):
+ *   1.10 s lead | "现在几点了？" | 3 s gap | "Siri." | 6 s tail, looping.
+ * KWS releases its mic on suppression, so VoiceIO opens a fresh fake-audio
+ * stream that starts at byte 0 (the question) instead of replaying the old
+ * wake-first fixture. The bare wake must reveal Siri, play the short chime,
+ * wait for it to end + a ~200 ms ear guard, then open VoiceIO; the leading
+ * local-skill question must be transcribed and answered with no wake-word leak.
  * All Chromium/Siri state lives in run-specific .tmp folders; production Siri and
  * other runs' state are never touched.
  */
@@ -22,7 +24,7 @@ const variantSuffix = variant === 'soft' ? '-soft' : ''
 const out = path.join(ROOT, '.tmp', `voice-active-listen${variantSuffix}${tag}`)
 const stateDir = path.join(ROOT, '.tmp', `voice-active-listen-state${variantSuffix}${tag}`)
 const userDataDir = path.join(ROOT, '.tmp', `voice-active-listen-userdata${variantSuffix}${tag}`)
-const fixture = path.join(ROOT, 'tests', 'wake', 'fixtures', variant === 'soft' ? 'active-listen-soft-loop.wav' : 'active-listen-loop.wav')
+const fixture = path.join(ROOT, 'tests', 'wake', 'fixtures', variant === 'soft' ? 'active-listen-cmd-first-soft-loop.wav' : 'active-listen-cmd-first-loop.wav')
 fs.rmSync(out, { recursive: true, force: true })
 fs.rmSync(stateDir, { recursive: true, force: true })
 fs.rmSync(userDataDir, { recursive: true, force: true })
@@ -120,7 +122,8 @@ try {
   const captureOpenedAt = baseline.wake?.captureOpenedAt || 0
   const keywordAt = arming.wake?.lastKeywordAt || 0
   const captureOpenToKeywordMs = Math.round(keywordAt - captureOpenedAt)
-  const afterFixtureSiriEndMs = Math.round(captureOpenToKeywordMs - 1729)
+  // 1100 lead + 2009 command + 3000 gap + 629 spoken Siri = 6738 ms.
+  const afterFixtureSiriEndMs = Math.round(captureOpenToKeywordMs - 6738)
   report.timings = {
     chimeMs, guardMs, activeGuardMs, chimeToStartMs, chimeAudible: arming.chimeAudible,
     captureOpenToKeywordMs, afterFixtureSiriEndMs, keywordToMainAckMs: Math.round(arming.wakeAckAt - keywordAt), lastFeedMs: arming.wake?.lastFeedMs,
@@ -140,7 +143,7 @@ try {
     acousticKwsActive: baseline.wakeEngineMode === 'kws' && baseline.wake?.engine === 'sherpa-onnx-kws' && /sherpa-onnx-kws/.test(baseline.wake?.model || '') && baseline.wake?.threshold === 0.15 && baseline.wake?.keywordsCount === 18 && baseline.wake?.framesSeen > 0 && baseline.wake?.feeding === true && baseline.wake?.ctxState === 'running' && baseline.wake?.useWorklet === true,
     acousticWakeOnceAndStoppedFeeding: arming.wake?.wakeCount === 1 && /^(siri|hey_siri|hi_siri|xili|sirui|sili|xirui)$/.test(kw) && arming.wake?.holding === true && arming.wake?.feeding === false && arming.wake?.suppressed === true && arming.wake?.queued === 0,
     noFallbackOnNormalRun: baseline.wakeForceLegacy === false && baseline.wakeFallbackCount === 0 && baseline.wakeFallbackReason === '',
-    kwsWakeLatencySane: captureOpenToKeywordMs > 0 && captureOpenToKeywordMs < 4000 && afterFixtureSiriEndMs < 1200,
+    kwsWakeLatencySane: captureOpenToKeywordMs > 0 && captureOpenToKeywordMs < 12000 && afterFixtureSiriEndMs < 1200,
     chimeAudibleAndShort: arming.chimeAudible === true && chimeMs >= 450 && chimeMs <= 600,
     // activeGuardMs = ear guard + AudioContext/AudioWorklet start latency; allow CPU jitter.
     waitsForChimeEndPlusGuard: guardMs >= 180 && guardMs <= 300 && activeGuardMs >= 180 && activeGuardMs <= 700,

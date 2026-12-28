@@ -29,6 +29,7 @@ const {
 } = require('./main/core/settings.cjs')
 const wakePersonal = require('./voice/wake-personal.cjs')
 const phrases = require('./main/automation/phrases.cjs')
+const { normalizeVoiceHistorySettings, VoiceHistoryStore } = require('./main/core/voice-history.cjs')
 const { WindowService } = require('./main/services/window.service.cjs')
 const { BrainService } = require('./main/services/brain.service.cjs')
 const { SttService } = require('./main/services/stt.service.cjs')
@@ -147,6 +148,23 @@ let lastWakeError = null
 let pendingWakeDuringLaunch = null
 let pendingOpenSettings = false
 let pendingDailyTemplate = null
+let voiceHistory = null
+let pendingWakeCapture = null
+let lastHistoryEntry = null
+
+function voiceHistoryStore() {
+  if (!voiceHistory) {
+    voiceHistory = new VoiceHistoryStore({
+      dir: path.join(stateDir, 'voice-history'),
+      settings: () => state?.voiceHistory || { enabled: true },
+    })
+  }
+  return voiceHistory
+}
+
+function voiceHistoryEnabled() {
+  return !!state?.voiceHistory?.enabled
+}
 
 function info() {
   const w = winSrv?.describe() || { expanded: false, hidden: false, launching: false }
@@ -238,6 +256,7 @@ async function getSettingsPayload() {
     wake: wakeSettingsPublic(),
     tts: publicTtsSettings(savedTtsSettings(), { localVoices }),
     phrases: phrases.publicPhraseSettings(state.phraseSettings),
+    voiceHistory: voiceHistoryStore().info(),
     defaults: { tts: publicTtsDefaults() },
   }
 }
@@ -248,6 +267,70 @@ async function setPhraseActions(payload) {
   store.save(state)
   logInfo('phrase actions saved', next)
   return { ok: true, phrases: phrases.publicPhraseSettings(next) }
+}
+
+async function setVoiceHistoryEnabled(payload) {
+  if (typeof payload?.enabled !== 'boolean') throw new Error('语音历史开关只能是开或关。')
+  state.voiceHistory = normalizeVoiceHistorySettings({ ...(state.voiceHistory || {}), enabled: payload.enabled }, { strict: true })
+  store.save(state)
+  if (state.voiceHistory.enabled) voiceHistoryStore().ensureDirs()
+  logInfo('voice history setting saved', { enabled: state.voiceHistory.enabled })
+  return { ok: true, voiceHistory: voiceHistoryStore().info() }
+}
+
+async function clearVoiceHistory() {
+  const info = voiceHistoryStore().clear()
+  lastHistoryEntry = null
+  pendingWakeCapture = null
+  logInfo('voice history cleared')
+  return { ok: true, voiceHistory: info }
+}
+
+async function openVoiceHistoryFolder() {
+  const store = voiceHistoryStore()
+  store.ensureDirs()
+  const failure = await shell.openPath(store.dir)
+  if (failure) throw new Error(`没能打开语音历史文件夹：${failure}`)
+  return { ok: true, dir: store.dir }
+}
+
+/** Siri 2.6: persist one VoiceIO command clip (+ the preceding wake-word ring) for local iteration. */
+function recordVoiceInteraction(payload, result) {
+  if (!voiceHistoryEnabled()) { pendingWakeCapture = null; return }
+  let commandPcm = null
+  try { commandPcm = pcmToBuffer(payload?.pcm) } catch { commandPcm = null }
+  if (!commandPcm || !commandPcm.length) return
+  const now = Date.now()
+  const wake = pendingWakeCapture && now - pendingWakeCapture.at <= 120000 ? pendingWakeCapture : null
+  pendingWakeCapture = null
+  try {
+    const saved = voiceHistoryStore().saveInteraction({
+      wakePcm: wake?.pcm || null,
+      commandPcm,
+      transcript: result?.text || '',
+      mode: wake?.mode || 'manual',
+      source: wake ? 'wake' : 'manual',
+      stt: result,
+      at: now,
+    })
+    if (saved?.ok) {
+      lastHistoryEntry = { id: saved.id, at: now }
+      logInfo('voice history saved', {
+        id: saved.id, mode: wake?.mode || 'manual', hasWake: !!wake,
+        transcriptLength: String(result?.text || '').length, commandMs: saved.meta.command.ms,
+      })
+    }
+  } catch (error) {
+    logInfo('voice history save failed:', error?.message || String(error))
+  }
+}
+
+function attachAnswerToVoiceHistory(answer) {
+  if (!lastHistoryEntry || !answer || typeof answer.text !== 'string') return
+  if (Date.now() - lastHistoryEntry.at > 10 * 60 * 1000) { lastHistoryEntry = null; return }
+  try {
+    if (voiceHistoryStore().updateInteractionAnswer(lastHistoryEntry.id, answer.text)) lastHistoryEntry = null
+  } catch { /* history must never affect answering */ }
 }
 
 async function setTtsSettings(payload) {
@@ -362,6 +445,14 @@ async function learnWakeSample(payload) {
   if (!profile?.personal) throw new Error('学习结果无效，旧样本保持不变。')
   state.kwsProfile = profile
   store.save(state)
+  try {
+    if (voiceHistoryEnabled()) {
+      const savedClip = voiceHistoryStore().saveLearning({ sampleKind: kind, scenario, scenarioLabel, pcm, sample: result.sample, at: now })
+      if (savedClip?.ok) logInfo('voice history learning saved', { id: savedClip.id, sampleKind: kind, scenario })
+    }
+  } catch (error) {
+    logInfo('voice history learning failed:', error?.message || String(error))
+  }
   const publicPersonal = wakePersonal.publicPersonal(profile.personal)
   const justActivated = !wasActive && publicPersonal.active
   const kindLabel = kind === 'negative' ? 'negative' : 'positive'
@@ -460,6 +551,7 @@ function scheduleDone(delay = 2600) {
 
 function publishAnswer(answer) {
   clearDoneTimers()
+  attachAnswerToVoiceHistory(answer)
   emit({ kind: 'status', id: answer.id, state: 'answering', detail: null })
   emit({ kind: 'answer', ...answer })
   scheduleDone(2800)
@@ -684,6 +776,12 @@ function handleWakeDetected(payload) {
   pendingDailyTemplate = incomingTemplate && wakeProfileNow.personal?.active && wakeProfileNow.personal.autoCollect !== false
     ? { template: incomingTemplate, at: Date.now() }
     : null
+  if (typeof payload?.wakeAudioBase64 === 'string' && payload.wakeAudioBase64.length > 0 && payload.wakeAudioBase64.length <= 500000) {
+    try {
+      const wakePcm = Buffer.from(payload.wakeAudioBase64, 'base64')
+      if (wakePcm.length >= 2) pendingWakeCapture = { pcm: wakePcm, at: Date.now(), mode: 'legacy' }
+    } catch { /* ignore malformed legacy wake audio */ }
+  }
   let command = String(payload?.command || '').trim().slice(0, 1500)
   command = command.replace(/^[,，、。.!！?？\s]+/, '').trim()
   if (winSrv.isLaunching()) {
@@ -764,7 +862,8 @@ function rebuildTrayMenu() {
     { label: '从开始菜单重新浮现', click: () => relaunchFromStart() },
     { type: 'separator' },
     { label: '新的对话', click: () => { const r = expandFromSystem('tray-new', { source: 'tray' }); if (r.expanded) newSession(); else newSession() } },
-    { label: 'Siri 设置…', click: () => { try { openSettingsFromTray() } catch (error) { logInfo('open settings failed:', error?.message || error) } } },
+      { label: 'Siri 设置…', click: () => { try { openSettingsFromTray() } catch (error) { logInfo('open settings failed:', error?.message || error) } } },
+      { label: '打开语音历史文件夹', click: () => { openVoiceHistoryFolder().catch(error => logInfo('open history folder failed:', error?.message || error)) } },
     { label: '自动朗读回答', type: 'checkbox', checked: !!state.autoSpeak, click: item => setAutoSpeak(item.checked) },
     { label: '语音唤醒「Siri」', type: 'checkbox', checked: !!state.wakeEnabled, click: item => setWakeEnabled(item.checked) },
     { label: '空闲自动隐藏', type: 'checkbox', checked: !!state.autoHideEnabled, click: item => setAutoHideEnabled(item.checked) },
@@ -872,12 +971,27 @@ async function handleCall(type, payload) {
     case 'retryBrain':
       brainSvc.retry()
       return { ok: true }
-    case 'transcribe':
-      return await sttSvc.transcribe(payload)
-    case 'wakeStart':
-      return await kwsSvc.wakeStart(savedKwsProfile())
-    case 'wakeFeed':
-      return await kwsSvc.wakeFeed(payload)
+    case 'transcribe': {
+      const result = await sttSvc.transcribe(payload)
+      if (payload?.source === 'command') recordVoiceInteraction(payload, result)
+      return result
+    }
+    case 'wakeStart': {
+      return await kwsSvc.wakeStart(savedKwsProfile(), { history: voiceHistoryEnabled() })
+    }
+    case 'wakeFeed': {
+      const feedResult = await kwsSvc.wakeFeed(payload)
+      if (feedResult && feedResult.wakeAudio) {
+        if (feedResult.keyword && voiceHistoryEnabled()) {
+          try {
+            const pcm = Buffer.from(feedResult.wakeAudio.pcm16base64, 'base64')
+            if (pcm.length >= 2) pendingWakeCapture = { pcm, at: Date.now(), mode: 'kws' }
+          } catch { /* ignore malformed wake audio */ }
+        }
+        delete feedResult.wakeAudio
+      }
+      return feedResult
+    }
     case 'speak':
       return await speechSvc.synthesize(payload, { autoSpeak: state.autoSpeak, ttsSettings: savedTtsSettings() })
     case 'getSettings':
@@ -896,6 +1010,12 @@ async function handleCall(type, payload) {
       return await setWakePersonalOptions(payload)
     case 'setPhraseActions':
       return await setPhraseActions(payload)
+    case 'setVoiceHistoryEnabled':
+      return await setVoiceHistoryEnabled(payload)
+    case 'clearVoiceHistory':
+      return await clearVoiceHistory()
+    case 'openVoiceHistoryFolder':
+      return await openVoiceHistoryFolder()
     case 'stopSpeech':
       stopSpeech(payload?.reason || 'user')
       return { ok: true }
@@ -1037,6 +1157,8 @@ async function boot() {
   state.kwsProfile = normalizeKwsProfile(state.kwsProfile)
   if (!Array.isArray(state.kwsProfileHistory)) state.kwsProfileHistory = []
   state.phraseSettings = phrases.normalizePhraseSettings(state.phraseSettings, { strict: false })
+  state.voiceHistory = normalizeVoiceHistorySettings(state.voiceHistory, { strict: false })
+  try { if (state.voiceHistory.enabled) voiceHistoryStore().ensureDirs() } catch { /* history is best-effort */ }
   if (typeof state.wakeEnabled !== 'boolean') state.wakeEnabled = config.wake.enabledByDefault
   if (typeof state.autoHideEnabled !== 'boolean') state.autoHideEnabled = true
   if (process.env.SIRI_WAKE_ENABLED === '0' || process.env.SIRI_WAKE_ENABLED === 'false') state.wakeEnabled = false
